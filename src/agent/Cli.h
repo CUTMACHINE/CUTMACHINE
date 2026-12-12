@@ -11,6 +11,7 @@
 #include "McpToolProfiles.h"
 #include "MediaTaskManager.h"
 #include "PackageFiles.h"
+#include "ShotQuality.h"
 #include "SpeechOnset.h"
 #include "WhisperDecodingProfile.h"
 
@@ -178,10 +179,25 @@ int SrtFromMediaCommand(const std::string& mediaPath,
 // cannot produce one has half a workflow. Mirrors TranscribeMediaCommand.
 // IA5 -- `runner` as for TranscribeMediaCommand, so a background MCP task
 // can cancel the decode; the same holds for the two analyses below.
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. With `ranges`, only those
+// stretches of the rush are decoded (GenerateShotQualityRanges) and the
+// answer adds `complete`, `decoded` and `measured`: grid stretches, each
+// from its first sample to its last, in source time.
 int AnalyzeShotQualityCommand(const std::string& projectPath,
                               const std::string& mediaId, std::string& output,
                               const MediaTaskRunner& runner = {},
-                              const Project* stored = nullptr);
+                              const Project* stored = nullptr,
+                              const std::vector<ShotQualityRange>& ranges = {});
+// RT3 -- the ranges a timeline's pictures read, widened by `margin`
+// (PlanTimelineShotQualityRanges), each rush through
+// AnalyzeShotQualityCommand: {"ok", "timeline_id", "analyzed", "failed",
+// "results": [{"media_id", "ok", "result" | "error"}]}, the shape of the
+// MCP tool's batch answer.
+int AnalyzeTimelineShotQualityCommand(const std::string& projectPath,
+                                      const std::string& timelineId,
+                                      const RationalTime& margin,
+                                      std::string& output,
+                                      const MediaTaskRunner& runner = {});
 // F1.6 -- produce the same cached source-domain audio onsets that CLI, MCP
 // and the live agent read. This is read-only document analysis, not an edit.
 int AnalyzeAudioBeatsCommand(const std::string& projectPath,
@@ -220,6 +236,17 @@ int IsolatedFramesCommand(const std::string& projectPath,
                           const MediaTaskRunner& runner = {},
                           const std::vector<Ulid>& mediaIds = {},
                           const Project* stored = nullptr);
+// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where a media
+// cuts and how (CutMeasure.h): its shots and how each one is entered, the
+// cuts per minute, the shot lengths, and the cuts on the beat of its music.
+// Measured once and cached at `.cutmachine/cuts/<media id>.json`; the beats
+// of its sound share analyze_audio_beats's cache. Read-only analysis: it
+// edits nothing. The report is the MCP tool's answer as it stands;
+// `--measure-cuts` puts the command line's "ok" in front of it.
+int MeasureCutsCommand(const std::string& projectPath,
+                       const std::string& mediaId, std::string& output,
+                       const MediaTaskRunner& runner = {},
+                       const Project* stored = nullptr);
 // QC-2026-09 (A8) -- read-only arithmetic over the active composited
 // timeline. The command publishes exact time and ratio values so callers do
 // not have to count clips or convert frame rates themselves.

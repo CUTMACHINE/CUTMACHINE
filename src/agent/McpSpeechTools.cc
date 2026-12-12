@@ -5,6 +5,8 @@
 
 #include "McpToolsInternal.h"
 
+#include "ClipEnabled.h"
+
 #include "WordAlignment.h"
 
 using namespace mcp_tools;
@@ -534,6 +536,53 @@ bool DispatchListSourceWords(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
+}  // namespace
+
+bool mcp_tools::LoadTimelineWordSources(
+    McpBackend& backend, const Document& document,
+    std::map<Ulid, TimelineWordSource>& sources,
+    std::map<Ulid, std::string>& unreadable, std::string& error) {
+    sources.clear();
+    unreadable.clear();
+    error.clear();
+    const SpeechOnsetThresholds thresholds;
+    const WordBoundaryRules rules;
+    for (const DocumentTrack& track : document.sequence.tracks) {
+        if (!AudioTrackIsHeard(document.sequence, track)) {
+            continue;
+        }
+        for (const DocumentClip& clip : track.clips) {
+            if (!ClipIsHeard(clip)) {
+                continue;
+            }
+            if (sources.count(clip.source_id) ||
+                unreadable.count(clip.source_id))
+                continue;
+            TimelineWordSource source;
+            std::string detail;
+            if (!backend.ReadSourceTranscript(clip.source_id, source.transcript,
+                                              detail)) {
+                unreadable[clip.source_id] = detail;
+                continue;
+            }
+            std::string envelopeError;
+            source.has_envelope = backend.ReadSourceSpeechOnset(
+                clip.source_id, source.envelope, envelopeError);
+            if (!ResolveWordBoundaries(
+                    source.transcript,
+                    source.has_envelope ? &source.envelope : nullptr,
+                    thresholds, rules, source.boundaries, error)) {
+                error = "source '" + clip.source_id + "': " + error;
+                return false;
+            }
+            sources[clip.source_id] = std::move(source);
+        }
+    }
+    return true;
+}
+
+namespace {
+
 // AGENT-2026-09 A24 -- ROADMAP.md. The montage's words, read from the
 // rushes' alignments and projected onto every audio clip (TimelineWords.h):
 // what an agent scripted by hand on the second run of the 25 September
@@ -559,36 +608,10 @@ bool DispatchListTimelineWords(McpBackend& backend, const IdResolver& resolver,
     // Every source an audio clip reads, loaded once.
     std::map<Ulid, TimelineWordSource> sources;
     std::map<Ulid, std::string> unreadable;
-    const SpeechOnsetThresholds thresholds;
-    const WordBoundaryRules rules;
-    for (const DocumentTrack& track : document.sequence.tracks) {
-        if (track.kind != "audio") continue;
-        for (const DocumentClip& clip : track.clips) {
-            if (sources.count(clip.source_id) ||
-                unreadable.count(clip.source_id))
-                continue;
-            TimelineWordSource source;
-            std::string detail;
-            if (!backend.ReadSourceTranscript(clip.source_id, source.transcript,
-                                              detail)) {
-                unreadable[clip.source_id] = detail;
-                continue;
-            }
-            std::string envelopeError;
-            source.has_envelope = backend.ReadSourceSpeechOnset(
-                clip.source_id, source.envelope, envelopeError);
-            std::string error;
-            if (!ResolveWordBoundaries(
-                    source.transcript,
-                    source.has_envelope ? &source.envelope : nullptr,
-                    thresholds, rules, source.boundaries, error))
-                return Fail(errorName, message,
-                            "source '" + clip.source_id + "': " + error);
-            sources[clip.source_id] = std::move(source);
-        }
-    }
-    std::vector<TimelineClipWords> clips;
     std::string error;
+    if (!LoadTimelineWordSources(backend, document, sources, unreadable, error))
+        return Fail(errorName, message, error);
+    std::vector<TimelineClipWords> clips;
     if (!ResolveTimelineWords(document, sources, clips, error))
         return Fail(errorName, message, error);
     // AGENT-2026-09 A44 -- what the ear hears and the checks did not say:
@@ -2901,8 +2924,10 @@ void RegisterSpeechTools(const McpToolAdder& add) {
     add("list_timeline_words",
         "Read the montage's words without transcribing it: the rushes' aligned "
         "words (list_source_words' own, envelope rules included) laid on every "
-        "clip of every audio track, as one flat `clips` list (tracks in index "
-        "order, clips in time order). Per clip: its frames on the sequence and "
+        "audible audio clip (mute, solo and disabled clips respected), as one "
+        "flat `clips` list (tracks in index order, clips in time order). "
+        "Constant speed maps source bounds and word positions. Per clip: "
+        "its frames on the sequence and "
         "on its source, `words` with their source frames and the sequence "
         "frame each starts on (`whole:false` when the clip covers only part of "
         "the word, `voiced:false` when the envelope does not hear it), "

@@ -16,6 +16,17 @@
 #include <utility>
 
 namespace setup {
+
+namespace {
+ConnectionProbe& OptionalConnectionProbe() {
+    static ConnectionProbe probe = nullptr;
+    return probe;
+}
+}  // namespace
+
+void SetOptionalConnectionProbe(ConnectionProbe probe) {
+    OptionalConnectionProbe() = probe;
+}
 namespace {
 
 using mcp_json::Value;

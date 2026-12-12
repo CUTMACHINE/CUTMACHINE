@@ -355,21 +355,35 @@ def rounded_ms(frames: int, rate: tuple[int, int]) -> int:
 
 def quantize(entries, rate, duration_frames, language="fr"):
     """The bench's policy: start floored, end ceiled, no overlap, and a word
-    left without a frame of its own is merged into the next one."""
+    left without a frame of its own is merged into the next one.
+
+    MS2 -- docs/roadmap/MESURE-2026-11.md. Where that policy moves a word's
+    start -- the frame two glued words share goes to the earlier one, and a
+    merged word starts where its last part does -- MFA's own floored start
+    is kept beside it as `aligned_frame_start`. Measured against C-PROM, an
+    entry cut on the moved start clipped 14 % of the words inside a phrase,
+    on MFA's own start 4 %."""
     words, pending = [], []
+    pending_start = None
     for text, start_s, end_s in entries:
-        start = frame_floor(start_s, rate)
+        own = frame_floor(start_s, rate)
+        start = own
         end = min(frame_ceil(end_s, rate), duration_frames)
         if words:
             start = max(start, words[-1]["frame_end"])
         if end <= start:
+            if not pending:
+                pending_start = own
             pending.append(text)
             continue
         if pending:
             text = " ".join(pending + [text])
+            own = pending_start
             pending.clear()
         words.append({"text": text, "frame_start": start, "frame_end": end,
                       "confidence": None, "speaker_id": None})
+        if own < start:
+            words[-1]["aligned_frame_start"] = own
     if pending and words:
         words[-1]["text"] += " " + " ".join(pending)
     for index, word in enumerate(words):
@@ -487,6 +501,13 @@ def main(argv: list[str]) -> int:
         "beside the environment that holds --mfa"))
     parser.add_argument("--jobs", type=int,
                         default=max(1, min(4, os.cpu_count() or 1)))
+    # The engine hands it the FFmpeg it resolved (CUTMACHINE_FFMPEG, beside
+    # its executable, PATH). Looked up on PATH alone, it was not found by a
+    # server started with a bare environment, as an app opened from the
+    # Finder is: every rush then failed to align.
+    parser.add_argument("--ffmpeg", default="ffmpeg", help=(
+        "the FFmpeg that extracts each rush's sound; `ffmpeg` on PATH by "
+        "default"))
     args = parser.parse_args(argv)
     models = (args.models or Path(args.mfa).resolve().parents[2] / "models")
     # MFA writes its database through the sqlite3 tool: given a relative
@@ -569,10 +590,10 @@ def main(argv: list[str]) -> int:
         wav = args.work / "wav" / f"{media['id']}.wav"
         if not wav.exists():
             source = (package / media["path"]).resolve()
-            subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel",
-                            "error", "-i", str(source), "-map", "0:a:0", "-vn",
-                            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
-                            "-y", str(wav)], check=True)
+            subprocess.run([args.ffmpeg, "-nostdin", "-hide_banner",
+                            "-loglevel", "error", "-i", str(source), "-map",
+                            "0:a:0", "-vn", "-ac", "1", "-ar", "16000",
+                            "-c:a", "pcm_s16le", "-y", str(wav)], check=True)
         text = " ".join(w for _, acoustic in tokens for w in acoustic)
         jobs.append({"media": media, "stem": stem, "rate": rate,
                      "duration_frames": duration_frames, "tokens": tokens,

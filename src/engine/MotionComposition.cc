@@ -496,7 +496,8 @@ public:
     bool Composition(const Value& root) {
         if (!CheckKeys(root,
                        {"width", "height", "fps", "duration", "props", "tokens",
-                        "formats", "variants", "motionBlur", "grain", "root"},
+                        "formats", "variants", "motionBlur", "grain",
+                        "fontDirs", "root"},
                        "composition", error_)) {
             return false;
         }
@@ -504,7 +505,7 @@ public:
             !PositiveInt32(root, "height", composition_.height) || !Fps(root) ||
             !Duration(root) || !Props(root) || !Tokens(root) ||
             !Formats(root) || !Variants(root) || !MotionBlur(root) ||
-            !Grain(root)) {
+            !Grain(root) || !FontDirs(root)) {
             return false;
         }
         const Value* tree = root.Find("root");
@@ -619,6 +620,39 @@ private:
         composition_.grain_amount = amount;
         composition_.grain_size = size;
         composition_.grain_seed = seed;
+        return true;
+    }
+
+    // MOTION-WEB-2026-10 MW9 -- ["fonts", "/Volumes/Film/Polices"]: the
+    // directories the composition's fonts are in, each once, by path.
+    bool FontDirs(const Value& root) {
+        const Value* directories = root.Find("fontDirs");
+        if (directories == nullptr) {
+            return true;
+        }
+        if (!directories->IsArray()) {
+            return Fail(error_, "InvalidValue", "composition.fontDirs",
+                        "fontDirs is an array of directory paths");
+        }
+        const std::vector<Value>& entries = directories->AsArray();
+        for (size_t index = 0; index < entries.size(); ++index) {
+            const Value& directory = entries[index];
+            const std::string at =
+                "composition.fontDirs[" + std::to_string(index) + "]";
+            if (!directory.IsString() || directory.AsString().empty()) {
+                return Fail(error_, "InvalidValue", at,
+                            "a font directory is a non-empty path");
+            }
+            if (std::find(composition_.font_directories.begin(),
+                          composition_.font_directories.end(),
+                          directory.AsString()) !=
+                composition_.font_directories.end()) {
+                return Fail(error_, "InvalidValue", at,
+                            "font directory '" + directory.AsString() +
+                                "' is listed twice");
+            }
+            composition_.font_directories.push_back(directory.AsString());
+        }
         return true;
     }
 

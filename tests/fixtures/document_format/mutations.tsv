@@ -262,8 +262,6 @@ document	remove	library[0].filename	refused	library[0] is missing 'filename'
 document	retype	library[0].filename	refused	library[0].filename has the wrong JSON type
 document	remove	library[0].bin_id	accepted	-library[0].bin_id
 document	retype	library[0].bin_id	refused	library[0].bin_id has the wrong JSON type
-document	remove	library[0].proxy_path	accepted	-library[0].proxy_path
-document	retype	library[0].proxy_path	refused	library[0].proxy_path has the wrong JSON type
 document	remove	library[0].codec	accepted	-library[0].codec -library[0].has_video -library[0].width -library[0].height -library[0].rotation_degrees -library[0].pixel_format -library[0].color_range -library[0].color_space -library[0].color_transfer -library[0].color_primaries -library[0].orientation -library[0].has_audio -library[0].audio_rate -library[0].audio_channels -library[0].audio_level
 document	retype	library[0].codec	refused	library[0].codec has the wrong JSON type
 document	remove	library[0].has_video	accepted	
@@ -404,8 +402,6 @@ project	remove	library[0].filename	refused	invalid shared project data: library[
 project	retype	library[0].filename	refused	invalid shared project data: library[0].filename has the wrong JSON type
 project	remove	library[0].bin_id	accepted	-library[0].bin_id
 project	retype	library[0].bin_id	refused	invalid shared project data: library[0].bin_id has the wrong JSON type
-project	remove	library[0].proxy_path	accepted	-library[0].proxy_path
-project	retype	library[0].proxy_path	refused	invalid shared project data: library[0].proxy_path has the wrong JSON type
 project	remove	library[0].codec	accepted	-library[0].codec -library[0].has_video -library[0].width -library[0].height -library[0].rotation_degrees -library[0].pixel_format -library[0].color_range -library[0].color_space -library[0].color_transfer -library[0].color_primaries -library[0].orientation -library[0].has_audio -library[0].audio_rate -library[0].audio_channels -library[0].audio_level
 project	retype	library[0].codec	refused	invalid shared project data: library[0].codec has the wrong JSON type
 project	remove	library[0].has_video	accepted	
@@ -710,8 +706,6 @@ delta	remove	rushes.removed[0].item.filename	refused	project delta.rushes.remove
 delta	retype	rushes.removed[0].item.filename	refused	project delta.rushes.removed[0].item is invalid: library[0].filename has the wrong JSON type
 delta	remove	rushes.removed[0].item.bin_id	accepted	-rushes.removed[0].item.bin_id
 delta	retype	rushes.removed[0].item.bin_id	refused	project delta.rushes.removed[0].item is invalid: library[0].bin_id has the wrong JSON type
-delta	remove	rushes.removed[0].item.proxy_path	accepted	-rushes.removed[0].item.proxy_path
-delta	retype	rushes.removed[0].item.proxy_path	refused	project delta.rushes.removed[0].item is invalid: library[0].proxy_path has the wrong JSON type
 delta	remove	rushes.removed[0].item.codec	accepted	-rushes.removed[0].item.codec -rushes.removed[0].item.has_video -rushes.removed[0].item.width -rushes.removed[0].item.height -rushes.removed[0].item.rotation_degrees -rushes.removed[0].item.pixel_format -rushes.removed[0].item.color_range -rushes.removed[0].item.color_space -rushes.removed[0].item.color_transfer -rushes.removed[0].item.color_primaries -rushes.removed[0].item.orientation -rushes.removed[0].item.has_audio -rushes.removed[0].item.audio_rate -rushes.removed[0].item.audio_channels -rushes.removed[0].item.audio_level
 delta	retype	rushes.removed[0].item.codec	refused	project delta.rushes.removed[0].item is invalid: library[0].codec has the wrong JSON type
 delta	remove	rushes.removed[0].item.has_video	accepted	
@@ -774,8 +768,6 @@ delta	remove	rushes.added[0].item.filename	refused	project delta.rushes.added[0]
 delta	retype	rushes.added[0].item.filename	refused	project delta.rushes.added[0].item is invalid: library[0].filename has the wrong JSON type
 delta	remove	rushes.added[0].item.bin_id	accepted	-rushes.added[0].item.bin_id
 delta	retype	rushes.added[0].item.bin_id	refused	project delta.rushes.added[0].item is invalid: library[0].bin_id has the wrong JSON type
-delta	remove	rushes.added[0].item.proxy_path	accepted	-rushes.added[0].item.proxy_path
-delta	retype	rushes.added[0].item.proxy_path	refused	project delta.rushes.added[0].item is invalid: library[0].proxy_path has the wrong JSON type
 delta	remove	rushes.added[0].item.codec	accepted	-rushes.added[0].item.codec -rushes.added[0].item.has_video -rushes.added[0].item.width -rushes.added[0].item.height -rushes.added[0].item.rotation_degrees -rushes.added[0].item.pixel_format -rushes.added[0].item.color_range -rushes.added[0].item.color_space -rushes.added[0].item.color_transfer -rushes.added[0].item.color_primaries -rushes.added[0].item.orientation -rushes.added[0].item.has_audio -rushes.added[0].item.audio_rate -rushes.added[0].item.audio_channels -rushes.added[0].item.audio_level
 delta	retype	rushes.added[0].item.codec	refused	project delta.rushes.added[0].item is invalid: library[0].codec has the wrong JSON type
 delta	remove	rushes.added[0].item.has_video	accepted	
@@ -834,8 +826,6 @@ delta	remove	rushes.changed[0].from.filename	refused	project delta.rushes.change
 delta	retype	rushes.changed[0].from.filename	refused	project delta.rushes.changed[0].from is invalid: library[0].filename has the wrong JSON type
 delta	remove	rushes.changed[0].from.bin_id	accepted	-rushes.changed[0].from.bin_id
 delta	retype	rushes.changed[0].from.bin_id	refused	project delta.rushes.changed[0].from is invalid: library[0].bin_id has the wrong JSON type
-delta	remove	rushes.changed[0].from.proxy_path	accepted	-rushes.changed[0].from.proxy_path
-delta	retype	rushes.changed[0].from.proxy_path	refused	project delta.rushes.changed[0].from is invalid: library[0].proxy_path has the wrong JSON type
 delta	remove	rushes.changed[0].from.codec	accepted	-rushes.changed[0].from.codec -rushes.changed[0].from.has_video -rushes.changed[0].from.width -rushes.changed[0].from.height -rushes.changed[0].from.rotation_degrees -rushes.changed[0].from.pixel_format -rushes.changed[0].from.color_range -rushes.changed[0].from.color_space -rushes.changed[0].from.color_transfer -rushes.changed[0].from.color_primaries -rushes.changed[0].from.orientation -rushes.changed[0].from.has_audio -rushes.changed[0].from.audio_rate -rushes.changed[0].from.audio_channels -rushes.changed[0].from.audio_level
 delta	retype	rushes.changed[0].from.codec	refused	project delta.rushes.changed[0].from is invalid: library[0].codec has the wrong JSON type
 delta	remove	rushes.changed[0].from.has_video	accepted	
@@ -892,8 +882,6 @@ delta	remove	rushes.changed[0].to.filename	refused	project delta.rushes.changed[
 delta	retype	rushes.changed[0].to.filename	refused	project delta.rushes.changed[0].to is invalid: library[0].filename has the wrong JSON type
 delta	remove	rushes.changed[0].to.bin_id	accepted	-rushes.changed[0].to.bin_id
 delta	retype	rushes.changed[0].to.bin_id	refused	project delta.rushes.changed[0].to is invalid: library[0].bin_id has the wrong JSON type
-delta	remove	rushes.changed[0].to.proxy_path	accepted	-rushes.changed[0].to.proxy_path
-delta	retype	rushes.changed[0].to.proxy_path	refused	project delta.rushes.changed[0].to is invalid: library[0].proxy_path has the wrong JSON type
 delta	remove	rushes.changed[0].to.codec	accepted	-rushes.changed[0].to.codec -rushes.changed[0].to.has_video -rushes.changed[0].to.width -rushes.changed[0].to.height -rushes.changed[0].to.rotation_degrees -rushes.changed[0].to.pixel_format -rushes.changed[0].to.color_range -rushes.changed[0].to.color_space -rushes.changed[0].to.color_transfer -rushes.changed[0].to.color_primaries -rushes.changed[0].to.orientation -rushes.changed[0].to.has_audio -rushes.changed[0].to.audio_rate -rushes.changed[0].to.audio_channels -rushes.changed[0].to.audio_level
 delta	retype	rushes.changed[0].to.codec	refused	project delta.rushes.changed[0].to is invalid: library[0].codec has the wrong JSON type
 delta	remove	rushes.changed[0].to.has_video	accepted	

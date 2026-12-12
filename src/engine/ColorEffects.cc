@@ -1060,6 +1060,53 @@ bool ResolveResolvePrimaries(const ClipEffect& effect, ColorGradeSpace space,
 
 }  // namespace
 
+bool ColorStageChangesPicture(const ClipEffect& effect,
+                              const ColorGradeContext& context) {
+    const ColorEffectRegistryEntry* entry =
+        FindColorEffectRegistryEntry(effect.type);
+    if (entry == nullptr) return false;
+    // The renderer's own reading of the stage, alone: a neutral wheel,
+    // curve, hue curve, Resolve node, white balance or hue turn resolves to
+    // nothing.
+    const ResolvedColorGrade resolved = ResolveColorGrade({effect}, context);
+    if (resolved.count == 0) return false;
+    switch (entry->kind) {
+        case ColorEffectKind::Exposure:
+        case ColorEffectKind::Contrast:
+        case ColorEffectKind::Saturation:
+        case ColorEffectKind::Vibrance:
+        case ColorEffectKind::Tint:
+        case ColorEffectKind::Highlights:
+        case ColorEffectKind::Shadows:
+            // One knob, resolved whatever its value: at its default the
+            // shader's formula is the identity (a contrast of 0 pivots on
+            // nothing).
+            return resolved.entries[0].amount != entry->default_value;
+        case ColorEffectKind::Temperature:
+        case ColorEffectKind::Wheels:
+        case ColorEffectKind::Curves:
+        case ColorEffectKind::Hue:
+        case ColorEffectKind::HueCurves:
+        case ColorEffectKind::ResolvePrimaries:
+            return true;
+    }
+    return true;
+}
+
+bool ColorStackChangesPicture(const std::vector<ClipEffect>& effects,
+                              const ColorGradeContext& context) {
+    for (const ClipEffect& effect : effects)
+        if (ColorStageChangesPicture(effect, context)) return true;
+    return false;
+}
+
+bool ClipGradeChangesPicture(const Document& document,
+                             const DocumentClip& clip) {
+    if (clip.effects.empty()) return false;
+    return ColorStackChangesPicture(clip.effects,
+                                    ColorGradeContextFor(document, clip));
+}
+
 ColorGradeContext ColorGradeContextFor(const Document& document,
                                        const DocumentClip& clip) {
     ColorGradeContext context;

@@ -12,6 +12,7 @@
 #include "CaptionBreakModel.h"
 #include "CaptionGeneration.h"
 #include "ClipAnimation.h"
+#include "ClipAttributePaste.h"
 #include "ClipFraming.h"
 #include "ClipGradeCopy.h"
 #include "ClipSpeed.h"
@@ -64,11 +65,13 @@
 #include "WordBoundaries.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -282,6 +285,17 @@ bool MeasureCutWords(McpBackend& backend, const Document& before,
                      const Operation& operation, const TargetedWords& targeted,
                      Value& view);
 
+// AGENT-2026-09 A24, GF1 -- docs/roadmap/GARDE-FOUS-2026-11.md. The words
+// and envelope of every source an audio clip of `document` reads, loaded
+// once through the backend, as ResolveTimelineWords takes them; a source
+// whose transcript cannot be read goes to `unreadable` with why.
+// list_timeline_words and check_timeline read the same words. False only
+// when the word boundaries of a loaded source cannot be resolved.
+bool LoadTimelineWordSources(McpBackend& backend, const Document& document,
+                             std::map<Ulid, TimelineWordSource>& sources,
+                             std::map<Ulid, std::string>& unreadable,
+                             std::string& error);
+
 // An optional array of strings, each non-empty.
 bool ReadStringArray(const Value& args, const std::string& key,
                      const std::string& tool, std::vector<std::string>& out,
@@ -315,6 +329,34 @@ bool RunAnalysisBatch(const std::vector<Ulid>& mediaIds, bool batch,
                       std::string& message);
 
 Value BeatTimeValue(const RationalTime& time);
+
+// #423 -- what a check that measures for minutes (check_timeline,
+// check_caption_legibility) tells and is told while it runs.
+struct CheckFollow {
+    std::function<void(double fraction, const std::string& detail)> progress;
+    const std::atomic_bool* cancel = nullptr;
+    bool Cancelled() const { return cancel != nullptr && cancel->load(); }
+    void Report(double fraction, const std::string& detail) const {
+        if (progress) progress(fraction, detail);
+    }
+};
+inline constexpr char kCheckCancelled[] =
+    "the check was cancelled: nothing was judged";
+
+// #423 -- runs a check's measures. In a background task (async: true) they
+// are one piece of the task's media work: get_task reads what `follow`
+// reports, and cancel_task turns its flag, which stops the FFmpeg running.
+// Otherwise they run here, followed by the client's request when its
+// transport hears the client meanwhile (CurrentMcpRequest, McpRequest.h):
+// its notifications/cancelled turns the flag, its progressToken hears what
+// `follow` reports. False with `errorName` and `message` when `work` fails
+// -- "Cancelled" and kCheckCancelled once the task or the request was
+// cancelled.
+bool RunCheckMeasures(
+    McpBackend& backend, const std::string& label,
+    const std::function<bool(const CheckFollow& follow, std::string& errorName,
+                             std::string& message)>& work,
+    std::string& errorName, std::string& message);
 
 }  // namespace mcp_tools
 

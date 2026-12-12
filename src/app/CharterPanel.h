@@ -89,6 +89,8 @@
 // What the notice line says now: a refusal, a diverged file, the last
 // write.
 @property(nonatomic, readonly) NSString* noticeText;
+// Whether the notice line shows all it says, none of it cut at the bottom.
+@property(nonatomic, readonly) BOOL noticeShownWhole;
 // Whether a write would be sent (a charter that reads, a file that does
 // not diverge).
 @property(nonatomic, readonly) BOOL writable;

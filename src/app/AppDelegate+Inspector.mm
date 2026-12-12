@@ -65,7 +65,7 @@
     for (NSString* identifier in [self selectedMediaIds]) {
         const LibraryMedia* media =
             self.state->document.FindLibraryMedia(identifier.UTF8String ?: "");
-        if (!media || (media->metadata_complete && !media->has_video)) continue;
+        if (!media || !ui::menu_rules::MayHavePicture(*media)) continue;
         std::filesystem::path path(media->path);
         if (path.is_relative()) path = projectDirectory / path;
         MediaFileColor color;
@@ -248,6 +248,91 @@
     self.state->overlayDirty = true;
 }
 
+// IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. The × of an effect's section:
+// the operation an agent already has for it (CarriedEffects.h,
+// RemoveEffect), one undo. The full reload that follows shows the section
+// no more; the status line says what went.
+- (void)inspectorView:(CMInspectorView*)inspectorView
+         removeEffect:(ui::effects::ClipEffectKind)kind
+             fromClip:(const Ulid&)clipId {
+    (void)inspectorView;
+    self.state->gradePreview.reset();
+    ui::effects::EffectEdit edit =
+        ui::effects::RemoveEffect(self.state->document, clipId, kind);
+    if (!edit.operation) {
+        self.infoLabel.stringValue = CMStringFromUtf8(edit.refusal);
+        NSBeep();
+        return;
+    }
+    EditError error = EditError::None;
+    std::string message;
+    const bool applied =
+        [self applyAndPersistTimelineOperation:std::move(*edit.operation)
+                                         error:error
+                                       message:message];
+    [self updateSelectionInfo];
+    if (!applied) {
+        self.infoLabel.stringValue = [NSString
+            stringWithFormat:@"Retrait refusé : %@", CMStringFromUtf8(message)];
+        return;
+    }
+    [self requestResolvedPosition:self.state->requestedPosition];
+    self.infoLabel.stringValue = CMStringFromUtf8(edit.summary);
+    self.state->overlayDirty = true;
+}
+
+// PA8 -- the mask set in the Inspector, applied as the blur is: Record
+// composites it on its next render.
+- (void)inspectorView:(CMInspectorView*)inspectorView
+    didCommitClipMask:(SetClipMaskOperation)operation {
+    EditError error = EditError::None;
+    std::string message;
+    const bool applied =
+        [self applyAndPersistTimelineOperation:Operation{std::move(operation)}
+                                         error:error
+                                       message:message];
+    [inspectorView refreshAfterOwnEditWithDocument:self.state->document];
+    if (!applied) {
+        self.infoLabel.stringValue = [NSString
+            stringWithFormat:@"Masque refusé : %@", CMStringFromUtf8(message)];
+        return;
+    }
+    [self requestResolvedPosition:self.state->requestedPosition];
+    self.state->overlayDirty = true;
+}
+
+// IE3 -- an effect of the tab over the Inspector: the clip it shows is the
+// target, as when the effect is double-clicked with that clip selected.
+- (BOOL)inspectorView:(CMInspectorView*)inspectorView
+    canDropEffectWithId:(NSString*)effectId
+                 onClip:(const Ulid&)clipId {
+    (void)inspectorView;
+    const ui::effects::Effect* effect =
+        ui::effects::FindEffect(effectId.UTF8String ?: "");
+    if (effect == nullptr || !ui::effects::IsClipEffect(*effect)) {
+        self.infoLabel.stringValue =
+            @"Une transition se pose sur un raccord de la timeline";
+        return NO;
+    }
+    const ui::effects::DropPreview preview = ui::effects::PreviewDrop(
+        self.state->document, *effect,
+        ui::effects::ClipEffectTarget(self.state->document, *effect, clipId));
+    self.infoLabel.stringValue = CMStringFromUtf8(preview.line);
+    return preview.accepted;
+}
+
+- (BOOL)inspectorView:(CMInspectorView*)inspectorView
+     dropEffectWithId:(NSString*)effectId
+               onClip:(const Ulid&)clipId {
+    (void)inspectorView;
+    const ui::effects::Effect* effect =
+        ui::effects::FindEffect(effectId.UTF8String ?: "");
+    if (effect == nullptr || !ui::effects::IsClipEffect(*effect)) return NO;
+    return [self applyEffectWithId:effectId
+                          toTarget:ui::effects::ClipEffectTarget(
+                                       self.state->document, *effect, clipId)];
+}
+
 // Out of lot -- the author, 18 November 2026 (GitHub #330). A gain or a fade
 // set in the Inspector's « Son » section: one SetClipAudioOperation, one undo.
 // The timeline refresh rebuilds what playback mixes, so the next frame heard
@@ -305,13 +390,9 @@
 - (void)copyClipGrade:(id)sender {
     if ([self charterRefusesMontageCommand:sender]) return;
     if (!self.state || !self.state->interaction) return;
-    const std::vector<Ulid> selected =
-        self.state->interaction->SelectedClipIds();
-    const DocumentClip* clip =
-        selected.size() == 1 ? self.state->document.FindClip(selected.front())
-                             : nullptr;
-    if (clip == nullptr ||
-        !ClipGradeRefusal(self.state->document, *clip).empty()) {
+    const DocumentClip* clip = ui::menu_rules::GradeSourceClip(
+        self.state->document, self.state->interaction->SelectedClipIds());
+    if (clip == nullptr) {
         NSBeep();
         return;
     }
@@ -369,6 +450,176 @@
                 : [NSString
                       stringWithFormat:@" (%lu sans étalonnage possible)",
                                        (unsigned long)paste.skipped.size()]];
+}
+
+// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Resolve's Paste
+// Attributes: the clip copied by Édition › Copier les clips (⌘C), its boxes
+// chosen in a form, and the step ClipAttributePaste.h builds applied on the
+// selection, one undo. The form's boxes, their memory and the line said at
+// the end are PasteAttributesForm.h's.
+- (void)pasteClipAttributes:(id)sender {
+    if ([self charterRefusesMontageCommand:sender]) return;
+    if (!self.state || !self.state->interaction) return;
+    if ([CMFormPanel formShownInWindow:self.window]) {
+        NSBeep();
+        return;
+    }
+    std::vector<ClipAttributeCopy> copies;
+    for (const TimelineClipboardClip& item : self.state->timelineClipboard)
+        copies.push_back({item.clip, item.track_kind, item.kind_ordinal});
+    ClipAttributeSource source;
+    std::string message;
+    if (!ClipAttributeSourceOfCopies(copies, source, message)) {
+        self.infoLabel.stringValue =
+            @"Coller les attributs : copiez d’abord un plan (⌘C)";
+        NSBeep();
+        return;
+    }
+    const std::vector<Ulid> targets =
+        self.state->interaction->SelectedClipIds();
+    if (targets.empty()) {
+        self.infoLabel.stringValue =
+            @"Coller les attributs : sélectionnez les plans qui les prennent";
+        NSBeep();
+        return;
+    }
+
+    CMUiPreferences* preferences = CMUiPreferences.sharedPreferences;
+    std::optional<std::vector<std::string>> stored;
+    if (NSArray<NSString*>* names = [preferences pastedClipAttributes]) {
+        stored.emplace();
+        for (NSString* name in names) stored->push_back(name.UTF8String ?: "");
+    }
+    const std::vector<ClipAttribute> initial =
+        ui::paste_attributes::InitialChecks(stored);
+    const ui::paste_attributes::FormLayout layout =
+        ui::paste_attributes::Layout();
+    NSView* form = [[NSView alloc]
+        initWithFrame:NSMakeRect(0, 0, ui::paste_attributes::kFormWidth,
+                                 layout.height)];
+    NSMutableArray<NSButton*>* boxes = [NSMutableArray array];
+    std::vector<ClipAttribute> boxAttributes;
+    std::vector<ClipAttribute> enabled;
+    NSButton* stretch = nil;
+    for (const ui::paste_attributes::LineFrame& line : layout.lines) {
+        const NSRect frame = NSMakeRect(
+            line.indent, layout.height - line.top - line.height,
+            ui::paste_attributes::kFormWidth - line.indent, line.height);
+        NSString* title = CMStringFromUtf8(line.title);
+        if (!line.attribute && !line.option) {
+            NSTextField* heading = [NSTextField labelWithString:title];
+            heading.font = [NSFont systemFontOfSize:ui::theme::kFontSizeSmall
+                                             weight:NSFontWeightSemibold];
+            heading.textColor = NSColor.secondaryLabelColor;
+            heading.frame = frame;
+            heading.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+            [form addSubview:heading];
+            continue;
+        }
+        NSButton* box = [NSButton checkboxWithTitle:title
+                                             target:nil
+                                             action:nil];
+        box.frame = frame;
+        box.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+        [form addSubview:box];
+        if (line.option) {
+            box.identifier = @"paste.attributes.stretch";
+            box.state = [preferences pasteStretchesKeyframes]
+                            ? NSControlStateValueOn
+                            : NSControlStateValueOff;
+            stretch = box;
+            continue;
+        }
+        const ClipAttribute attribute = *line.attribute;
+        box.identifier = [@"paste.attributes."
+            stringByAppendingString:@(ClipAttributeName(attribute))];
+        // An attribute the copied clip has none of -- a sound copied without
+        // a picture, a motion clip's framing -- is not offered.
+        const bool available =
+            ClipAttributeSourceRefusal(self.state->document, source, attribute)
+                .empty();
+        box.enabled = available;
+        if (!available) box.toolTip = @"Le plan copié n’a pas cet attribut";
+        box.state = available && std::find(initial.begin(), initial.end(),
+                                           attribute) != initial.end()
+                        ? NSControlStateValueOn
+                        : NSControlStateValueOff;
+        if (available) enabled.push_back(attribute);
+        [boxes addObject:box];
+        boxAttributes.push_back(attribute);
+    }
+
+    const size_t count = targets.size();
+    CMFormPanel* panel = [[CMFormPanel alloc]
+        initWithTitle:@"Coller les attributs"
+              message:[NSString
+                          stringWithFormat:
+                              @"Du plan copié sur %lu plan%@ sélectionné%@. "
+                              @"Un plan lié à un son reçoit le gain et les "
+                              @"fondus sur ce son.",
+                              (unsigned long)count, count == 1 ? @"" : @"s",
+                              count == 1 ? @"" : @"s"]
+                 form:form];
+    [panel addButtonWithTitle:@"Coller" role:CMFormButtonRoleAccept];
+    [panel addButtonWithTitle:@"Annuler" role:CMFormButtonRoleCancel];
+    __block std::string summary;
+    panel.check = ^NSString*(NSModalResponse response) {
+      (void)response;
+      ClipAttributePasteOptions options;
+      for (NSUInteger index = 0; index < boxes.count; ++index)
+          if (boxes[index].enabled &&
+              boxes[index].state == NSControlStateValueOn)
+              options.attributes.push_back(boxAttributes[index]);
+      if (options.attributes.empty()) return @"Cochez au moins un attribut.";
+      options.stretch_keyframes = stretch.state == NSControlStateValueOn;
+      // PA15 -- a "person" mask follows a matte computed per media.
+      const std::string package =
+          self.documentPath.length > 0
+              ? std::filesystem::absolute(self.documentPath.UTF8String)
+                    .parent_path()
+                    .string()
+              : std::string();
+      if (!package.empty()) {
+          options.media_has_person_matte = [self, package](const Ulid& media) {
+              std::string path;
+              person_matte::Info info;
+              std::string missing;
+              return person_matte::MatteForMedia(self.state->document, package,
+                                                 media, path, info, missing);
+          };
+      }
+      ClipAttributePaste paste;
+      std::string error;
+      if (!BuildClipAttributePaste(self.state->document, source, targets,
+                                   options, paste, error))
+          return [NSString
+              stringWithFormat:@"Collage refusé : %@", CMStringFromUtf8(error)];
+      if (paste.operation) {
+          EditError editError = EditError::None;
+          if (![self applyAndPersistTimelineOperation:*paste.operation
+                                                error:editError
+                                              message:error])
+              return [NSString stringWithFormat:@"Collage refusé : %@",
+                                                CMStringFromUtf8(error)];
+      }
+      NSMutableArray<NSString*>* names = [NSMutableArray array];
+      for (const std::string& name : ui::paste_attributes::StoredAfter(
+               stored, enabled, options.attributes))
+          [names addObject:CMStringFromUtf8(name)];
+      [preferences setPastedClipAttributes:names];
+      [preferences setPasteStretchesKeyframes:options.stretch_keyframes];
+      summary = ui::paste_attributes::Summary(paste);
+      return nil;
+    };
+    [panel presentInWindow:self.window
+                completion:^(NSModalResponse response) {
+                  if (response != NSAlertFirstButtonReturn) return;
+                  [self refreshTimelineAfterEditFromPosition:self.state->
+                                                             requestedPosition];
+                  self.state->overlayDirty = true;
+                  [self updateSelectionInfo];
+                  self.infoLabel.stringValue = CMStringFromUtf8(summary);
+                }];
 }
 
 // The Inspector's three calls. A text typed there is one edit; the walk

@@ -45,6 +45,12 @@ bool ClipIsSeen(const DocumentSequence& sequence, const DocumentClip& clip);
 // Whether `clip`'s sound plays, the track's mute and solo aside.
 inline bool ClipIsHeard(const DocumentClip& clip) { return clip.enabled; }
 
+// GF1 -- the mix and its word checks must agree on mute and solo. A solo
+// video track does not solo the sound; a muted solo audio track still
+// excludes the other audio tracks, as the export's mix does.
+bool AudioTrackIsHeard(const DocumentSequence& sequence,
+                       const DocumentTrack& track);
+
 // Every clip off screen: the multicam groups' hidden angles and every
 // disabled clip.
 std::set<Ulid> OffScreenClipIds(const DocumentSequence& sequence);

@@ -189,5 +189,9 @@ std::string MotionCompositionJson(const DocumentComposition& composition);
 
 // One line per composition: id, name, size, cadence, duration and its props
 // with their types -- what an agent needs to choose one before reading it.
+// MOTION-WEB-2026-10 MW9 -- and its fontDirs as written, with those that
+// are not there (`missing_font_dirs`, a relative one resolved against
+// `media_directory`), as a media offline is shown before an export.
 std::string MotionCompositionListJson(
-    const std::vector<DocumentComposition>& compositions);
+    const std::vector<DocumentComposition>& compositions,
+    const std::string& media_directory = {});

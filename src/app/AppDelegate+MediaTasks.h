@@ -39,8 +39,19 @@
 - (BOOL)stageThumbnailForMediaIdentifier:(NSString*)identifier;
 - (void)enqueueThumbnailForMediaIdentifier:(NSString*)identifier;
 - (void)processCompletedMediaThumbnails;
+- (BOOL)commitRelink:(std::vector<ProjectRelinkItem>)items
+               error:(EditError&)error
+             message:(std::string&)message;
+- (BOOL)followRelinkOfMedia:(const std::set<Ulid>&)relinked
+                 audioError:(std::string&)audioError;
 - (void)processCompletedMediaRelinks;
 - (void)processCompletedBatchRelinks;
+// IE5 -- an effect of the Effets tab that reads the rush first (the matte,
+// the stabilisation): its analysis in the background, then its edit.
+- (BOOL)startEffectAnalysis:(const ui::effects::DropEdit&)edit
+                     effect:(const ui::effects::Effect&)effect
+                     onClip:(const Ulid&)clipId;
+- (void)processCompletedEffectAnalyses;
 - (void)commitMediaImportBatch:(ProbedImportBatch*)batch;
 - (BOOL)commitProbedMedia:(const std::vector<ProbedIngestFile>&)files
              documentPath:(const std::filesystem::path&)documentPath

@@ -99,7 +99,11 @@ A grade is copied from one clip to others (GR11): `paste_clip_grade`
 l'étalonnage du plan** (Copy clip grade) then **Coller l'étalonnage sur la
 sélection** (Paste grade onto selection). The source clip's whole stack
 replaces that of each clip, in one undo; a motion clip, an audio clip or a
-graphic under colour management are left alone and named.
+graphic under colour management are left alone and named. The grade with
+other settings (framing, opacity, gain…), chosen box by box, is pasted by
+`paste_clip_attributes` with `grade` among its `attributes`, or by
+**Édition › Coller les attributs…** (Edit > Paste Attributes, ⌥V): see
+[Pasting a clip's attributes](api-edition.md#pasting-a-clips-attributes).
 
 To see what is measured, `read_frame` (MCP) takes `graded: true` with a
 `clip_id`: the graded clip's frame, look included, in Record's SDR view.

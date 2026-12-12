@@ -50,10 +50,9 @@ Proxies use this same scheduler. When **Timeline → Générer automatiquement
 les proxies** (Timeline → Generate proxies automatically) is checked (it is
 not by default), source clips wider than 1920 px, HEVC/H.265 or AV1 trigger
 a silent ProRes Proxy transcode, limited to 1280 px wide, into
-`.cutmachine/proxies/`. The proxy path is persisted in the project without
-replacing that of the original. Attaching or detaching it is an operation
-(`SetMediaProxy`), journaled like any edit: `⌘Z` detaches a proxy just
-attached, and `set_media_proxy` or `--apply-op` do the same as the window.
+`.cutmachine/proxies/<media_id>.mov` as a derived cache. Generating
+or deleting a proxy leaves the document, undo history and redo stack unchanged.
+Old project proxy paths are ignored; regenerate the cache when needed.
 The context menu of a source clip lets you generate, recreate or delete it; **Timeline → Utiliser les proxies** (Use
 proxies) switches immediately between proxy and original. A proxy that is
 missing, unreadable or incompatible falls back to the original. Audio and the

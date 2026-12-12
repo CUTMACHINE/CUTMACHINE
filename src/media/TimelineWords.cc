@@ -1,6 +1,10 @@
 #include "TimelineWords.h"
 
+#include "ClipEnabled.h"
+#include "ClipSpeed.h"
+
 #include <algorithm>
+#include <exception>
 
 namespace {
 
@@ -23,7 +27,7 @@ bool ValidRate(const MediaRate& rate) { return rate.num > 0 && rate.den > 0; }
 bool ResolveTimelineWords(const Document& document,
                           const std::map<Ulid, TimelineWordSource>& sources,
                           std::vector<TimelineClipWords>& clips,
-                          std::string& error) {
+                          std::string& error) try {
     clips.clear();
     error.clear();
     const MediaRate sequenceRate = document.sequence.frame_rate;
@@ -32,8 +36,11 @@ bool ResolveTimelineWords(const Document& document,
         return false;
     }
     std::vector<const DocumentTrack*> tracks;
-    for (const DocumentTrack& track : document.sequence.tracks)
-        if (track.kind == "audio") tracks.push_back(&track);
+    for (const DocumentTrack& track : document.sequence.tracks) {
+        if (AudioTrackIsHeard(document.sequence, track)) {
+            tracks.push_back(&track);
+        }
+    }
     std::stable_sort(tracks.begin(), tracks.end(),
                      [](const DocumentTrack* left, const DocumentTrack* right) {
                          return left->index < right->index;
@@ -41,13 +48,23 @@ bool ResolveTimelineWords(const Document& document,
     const SpeechOnsetThresholds thresholds;
     for (const DocumentTrack* track : tracks) {
         std::vector<const DocumentClip*> ordered;
-        for (const DocumentClip& clip : track->clips) ordered.push_back(&clip);
+        for (const DocumentClip& clip : track->clips) {
+            if (ClipIsHeard(clip)) {
+                ordered.push_back(&clip);
+            }
+        }
         std::stable_sort(
             ordered.begin(), ordered.end(),
             [](const DocumentClip* left, const DocumentClip* right) {
                 return left->timeline_in.sub(right->timeline_in).value < 0;
             });
         for (const DocumentClip* clip : ordered) {
+            if (clip->speed.num <= 0 || ClipHasSpeedRamp(*clip)) {
+                error = "audio clip '" + clip->id +
+                        "' must have a positive constant speed";
+                clips.clear();
+                return false;
+            }
             TimelineClipWords item;
             item.clip_id = clip->id;
             item.track_id = track->id;
@@ -73,8 +90,10 @@ bool ResolveTimelineWords(const Document& document,
             item.checked = true;
             item.word_timing = source.transcript.word_timing;
             const int64_t in = FirstFrame(clip->source_in, rate);
-            const int64_t end =
-                EndFrame(clip->source_in.add(clip->duration), rate);
+            // GF1 -- source bounds and word placement follow the same
+            // exact speed mapping as the mix, including slow motion.
+            const RationalTime sourceEnd = ClipSourceEnd(*clip);
+            const int64_t end = EndFrame(sourceEnd, rate);
             item.source_in_frame = in;
             item.source_end_frame = end;
             for (const WordBoundary& boundary : source.boundaries) {
@@ -85,8 +104,10 @@ bool ResolveTimelineWords(const Document& document,
                 word.text = boundary.text;
                 word.start_frame = boundary.start_frame;
                 word.end_frame = boundary.end_frame;
-                word.whole =
-                    boundary.start_frame >= in && boundary.end_frame <= end;
+                word.whole = RationalTime{boundary.start_frame * rate.den,
+                                          rate.num} >= clip->source_in &&
+                             RationalTime{boundary.end_frame * rate.den,
+                                          rate.num} <= sourceEnd;
                 word.voiced = boundary.voiced;
                 // Where the word starts on the sequence: its own start, or
                 // the clip's in for a word that began before it.
@@ -94,13 +115,18 @@ bool ResolveTimelineWords(const Document& document,
                     std::max(boundary.start_frame, in) * rate.den, rate.num};
                 RationalTime offset = wordStart.sub(clip->source_in);
                 if (offset.value < 0) offset = RationalTime{0, 1};
+                offset = UnscaleBySpeed(offset, clip->speed);
                 word.timeline_frame = clip->timeline_in.add(offset).to_frames(
                     sequenceRate.num, sequenceRate.den);
                 item.words.push_back(std::move(word));
             }
             if (!item.words.empty()) {
-                item.head_cut = item.words.front().start_frame < in;
-                item.tail_cut = item.words.back().end_frame > end;
+                item.head_cut =
+                    RationalTime{item.words.front().start_frame * rate.den,
+                                 rate.num} < clip->source_in;
+                item.tail_cut =
+                    RationalTime{item.words.back().end_frame * rate.den,
+                                 rate.num} > sourceEnd;
             }
             if (source.has_envelope) {
                 item.has_envelope = true;
@@ -118,10 +144,11 @@ bool ResolveTimelineWords(const Document& document,
                     return false;
                 };
                 if (item.head_cut)
-                    item.head_cut =
-                        voicedIn(item.words.front().start_frame, in);
+                    item.head_cut = voicedIn(item.words.front().start_frame,
+                                             EndFrame(clip->source_in, rate));
                 if (item.tail_cut)
-                    item.tail_cut = voicedIn(end, item.words.back().end_frame);
+                    item.tail_cut = voicedIn(FirstFrame(sourceEnd, rate),
+                                             item.words.back().end_frame);
                 // A48 -- loud on both sides: at the speech level (its 90th
                 // percentile) less one decibel. Voice alone flags most of
                 // the cuts of a fast speaker (45 of 80 edges on the marked
@@ -165,6 +192,10 @@ bool ResolveTimelineWords(const Document& document,
         }
     }
     return true;
+} catch (const std::exception& exception) {
+    clips.clear();
+    error = exception.what();
+    return false;
 }
 
 std::string TimelineWordsText(const std::vector<TimelineClipWords>& clips) {

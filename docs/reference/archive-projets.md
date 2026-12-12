@@ -1,6 +1,6 @@
 # Project SQL archive
 
-DB1–DB3 — `DONNEES-2026-10`. Schema 3, "git in SQLite" (DEC44).
+DB1–DB4 — `DONNEES-2026-10`. Schema 3, "git in SQLite" (DEC44).
 
 A local SQLite database keeps every saved state of the projects so that they
 can be queried afterwards. Each snapshot is immutable; read back, it returns
@@ -74,6 +74,54 @@ insertion share one SQL transaction, including for concurrent imports. The
 report returns `imported`, `refused`, `complete` and the result of each
 project. The CLI exits with 1 if some projects are refused; the successes
 remain acquired and visible, and rerunning the import does not duplicate them.
+
+## Restoring a project
+
+A snapshot can be written back as a new package: the project as it was at
+that save, whatever its package has become since, or if it is gone.
+
+```sh
+./build/cutmachine --restore-project-archive /chemin/projets.sqlite \
+  01… /chemin/film-restaure.cutmachine-project [--keep-project-id]
+```
+
+Through the MCP, `restore_project_archive` takes `snapshot_id`,
+`destination` (the absolute path of the new package, which must not exist),
+and optionally `database` and `keep_project_id`. It works without an open
+project and leaves the open one as it is. Find the snapshot by SQL first,
+for example the last saves of a project:
+
+```sql
+SELECT snapshot_id, created_at, step FROM archive_snapshots
+WHERE project_id = '01…' ORDER BY created_at DESC LIMIT 20;
+```
+
+The package is created like any new package, and archived like one. What it
+does not get back:
+
+- **the undo history**: the operation journals are not archived;
+- **the derived caches** (transcripts, word alignments, waveforms,
+  thumbnails, analyses): they are recomputed when a tool needs them;
+- **the media**: only their paths are archived. A relative path resolves from
+  the new package, so restore it beside the original package (in the same
+  folder) for the rushes to be found, or relink them. Motion assets named by
+  a relative path follow the same rule;
+- **the look LUTs**: they live in the package (`Luts/`), not in the archive.
+
+The project takes a new ID unless `keep_project_id` (`--keep-project-id`)
+is given. Anything that follows a project by its ID, such as its history in
+the archive, would otherwise take the restored copy for the original package.
+Keep the ID only when the original package is lost.
+
+The report gives `project_path`, `project_id`, `name`, `timelines`,
+`snapshot` (`snapshot_id`, `project_id`, `created_at`, `step`),
+`offline_media` (`media_id`, `filename`, `path` of each rush the new package
+does not reach) and `missing_looks` (the names of the timelines whose LUT is
+not in the package: they open, and their renders refuse until the `.cube` is
+imported again). Neither list makes the restore fail. An unknown ULID is
+refused with `UnknownSnapshot`, an existing destination with `IoError`;
+nothing is written in either case. The CLI exits with 0 when the package is
+written, 1 when it is refused and 2 when an argument is missing.
 
 ## Capturing a state
 

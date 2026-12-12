@@ -150,14 +150,22 @@ rules: a start in silence takes the attack minus two frames of air, a voiced
 start steps back to the silence, a voiced end moves forward to the drop-off
 without passing the next word, an already silent end steps back to the last
 sound plus three frames; `entry_rule` and `exit_rule` name the rule,
-`voiced: false` a word that the envelope does not hear. `find` looks up a word
+`voiced: false` a word that the envelope does not hear. A word that a forced
+aligner placed (`mfa`, `nemo`) is never narrower than the aligner has it,
+since the envelope does not hear a weak consonant (/f/, /s/, a final /ʁ/, a
+stop's release) and the aligner does: the entry never comes after the
+aligner's own start (`aligner_start`) nor, unless that start does, before the
+end of the previous word (`previous_word`), and the exit never before the
+aligned end (`aligner_end`) (MESURE-2026-11 MS2). Whisper's words keep the
+rules above. `find` looks up a word
 and returns its neighbours, `from_frame` and `to_frame` bound, `max_words`
 caps. Without an envelope (`analyze_speech_onset`), the frames are the
 aligner's. The three per-source-clip analyses — `analyze_speech_onset`,
 `analyze_shot_quality`, `analyze_hesitations` — take `media_ids` to analyse all
 the source clips in one call, one line per source clip under `results` (A8).
 With this envelope in cache, `remove_words` and `clean_disfluencies` cut each
-word from its entry to its drop by the same rules, and say so (`boundaries`,
+word from its entry to its drop by the same rules, never into the aligned
+frames of the word kept before it, and say so (`boundaries`,
 `widened_frames`); `trim_boundary_air` and `close_junction_air` read the same
 voice line as `tighten_pauses`; `ripple_trim` reports under `repeats_source`
 the frames that a lengthening makes play twice, when the neighbouring clip
@@ -174,7 +182,8 @@ and its balance on the skin line or at neutral, with the clip's temperature and
 tint, and stops a lift where the frame's p98 would pass diffuse white
 (`highlight_ceiling_stops`); a clip with no face follows the edit.
 `list_timeline_words` (A24) projects the source clips' alignments onto each
-audio clip of the edit, without transcribing it: the words and their frames, a
+audible audio clip of the edit, respecting mute, solo, disabled clips and
+constant playback speed, without transcribing it: the words and their frames, a
 word cut at the entry or the exit, the air at the boundaries, the sound outside
 words and the edit's text in one call; `list_source_words` with `levels` and a
 range returns the whole envelope of the range (A23).
@@ -418,7 +427,10 @@ reference on average, those of NeMo Forced Aligner, which it replaces, 73 ms,
 and those of Whisper nearly 300 ms. The engine reads this result
 itself. An alignment is stored under
 `.cutmachine/word-alignments/<media-id>/` in the bench's format (manifest in
-version 1, words in source frames `[frame_start, frame_end)`); the `align_words`
+version 1, words in source frames `[frame_start, frame_end)`, plus
+`aligned_frame_start` where rounding to frames moved a word's start: the frame
+two adjoining words share goes to the earlier one, and the boundary rules
+enter the later one on its own start); the `align_words`
 tool (MCP) and `--align-words` (CLI) write it there, by launching
 `scripts/mfa_align.py` with the Python of MFA's environment under the project
 lock (see [Where MFA is looked up](lancement.md#where-mfa-is-searched)).
@@ -586,3 +598,22 @@ and a single `undo` would no longer be enough to go back. The
 the link group that actually cover the cut; the operation, for its part, stays
 strict — an explicitly named clip that does not contain the ranges is refused
 (`SourceOutOfBounds`), never cut by half.
+
+### Sound of motion compositions
+
+`transcribe_timeline` and `analyze_timeline_audio` include the sound of visible,
+enabled motion clips, using the same composition audio renderer as delivery.
+Props, nested compositions, source windows, gain, fades and placement contribute
+to the mix and its cache identity. The cache also follows the resolved files'
+size and modification time. Preparing this sound draws no video; private WAV
+inputs are released when the last copy of the audio plan is destroyed.
+
+Composed sound contributes to loudness and peak measurements. Its pacing has no
+source-level speech floor: `motion_clips_without_floor` names those clips and
+counts their windows as unmeasured, without labelling them as empty gaps.
+
+Relinking media invalidates its source transcript, forced alignments and derived
+measurements in the project package, including through undo and redo. Source
+transcripts and alignments move under `.cutmachine/retired/` for recovery;
+readers ignore that directory. Other derived caches are removed. An older
+alignment with corrected text cannot replace a new transcript after relinking.

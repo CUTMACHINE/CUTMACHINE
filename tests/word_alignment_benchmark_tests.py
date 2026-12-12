@@ -21,6 +21,12 @@ CPROM_SPEC = importlib.util.spec_from_file_location(
 CPROM = importlib.util.module_from_spec(CPROM_SPEC)
 assert CPROM_SPEC.loader is not None
 CPROM_SPEC.loader.exec_module(CPROM)
+RULES_SPEC = importlib.util.spec_from_file_location(
+    "word_alignment_boundary_rules", MODULE_PATH.parent / "word_boundary_rules.py"
+)
+RULES = importlib.util.module_from_spec(RULES_SPEC)
+assert RULES_SPEC.loader is not None
+RULES_SPEC.loader.exec_module(RULES)
 
 
 def word(text, start, end, silence=0):
@@ -221,6 +227,16 @@ class WordAlignmentBenchmarkTests(unittest.TestCase):
             "gold", [word("un", 0, 5), word("deux", 4, 8)]
         )
         with self.assertRaisesRegex(BENCHMARK.BenchmarkError, "overlaps"):
+            BENCHMARK.validate_manifest(value)
+
+    def test_manifest_aligned_start_stays_between_the_two_starts(self):
+        # MS2 -- MESURE-2026-11: the frame "deux" shares with "un".
+        glued = word("deux", 5, 8)
+        glued["aligned_frame_start"] = 4
+        value = example_manifest("mfa", [word("un", 0, 5), glued])
+        BENCHMARK.validate_manifest(value)
+        glued["aligned_frame_start"] = 6
+        with self.assertRaisesRegex(BENCHMARK.BenchmarkError, "aligned_frame"):
             BENCHMARK.validate_manifest(value)
 
 
@@ -585,6 +601,82 @@ class WordAlignmentBenchmarkTests(unittest.TestCase):
             {"euh": 2, "dropped": 2, "detector_found": 2, "detector_alerts": 2,
              "detector_unexplained": 0},
         )
+
+    # MS1 -- docs/roadmap/MESURE-2026-11.md.
+    def test_boundary_rules_phone_classes(self):
+        self.assertEqual(
+            [RULES.phone_class(p) for p in
+             ("s", "ʁ", "ɑ̃", "tʃ", "mʲ", "ʎ", "spn", None)],
+            ["fricative_sourde", "r", "voyelle", "occlusive_sourde",
+             "nasale", "laterale", "inconnu", "inconnu"],
+        )
+
+    def test_boundary_rules_quantize_carries_phones_and_own_frames(self):
+        # At 25 fps "a" has no frame of its own and joins "b"; "a b" starts
+        # on frame 3, which "un" ends on, while MFA's own start floors to 2.
+        raw = [
+            {"text": "un", "start": Decimal("0.00"), "end": Decimal("0.10"),
+             "phones": ["œ̃"]},
+            {"text": "a", "start": Decimal("0.10"), "end": Decimal("0.11"),
+             "phones": ["a"]},
+            {"text": "b", "start": Decimal("0.11"), "end": Decimal("0.30"),
+             "phones": ["b", "e"]},
+        ]
+        words = RULES.quantized_words(raw, (25, 1), 100)
+        self.assertEqual(
+            [(w["text"], w["frame_start"], w["frame_end"], w["first_phone"],
+              w["last_phone"], w["own_frame_start"], w["own_frame_end"])
+             for w in words],
+            [("un", 0, 3, "œ̃", "œ̃", 0, 3), ("a b", 3, 8, "a", "e", 2, 8)],
+        )
+
+    def test_boundary_rules_candidates_widen_but_stay_off_the_neighbour(self):
+        def start(aligner, rules, own, previous_end):
+            return RULES._start_variants({
+                "aligner_start_ms": aligner, "entry_ms": rules,
+                "aligner_own_start_ms": own,
+                "aligner_previous_end_ms": previous_end})
+
+        # The rules move the entry into the word: never later than MFA.
+        late = start(10, 50, -30, 10)
+        self.assertEqual(late["never_narrower"], 10)
+        self.assertEqual(late["never_narrower_nor_into_neighbour"], 10)
+        self.assertEqual(
+            late["own_frames_never_narrower_nor_into_neighbour"], -30)
+        # The rules walk back into the previous word: held at its end.
+        early = start(0, -150, -40, 0)
+        self.assertEqual(early["never_narrower"], -150)
+        self.assertEqual(early["never_narrower_nor_into_neighbour"], 0)
+        self.assertEqual(
+            early["own_frames_never_narrower_nor_into_neighbour"], -40)
+
+        def end(aligner, rules, next_start):
+            return RULES._end_variants({
+                "aligner_end_ms": aligner, "exit_ms": rules,
+                "aligner_own_end_ms": aligner,
+                "aligner_next_start_ms": next_start})
+
+        self.assertEqual(end(-20, -60, 30)["never_narrower"], -20)
+        self.assertEqual(
+            end(-20, 80, 30)["never_narrower_nor_into_neighbour"], 30)
+
+    def test_boundary_rules_summary_counts_clips_and_the_neighbour(self):
+        rows = [
+            # Clips the word by 50 ms.
+            {"aligner_start_ms": 0, "entry_ms": 50, "aligner_own_start_ms": 0,
+             "aligner_previous_end_ms": None, "gap_before_ms": 0},
+            # Takes 100 ms of the previous word, glued to this one.
+            {"aligner_start_ms": 0, "entry_ms": -100,
+             "aligner_own_start_ms": 0, "aligner_previous_end_ms": 0,
+             "gap_before_ms": 0},
+        ]
+        summary = RULES.variant_summary(rows, "start")
+        self.assertEqual(summary["words"], 2)
+        self.assertEqual(summary["rules"]["clips_40ms_percent"], 50.0)
+        self.assertEqual(summary["rules"]["into_neighbour_80ms_percent"], 50.0)
+        bounded = summary["never_narrower_nor_into_neighbour"]
+        self.assertEqual(bounded["clips_40ms_percent"], 0.0)
+        self.assertEqual(bounded["into_neighbour_80ms_percent"], 0.0)
 
 
 if __name__ == "__main__":

@@ -139,6 +139,14 @@ bool RunMfaAlignment(const MfaAlignmentSettings& settings,
                                        reportPath, "--mfa", settings.aligner});
     if (!textsPath.empty())
         arguments.insert(arguments.end(), {"--text", textsPath});
+    // The script extracts each rush's sound with FFmpeg. It looked `ffmpeg`
+    // up on PATH, which a server started with a bare environment -- an app
+    // opened from the Finder -- does not carry: on the bench of 25 November
+    // 2026 every align_words failed on it and the agent cut on Whisper's
+    // words. It is handed the FFmpeg the engine resolved (FfmpegBinary.h);
+    // without one, the script still tries PATH.
+    if (const ffmpeg::Location located = ffmpeg::Resolved(); located.Found())
+        arguments.insert(arguments.end(), {"--ffmpeg", located.path});
     // FI10 -- docs/roadmap/FIABILITE-2026-10.md. The common launcher keeps
     // cancellation alive after stderr reaches EOF, through the final wait,
     // and stops MFA's workers along with the script.

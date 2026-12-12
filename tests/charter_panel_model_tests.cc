@@ -371,6 +371,78 @@ void CheckFieldEdit(const std::vector<MotionTemplateInfo>& shipped) {
           "a boolean is true or false: " + message);
 }
 
+// CH9 -- a number field dragged across: what it moves by, from what, and a
+// text that FieldEdit writes back as the very value shown.
+void CheckFieldScrub(const std::vector<MotionTemplateInfo>& shipped) {
+    const std::vector<Field> fields =
+        ui::charter::KitFields(Json(kKitText), shipped, PreviewFrames()[0]);
+    ui::scrub::Spec spec;
+    double start = -1.0;
+    MotionKitEdit edit;
+    std::string message;
+
+    const Field* largeur = FieldAt(fields, "Pièce · logo", "Largeur (%)");
+    Check(largeur != nullptr &&
+              ui::charter::FieldScrub(*largeur, spec, start) &&
+              spec.min == 2.0 && spec.max == 60.0 && spec.step == 0.5 &&
+              start == 18.0,
+          "a % prop drags by its own step, from the value shown: " +
+              Describe(largeur));
+    if (largeur != nullptr) {
+        ui::scrub::State state = ui::scrub::Begin(spec, start);
+        const double value = ui::scrub::Move(
+            state, spec, 3 * ui::scrub::kPointsPerStep, false, false);
+        const std::string text = ui::charter::FieldScrubText(*largeur, value);
+        Check(text == "19.5", "three steps of 0.5 from 18: " + text);
+        Check(ui::charter::FieldEdit(*largeur, text, edit, message) &&
+                  EditIs(edit, "pieces.logo.largeur", "19.5"),
+              "and the commit writes the value shown");
+    }
+
+    const Field* size = FieldAt(fields, "Sous-titres", "Taille (px)");
+    Check(size != nullptr && ui::charter::FieldScrub(*size, spec, start) &&
+              spec.step == 1.0 && start == 64.0,
+          "an integer drags by 1, from the format's value: " + Describe(size));
+    if (size != nullptr) {
+        const std::string text = ui::charter::FieldScrubText(*size, 65.0);
+        Check(text == "65" &&
+                  ui::charter::FieldEdit(*size, text, edit, message) &&
+                  EditIs(edit, "captions.formats.vertical.font_size", "65"),
+              "an integer is written whole: " + text);
+    }
+
+    const Field* height = FieldAt(fields, "Sous-titres", "Hauteur (%)");
+    Check(height != nullptr && ui::charter::FieldScrub(*height, spec, start) &&
+              start == 75.0,
+          "the height drags from its percentage: " + Describe(height));
+    if (height != nullptr) {
+        Check(ui::charter::FieldEdit(*height,
+                                     ui::charter::FieldScrubText(*height, 76.0),
+                                     edit, message) &&
+                  EditIs(edit, "captions.vertical_position",
+                         R"({"num":19,"den":25})"),
+              "and is written as its fraction");
+    }
+
+    Field pixels;
+    pixels.path = "pieces.badge.corps";
+    pixels.kind = FieldKind::Number;
+    pixels.min = 16.0;
+    Check(ui::charter::FieldScrub(pixels, spec, start) && spec.step == 1.0 &&
+              start == 16.0,
+          "a number without a step drags by 1, from its minimum when empty");
+    Check(ui::charter::FieldScrubText(pixels, 17.0) == "17",
+          "and is spelt without a point");
+    pixels.min.reset();
+    Check(ui::charter::FieldScrub(pixels, spec, start) && start == 0.0,
+          "from 0 without a value or a minimum");
+
+    const Field* description = FieldAt(fields, "Charte", "Description");
+    Check(description != nullptr &&
+              !ui::charter::FieldScrub(*description, spec, start),
+          "a text is not dragged");
+}
+
 void CheckBrandFormat() {
     const Value old =
         Json(R"({"format":"motion-kit.v1","description":"Ancienne charte.",)"
@@ -586,6 +658,7 @@ int main() {
     Check(MotionTemplateCatalog(shipped, error), "catalog loads: " + error);
     CheckFields(shipped);
     CheckFieldEdit(shipped);
+    CheckFieldScrub(shipped);
     CheckBrandFormat();
     CheckNewKit();
     CheckCaptionFormats();

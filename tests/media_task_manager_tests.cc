@@ -5,6 +5,8 @@
 #include <chrono>
 #include <iostream>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -134,14 +136,14 @@ int main() {
                 return true;
             });
         const MediaTaskSnapshot done = RunMediaTaskAndWait(
-            shared, MediaTaskKind::Transcription, "Whisper 1 media",
+            shared, MediaTaskKind::Transcription, "Whisper 1 média",
             [](MediaTaskContext& context, std::string&) {
                 context.SetProgress(0.5, "Transcription");
                 return true;
             });
         check(done.state == MediaTaskState::Succeeded &&
                   done.kind == MediaTaskKind::Transcription &&
-                  done.label == "Whisper 1 media",
+                  done.label == "Whisper 1 média",
               "the waiter gets its own task back, finished");
         const auto others = shared.Snapshot();
         check(std::any_of(others.begin(), others.end(),
@@ -286,6 +288,120 @@ int main() {
                   stopped.state == MediaTaskState::Cancelled,
               "the waiter gets the task's id at once, and cancelling it "
               "stops the wait");
+    }
+
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. A queued picture analysis
+    // starts after every queued task of another kind; the others keep the
+    // order they came in.
+    {
+        MediaTaskManager ordered(1);
+        std::mutex orderMutex;
+        std::vector<std::string> order;
+        const auto record = [&](const std::string& name) {
+            return [&, name](MediaTaskContext&, std::string&) {
+                std::lock_guard<std::mutex> lock(orderMutex);
+                order.push_back(name);
+                return true;
+            };
+        };
+        std::atomic_bool release{false};
+        std::atomic_bool blockerStarted{false};
+        ordered.Enqueue(
+            MediaTaskKind::Proxy, "blocker",
+            [&](MediaTaskContext&, std::string&) {
+                blockerStarted.store(true);
+                while (!release.load()) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+                return true;
+            });
+        while (!blockerStarted.load()) {
+            std::this_thread::yield();
+        }
+        ordered.Enqueue(MediaTaskKind::ShotQuality, "picture",
+                        record("picture"));
+        ordered.Enqueue(MediaTaskKind::Transcription, "speech",
+                        record("speech"));
+        ordered.Enqueue(MediaTaskKind::Probe, "probe", record("probe"));
+        release.store(true);
+        check(ordered.WaitForIdle(2000), "the ordered queue drains");
+        check(order == std::vector<std::string>{"speech", "probe", "picture"},
+              "a queued picture analysis runs after the other kinds");
+    }
+
+    // RT3 -- a picture analysis lets the speech tasks queued meanwhile run
+    // between two of its media, on its own thread, before going on; other
+    // kinds still wait for it to end.
+    {
+        MediaTaskManager yielding(1);
+        std::mutex orderMutex;
+        std::vector<std::string> order;
+        const auto push = [&](const std::string& name) {
+            std::lock_guard<std::mutex> lock(orderMutex);
+            order.push_back(name);
+        };
+        std::atomic_bool firstMediumDone{false};
+        std::atomic_bool othersQueued{false};
+        std::atomic<size_t> ran{0};
+        std::atomic<size_t> ranFromSpeech{99};
+        std::atomic_bool pausedSeen{false};
+        const Ulid picture = yielding.Enqueue(
+            MediaTaskKind::ShotQuality, "two media",
+            [&](MediaTaskContext& context, std::string&) {
+                push("medium 1");
+                firstMediumDone.store(true);
+                while (!othersQueued.load()) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                }
+                ran.store(yielding.RunQueuedSpeechTasks(context));
+                push("medium 2");
+                return true;
+            });
+        while (!firstMediumDone.load()) {
+            std::this_thread::yield();
+        }
+        yielding.Enqueue(MediaTaskKind::Thumbnail, "thumbnail",
+                         [&](MediaTaskContext&, std::string&) {
+                             push("thumbnail");
+                             return true;
+                         });
+        yielding.Enqueue(
+            MediaTaskKind::WordAlignment, "alignment",
+            [&](MediaTaskContext& context, std::string&) {
+                push("alignment");
+                for (const MediaTaskSnapshot& task : yielding.Snapshot()) {
+                    if (task.id == picture &&
+                        task.state == MediaTaskState::Running &&
+                        task.detail == "En pause : alignment")
+                        pausedSeen.store(true);
+                }
+                // A speech task never yields in turn.
+                ranFromSpeech.store(yielding.RunQueuedSpeechTasks(context));
+                return true;
+            });
+        yielding.Enqueue(MediaTaskKind::SpeechOnset, "onsets",
+                         [&](MediaTaskContext&, std::string&) {
+                             push("onsets");
+                             return true;
+                         });
+        othersQueued.store(true);
+        check(yielding.WaitForIdle(2000), "the yielding queue drains");
+        check(
+            order == std::vector<std::string>{"medium 1", "alignment", "onsets",
+                                              "medium 2", "thumbnail"},
+            "speech queued during a picture analysis runs before its next "
+            "medium, the thumbnail after it");
+        check(ran.load() == 2, "RunQueuedSpeechTasks counts what it ran");
+        check(ranFromSpeech.load() == 0,
+              "RunQueuedSpeechTasks does nothing from a speech task");
+        check(pausedSeen.load(),
+              "the paused analysis stays Running and says what it waits for");
+        const auto finished = yielding.Snapshot();
+        check(std::all_of(finished.begin(), finished.end(),
+                          [](const MediaTaskSnapshot& task) {
+                              return task.state == MediaTaskState::Succeeded;
+                          }),
+              "every task of the yielding queue succeeds");
     }
 
     if (failures) return 1;

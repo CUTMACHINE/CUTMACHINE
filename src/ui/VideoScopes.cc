@@ -2,6 +2,7 @@
 
 #include "ColorManagement.h"
 #include "ColorMeasure.h"
+#include "UiTheme.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,13 +149,18 @@ bool BuildVideoScopeGuides(const ColorManagementSettings& presentation,
     const double skin = static_cast<double>(kSkinLineDegrees) * M_PI / 180.0;
     guides.skin_direction = {static_cast<float>(std::cos(skin)),
                              static_cast<float>(std::sin(skin))};
+    // JT3 -- docs/roadmap/JETONS-2026-11.md: the bands' colours are
+    // UiTheme.h's, at the values they had here.
+    const auto rgb = [](const ui::theme::Color& color) {
+        return std::array<float, 3>{color.r, color.g, color.b};
+    };
     guides.false_colors = {{
-        {0.55f, 0.18f, 0.75f},  // Crushed: purple.
-        {0.15f, 0.35f, 0.95f},  // Near black: blue.
-        {0.20f, 0.80f, 0.25f},  // Middle grey: green.
-        {0.95f, 0.50f, 0.70f},  // One stop over: pink.
-        {0.95f, 0.90f, 0.15f},  // Near white: yellow.
-        {0.95f, 0.12f, 0.12f},  // Clipped: red.
+        rgb(ui::theme::kFalseColorCrushed),      // Crushed: purple.
+        rgb(ui::theme::kFalseColorNearBlack),    // Near black: blue.
+        rgb(ui::theme::kFalseColorMiddleGrey),   // Middle grey: green.
+        rgb(ui::theme::kFalseColorOneStopOver),  // One stop over: pink.
+        rgb(ui::theme::kFalseColorNearWhite),    // Near white: yellow.
+        rgb(ui::theme::kFalseColorClipped),      // Clipped: red.
     }};
     return true;
 }

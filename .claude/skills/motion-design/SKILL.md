@@ -47,9 +47,10 @@ entrée sur une coupe et chaque sortie sur la suivante, des aplats.
 Le détail (typographie, temps de lecture, son, liste de contrôle) est dans
 [references/direction.md](references/direction.md).
 
-Avec la personne qui signe : [brief.md](../monter-une-itw/brief.md). En
-motion, une version de plus est une composition de plus, pas la précédente
-modifiée.
+Avec la personne qui signe : [brief.md](../monter-une-itw/brief.md) ; ses
+retours sur une version livrée : [retours.md](../monter-une-itw/retours.md).
+En motion, une version de plus est une composition de plus, pas la
+précédente modifiée.
 
 ## Avant d'écrire : l'étagère
 
@@ -118,7 +119,10 @@ suivante, ou le texte perd des mots. Calcul et planchers :
 
 1. **Cadrer.** Fixe durée, cadence (25 i/s), formats, versions et
    ressources : polices en fichiers statiques, logos en PNG transparents,
-   plaques (le montage sans ses titres).
+   plaques (le montage sans ses titres). Une police qui n'est pas installée
+   se nomme dans la composition (`fontDirs`, posé par
+   `edit_motion_composition` `set_font_dirs`) : le projet la retrouve
+   après une relance, `font_dirs` d'un outil ne vaut que pour le processus.
 2. **Écrire le générateur.** Il produit le fichier ; `add_motion_composition`
    le charge (`definition_file`), `edit_motion_composition` `replace` le
    remplace à chaque itération ; pars d'une pièce quand elle porte le
@@ -139,7 +143,25 @@ suivante, ou le texte perd des mots. Calcul et planchers :
    nœud que le cadre coupe exprès (les échos d'un bandeau) se marque
    `decor: true` : le contrôle le liste sans le juger. Jamais un texte
    qu'on doit lire.
-5. **Livrer.**
+5. **Faire relire, une fois, avant de livrer.** Un agent qui n'a rien
+   écrit relit les planches et les compositions. Sous Claude Code, c'est le
+   sous-agent `relecteur-motion`
+   ([`.claude/agents/relecteur-motion.md`](../../agents/relecteur-motion.md)
+   dans le dépôt), qui ne lit que les planches et
+   `describe_motion_composition`, `check_motion_safe_area` et
+   `read_motion_kit`.
+   - **Donne-lui** les chemins des planches, les compositions avec leurs
+     versions et leurs formats, les textes validés et la charte.
+   - **Il rend une seule liste**, classée en BLOQUANT, À CORRIGER et DÉTAIL.
+   - **Corrige tout en un passage**, puis rends et planche à nouveau. Pas
+     de seconde relecture, sauf si un texte a changé : elle porte alors sur
+     ces seuls cartons.
+   - **Agent ajouté pendant la session** : il n'apparaît qu'à la suivante.
+     En attendant, lance un sous-agent ordinaire sur Sonnet, avec le corps
+     de ce fichier dans sa consigne.
+   - **Sans sous-agents**, dis dans le compte rendu que la relecture n'a
+     pas eu lieu.
+6. **Livrer.**
    - dans Resolve : le calque alpha sur une piste au-dessus des plans, les
      anciens titres désactivés, puis l'export habituel ;
    - dans une timeline CUTMACHINE : `place_motion_clip` ;
@@ -180,3 +202,8 @@ les motifs et les règles de design en sont repris et réécrits pour le format
 de composition de CUTMACHINE. Le code React et Remotion de l'original ne
 s'applique pas ici et n'a pas été repris. Sa licence est reproduite dans
 `third_party/claude-remotion-skill/LICENSE` du dépôt.
+
+La relecture unique et à liste fermée, faite avant la livraison par un agent
+qui n'a rien écrit (étape 5), reprend l'idée de l'agent `motion-reviewer`
+de [aion88/social-media-video-pipeline](https://github.com/aion88/social-media-video-pipeline)
+(licence MIT). Rien de son code n'est repris.

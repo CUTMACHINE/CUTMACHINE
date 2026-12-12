@@ -4,6 +4,7 @@
 #include "FfmpegBinary.h"
 #include "Json.h"
 #include "LocalEnv.h"
+#include "PackageFiles.h"
 #include "ProcessLauncher.h"
 #include "ProjectStorage.h"
 #include "ToolFiles.h"
@@ -52,7 +53,7 @@ std::string DescriptorFileName(const std::string& timeline) {
     localtime_r(&now, &local);
     char stamp[32];
     std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", &local);
-    return stem + "-" + stamp + ".json";
+    return stem + "-" + stamp + "-" + GenerateUlid() + ".json";
 }
 
 Value LossesValue(const ResolveTimelineExport& exported) {
@@ -135,15 +136,10 @@ bool SendTimelineToResolve(Document document,
     const std::filesystem::path descriptor =
         directory /
         DescriptorFileName(request.name.empty() ? exported.name : request.name);
-    {
-        std::ofstream output(descriptor, std::ios::binary | std::ios::trunc);
-        output << SerializeResolveTimelineExport(exported);
-        if (!output) {
-            errorName = "IoError";
-            error =
-                "cannot write the Resolve descriptor at " + descriptor.string();
-            return false;
-        }
+    if (!PublishNewFile(descriptor.string(),
+                        SerializeResolveTimelineExport(exported), error)) {
+        errorName = "IoError";
+        return false;
     }
 
     Value answer = Value::MakeObject();
@@ -287,6 +283,7 @@ std::string LossLabel(const std::string& what) {
         {"grades_without_cdl", "étalonnages sans forme CDL"},
         {"dip_colors", "fondus par une autre couleur que le noir"},
         {"fades_rounded", "fondus du son arrondis à l'image"},
+        {"fade_curves", "courbes des fondus du son (Resolve garde la sienne)"},
         {"marker_colors", "couleurs de marqueur approchées"},
         {"markers_merged", "marqueurs fusionnés (un par image)"},
         {"transitions", "transitions vers un plan non envoyé"},

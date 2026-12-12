@@ -10,6 +10,7 @@
 #include "PackageFiles.h"
 #include "Project.h"
 #include "ProjectArchive.h"
+#include "Relink.h"
 #include "Ulid.h"
 #include "WorkCounters.h"
 
@@ -37,10 +38,16 @@
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <thread>
 
 namespace {
 
 namespace fs = std::filesystem;
+
+StoredProjectObserver& CommitObserver() {
+    static StoredProjectObserver observer;
+    return observer;
+}
 
 // PRD20 -- how a missing project's refusal starts, for
 // IsMissingProjectMessage.
@@ -267,6 +274,9 @@ public:
             }
             Value definition = stored.definition;
             definition.Set("root", Rewrite(*definition.Find("root")));
+            if (const Value* directories = definition.Find("fontDirs")) {
+                definition.Set("fontDirs", PointedFontDirs(*directories));
+            }
             const auto moves = moves_.find(stored.id);
             if (moves != moves_.end()) {
                 MoveStoredValues(moves->second, definition);
@@ -955,13 +965,36 @@ private:
 
     // A composition as stored: its tree, then the values it stores for a
     // moved prop (MoveStoredValues), as Collect rewrites the current one.
+    // MOTION-WEB-2026-10 MW9 -- a composition's fontDirs in the copy. The
+    // fonts are not copied, a font's licence often forbids it: a relative
+    // entry points at the source's directory instead, as an absolute one
+    // already does, so the copy -- and an undo in it -- finds the same
+    // faces.
+    Value PointedFontDirs(const Value& directories) const {
+        if (!directories.IsArray()) {
+            return directories;
+        }
+        Value pointed = Value::MakeArray();
+        for (const Value& directory : directories.AsArray()) {
+            const fs::path written(directory.IsString() ? directory.AsString()
+                                                        : std::string());
+            pointed.Push(directory.IsString() && written.is_relative()
+                             ? Value::MakeString(fs::absolute(source_ / written)
+                                                     .lexically_normal()
+                                                     .string())
+                             : directory);
+        }
+        return pointed;
+    }
+
     Value HistoryDefinition(const Ulid& composition, const Value& definition,
                             bool discover) {
         Value result = Value::MakeObject();
         for (const auto& item : definition.AsObject()) {
-            result.Set(item.first, item.first == "root"
-                                       ? HistoryNode(item.second, discover)
-                                       : item.second);
+            result.Set(item.first,
+                       item.first == "root" ? HistoryNode(item.second, discover)
+                       : item.first == "fontDirs" ? PointedFontDirs(item.second)
+                                                  : item.second);
         }
         if (discover) {
             if (const Value* props = definition.Find("props");
@@ -1469,6 +1502,91 @@ void DeliverProjectArchive(const std::string& projectPath) {
     }
 }
 
+// Whether the lock of `projectPath` names this process.
+bool LockHeldByThisProcess(const std::string& projectPath) {
+    std::string token;
+    std::string host;
+    std::string owner;
+    int64_t pid = 0;
+    return ReadLockOwner(fs::path(projectPath + ".lock"), token, host, pid,
+                         owner) &&
+           host == Hostname() && pid == getpid();
+}
+
+// Whether another process, alive or on another host where it cannot be
+// checked, holds the lock of `projectPath`; `owner` names it.
+bool LockHeldElsewhere(const std::string& projectPath, std::string& owner) {
+    std::string token;
+    std::string host;
+    int64_t pid = 0;
+    if (!ReadLockOwner(fs::path(projectPath + ".lock"), token, host, pid,
+                       owner))
+        return false;
+    if (host == Hostname() && pid == getpid()) return false;
+    return !OwnerIsGone(host, pid);
+}
+
+// How long a reader waits for another process's save to end: long enough
+// for a commit's fsyncs on a slow external volume (tens of milliseconds
+// per file), short enough for a command line.
+constexpr std::chrono::milliseconds kOwnerSaveWait{2000};
+constexpr std::chrono::milliseconds kOwnerSavePoll{20};
+
+enum class PackageAccess { kRead, kWrite };
+
+// Audit of 22 November 2026 (P1). Recovering a package's transaction rolls
+// it back to the generation its marker names, and removes the marker. Only
+// the owner of the project's lock may do it. LoadStoredProject recovered
+// whoever called it: a --describe run beside the editor restored the
+// previous files under the editor's save in progress and removed that
+// save's marker, reproduced with a lock held by a live process.
+//
+// Held by this process, the I/O mutex already orders recovery with its own
+// commits. Held by another live process, its transaction is its own: a
+// reader waits for its marker to clear and refuses if it does not, and a
+// writer is refused outright (IA5: every writer takes the lock first).
+// Held by nobody alive, a reader that finds a marker takes the lock to
+// recover it; a writer without the lock recovers as before.
+bool RecoverAsLockOwner(const std::string& projectPath, PackageAccess access,
+                        std::string& error) {
+    const std::string directory = fs::path(projectPath).parent_path().string();
+    if (LockHeldByThisProcess(projectPath))
+        return RecoverTextArtifactTransaction(directory, error);
+    std::string owner;
+    if (!LockHeldElsewhere(projectPath, owner)) {
+        if (access == PackageAccess::kWrite)
+            return RecoverTextArtifactTransaction(directory, error);
+        if (!TextArtifactTransactionPending(directory)) {
+            error.clear();
+            return true;
+        }
+        ProjectSessionLock lock;
+        std::string lockError;
+        if (lock.Acquire(projectPath, owner, lockError))
+            return RecoverTextArtifactTransaction(directory, error);
+        if (owner.empty()) {
+            error = "an interrupted save cannot be recovered: " + lockError;
+            return false;
+        }
+        // Taken in between: the new owner's transaction, as below.
+    } else if (access == PackageAccess::kWrite) {
+        error = "project is already open by " + owner;
+        return false;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + kOwnerSaveWait;
+    while (TextArtifactTransactionPending(directory)) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            error = "a save of this project by " + owner +
+                    " is in progress or was interrupted; it is left to its "
+                    "owner";
+            return false;
+        }
+        std::this_thread::sleep_for(kOwnerSavePoll);
+    }
+    error.clear();
+    return true;
+}
+
 }  // namespace
 
 static StoredProjectArchiveReport DeliverPendingArchives(
@@ -1820,7 +1938,7 @@ uint64_t StoredProjectCommitGeneration() {
 bool IsPortableProjectV2(const std::string& projectPath) {
     const fs::path package = fs::path(projectPath).parent_path();
     std::string recoveryError;
-    if (!RecoverTextArtifactTransaction(package.string(), recoveryError))
+    if (!RecoverAsLockOwner(projectPath, PackageAccess::kRead, recoveryError))
         return false;
     const fs::path manifest = package / "manifest.json";
     std::string contents;
@@ -1905,6 +2023,100 @@ bool CreatePortableProject(const std::string& destinationDirectory,
     return true;
 }
 
+bool RestoreArchivedProject(const std::string& database,
+                            const std::string& snapshotId,
+                            const std::string& destinationDirectory,
+                            bool keepProjectId, RestoredProject& result,
+                            std::string& errorName, std::string& message) {
+    result = RestoredProject{};
+    errorName.clear();
+    message.clear();
+    if (!fs::path(database).is_absolute() ||
+        !fs::path(destinationDirectory).is_absolute()) {
+        errorName = "ValidationFailed";
+        message = "restore needs an absolute database and destination";
+        return false;
+    }
+    project_archive::Snapshot snapshot;
+    if (!project_archive::ReadSnapshot(database, snapshotId, snapshot,
+                                       errorName, message)) {
+        return false;
+    }
+    Project project;
+    if (!Project::LoadFromString(snapshot.document_json, project, message)) {
+        errorName = "ArchiveError";
+        message = "capture " + snapshotId + " does not load: " + message;
+        return false;
+    }
+    if (!keepProjectId) project.id = GenerateUlid();
+    std::string projectPath;
+    if (!CreatePortableProject(destinationDirectory, project, projectPath,
+                               message)) {
+        errorName = "IoError";
+        return false;
+    }
+    result.project_path = projectPath;
+    result.project_id = project.id;
+    result.name = project.name;
+    result.timelines = project.timelines.size();
+    result.snapshot_id = snapshot.snapshot_id;
+    result.snapshot_project_id = snapshot.project_id;
+    result.created_at = snapshot.created_at;
+    result.step = snapshot.step;
+    // What the package cannot show yet: a fact about the restore, never a
+    // refusal of it -- relinking repairs a rush, importing the .cube a look.
+    const fs::path package = fs::path(projectPath).parent_path();
+    for (const LibraryMedia& media : project.rushes) {
+        fs::path file(media.path);
+        if (file.is_relative()) file = package / file;
+        std::error_code fileError;
+        if (!fs::is_regular_file(file, fileError)) {
+            result.offline_media.push_back(
+                {media.id, media.filename, media.path});
+        }
+    }
+    for (const DocumentSequence& timeline : project.timelines) {
+        LoadedLookLut look;
+        std::string lookError;
+        if (!LoadSequenceLookLut(timeline, project.settings.color_management,
+                                 package.string(), look, lookError)) {
+            result.missing_looks.push_back(timeline.name);
+        }
+    }
+    return true;
+}
+
+mcp_json::Value RestoredProjectJson(const RestoredProject& result) {
+    using mcp_json::Value;
+    Value snapshot = Value::MakeObject();
+    snapshot.Set("snapshot_id", Value::MakeString(result.snapshot_id));
+    snapshot.Set("project_id", Value::MakeString(result.snapshot_project_id));
+    snapshot.Set("created_at", Value::MakeString(result.created_at));
+    snapshot.Set("step", Value::MakeString(result.step));
+    Value offline = Value::MakeArray();
+    for (const auto& media : result.offline_media) {
+        Value item = Value::MakeObject();
+        item.Set("media_id", Value::MakeString(media.id));
+        item.Set("filename", Value::MakeString(media.filename));
+        item.Set("path", Value::MakeString(media.path));
+        offline.Push(std::move(item));
+    }
+    Value looks = Value::MakeArray();
+    for (const auto& name : result.missing_looks) {
+        looks.Push(Value::MakeString(name));
+    }
+    Value json = Value::MakeObject();
+    json.Set("project_path", Value::MakeString(result.project_path));
+    json.Set("project_id", Value::MakeString(result.project_id));
+    json.Set("name", Value::MakeString(result.name));
+    json.Set("timelines",
+             Value::MakeInt(static_cast<int64_t>(result.timelines)));
+    json.Set("snapshot", std::move(snapshot));
+    json.Set("offline_media", std::move(offline));
+    json.Set("missing_looks", std::move(looks));
+    return json;
+}
+
 bool LoadStoredProject(const std::string& projectPath, Project& project,
                        std::string& error, bool deliverArchive) {
     std::lock_guard<std::recursive_mutex> guard(StoredProjectIoMutex());
@@ -1915,8 +2127,7 @@ bool LoadStoredProject(const std::string& projectPath, Project& project,
         error = MissingProjectMessage(projectPath);
         return false;
     }
-    if (!RecoverTextArtifactTransaction(
-            fs::path(projectPath).parent_path().string(), error))
+    if (!RecoverAsLockOwner(projectPath, PackageAccess::kRead, error))
         return false;
     if (!IsPortableProjectV2(projectPath)) {
         error = PackageRefusal(projectPath);
@@ -1957,8 +2168,7 @@ bool LoadStoredProject(const std::string& projectPath, Project& project,
 
 bool CommitStoredProject(const std::string& projectPath, const Project& project,
                          std::string& error) {
-    if (!RecoverTextArtifactTransaction(
-            fs::path(projectPath).parent_path().string(), error))
+    if (!RecoverAsLockOwner(projectPath, PackageAccess::kWrite, error))
         return false;
     std::map<std::string, EditLog> timelineLogs;
     if (!LoadTimelineLogs(projectPath, project, timelineLogs, error))
@@ -1987,15 +2197,22 @@ bool CommitStoredProjectAndLogs(
     const Project* storedBefore, bool deliverArchive,
     const RunStepReceipt* runStep) {
     std::lock_guard<std::recursive_mutex> guard(StoredProjectIoMutex());
-    if (!RecoverTextArtifactTransaction(
-            fs::path(projectPath).parent_path().string(), error))
+    if (!RecoverAsLockOwner(projectPath, PackageAccess::kWrite, error))
         return false;
     if (!IsPortableProjectV2(projectPath)) {
         error = PackageRefusal(projectPath);
         return false;
     }
     if (!project.Validate(error)) return false;
-    (void)storedBefore;
+    Project before;
+    std::string ignored;
+    const StoredProjectObserver& observer = CommitObserver();
+    const bool needBefore = observer.needs_previous != nullptr &&
+                            observer.needs_previous(project.id);
+    if (needBefore && storedBefore != nullptr) before = *storedBefore;
+    const bool haveBefore =
+        needBefore && (storedBefore != nullptr ||
+                       LoadStoredProject(projectPath, before, ignored));
     std::vector<std::pair<std::string, std::string>> artifacts;
     artifacts.push_back({projectPath, project.SaveToString()});
     const fs::path base = fs::path(projectPath).parent_path();
@@ -2134,6 +2351,62 @@ bool CommitStoredProjectAndLogs(
             "unable to inspect project histories: " + directoryError.message();
         return false;
     }
+    // #338 -- a source change invalidates every derived cache, on
+    // every surface and through undo/redo. Do this before publishing the
+    // new source: losing a cache on a failed save is harmless.
+    std::error_code cacheError;
+    const bool hasCache = fs::exists(base / ".cutmachine", cacheError);
+    if (cacheError) {
+        error = "unable to inspect media caches: " + cacheError.message();
+        return false;
+    }
+    if (hasCache) {
+        Project previous;
+        const Project* cacheBefore = storedBefore;
+        if (!cacheBefore && haveBefore) cacheBefore = &before;
+        if (!cacheBefore) {
+            if (!Project::Load(projectPath, previous, error)) return false;
+            cacheBefore = &previous;
+        }
+        std::map<Ulid, const LibraryMedia*> current;
+        for (const auto& media : project.rushes) current[media.id] = &media;
+        for (const auto& media : cacheBefore->rushes) {
+            const auto found = current.find(media.id);
+            const auto* next = found == current.end() ? nullptr : found->second;
+            if (next && next->path == media.path &&
+                next->rate.num == media.rate.num &&
+                next->rate.den == media.rate.den &&
+                next->duration == media.duration &&
+                next->width == media.width && next->height == media.height &&
+                next->codec == media.codec &&
+                next->has_video == media.has_video &&
+                next->has_audio == media.has_audio &&
+                next->audio_rate == media.audio_rate &&
+                next->audio_channels == media.audio_channels)
+                continue;
+            // Source words can contain corrected text. Retire those files
+            // outside the active cache instead of discarding that work.
+            const fs::path retired = base / ".cutmachine" / "retired" /
+                                     (media.id + "-" + GenerateUlid());
+            for (const auto& path : MediaDerivedCachePaths(base, media.id)) {
+                const bool words =
+                    path.parent_path().filename() == "transcripts" ||
+                    path.parent_path().filename() == "word-alignments";
+                if (words && fs::exists(path, cacheError)) {
+                    fs::create_directories(retired, cacheError);
+                    if (!cacheError)
+                        fs::rename(path, retired / path.filename(), cacheError);
+                } else if (!cacheError) {
+                    fs::remove_all(path, cacheError);
+                }
+                if (cacheError) {
+                    error = "unable to invalidate media cache '" +
+                            path.string() + "': " + cacheError.message();
+                    return false;
+                }
+            }
+        }
+    }
     // A failed transaction may have renamed part of the generation before it
     // stopped: counted too, so no holder keeps trusting what it parsed.
     const bool committed =
@@ -2145,10 +2418,17 @@ bool CommitStoredProjectAndLogs(
     if (deliverArchive) {
         DeliverProjectArchive(projectPath);
     }
+    if (observer.committed != nullptr)
+        observer.committed(projectPath, project, haveBefore ? &before : nullptr,
+                           &artifacts);
     return true;
 }
 
 ProjectSessionLock::ProjectSessionLock() = default;
+
+void SetStoredProjectObserver(StoredProjectObserver observer) {
+    CommitObserver() = observer;
+}
 ProjectSessionLock::~ProjectSessionLock() { Release(); }
 
 bool AcquireStoredProjectLock(const std::string& projectPath,
@@ -2365,7 +2645,7 @@ bool VerifyPortableProject(const std::string& projectPath,
                            std::string& error) {
     report = {};
     const fs::path project(projectPath);
-    if (!RecoverTextArtifactTransaction(project.parent_path().string(), error))
+    if (!RecoverAsLockOwner(projectPath, PackageAccess::kRead, error))
         return false;
     const fs::path manifestPath = project.parent_path() / "manifest.json";
     std::ifstream input(manifestPath, std::ios::binary);
@@ -2601,7 +2881,6 @@ bool CollectPortableProject(const std::string& sourceProjectPath,
         if (!Sha256(copied, digest, error)) return false;
         rushPaths[{media.id, media.path}] = relative.generic_string();
         media.path = relative.generic_string();
-        media.proxy_path.clear();
         if (DocumentSource* source = [&]() -> DocumentSource* {
                 for (DocumentSource& candidate : collected.sources)
                     if (candidate.id == media.id) return &candidate;

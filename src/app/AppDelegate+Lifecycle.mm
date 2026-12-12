@@ -6,6 +6,7 @@
 // unchanged.
 
 #include "AppDelegatePrivate.h"
+#include "ProjectEditAnswer.h"
 #include "ProjectSwitch.h"
 
 constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
@@ -711,7 +712,14 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     // The magnifier says search, as in the editors the timelines go to; what
     // is searched is said where nothing cuts it. Empty, not nil: a nil
     // prompt is AppKit's own « Search », in English and cut as well.
-    self.mediaSearchField.placeholderString = @"";
+    // Out of lot -- the author, 28 November 2026: an empty *attributed* prompt,
+    // not an empty string. On macOS 26 an empty placeholderString drops the
+    // magnifier 4.5 points below the field's centre (searchButtonRect at
+    // y 12.5 instead of 8 in a 24-point field, measured); an empty
+    // attributed one, a typed value or any prompt with text leaves it
+    // centred, and VoiceOver still reads no prompt.
+    self.mediaSearchField.placeholderAttributedString =
+        [[NSAttributedString alloc] initWithString:@""];
     self.mediaSearchField.toolTip = @"Rechercher par nom, codec ou format";
     self.mediaSearchField.accessibilityLabel =
         @"Rechercher par nom, codec ou format";
@@ -1202,6 +1210,14 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
             Project candidate = strongSelf.state->project;
             ProjectEditLog projectLog = strongSelf.state->projectEditLog;
             EditError editError = EditError::None;
+            // AX1, ITW7 -- ProjectEditAnswer.h. The answer names the
+            // timelines the edit created and removed, as the project server
+            // does: it named the active one, which a clone made without
+            // `activate` is not.
+            const std::vector<Ulid> timelinesBefore =
+                project_edit_answer::TimelineIds(candidate);
+            const bool asked =
+                project_edit_answer::AsksToShowActiveTimeline(operation);
             // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The agent's motif
             // rides on the project journal's entry.
             if (!projectLog.Apply(candidate, std::move(operation), editError,
@@ -1209,7 +1225,10 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                 errorName = EditErrorName(editError);
                 return false;
             }
-            const Ulid createdId = candidate.active_timeline_id;
+            const Ulid shownId = project_edit_answer::TimelineToShow(
+                strongSelf.state->activeTimelineId, candidate, asked);
+            const std::string answer =
+                project_edit_answer::ResultJson(timelinesBefore, candidate);
             if (![strongSelf commitProjectCandidate:candidate
                                             editLog:strongSelf.state->editLog
                                          projectLog:projectLog
@@ -1237,14 +1256,18 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                                   strongSelf.state->document.sequence.name);
             }
             [strongSelf rebuildMediaList];
+            // The edit is committed and journaled by now: a timeline the
+            // window cannot switch to is said beside the answer, never as a
+            // refusal an agent would retry into a second copy.
+            resultJson = answer;
             if (![strongSelf
                     activateTimelineIdentifier:
-                        [NSString stringWithUTF8String:createdId.c_str()]]) {
-                errorName = "UnknownSequence";
-                message = "the created timeline could not be activated";
-                return false;
+                        [NSString stringWithUTF8String:shownId.c_str()]]) {
+                resultJson.insert(resultJson.size() - 1,
+                                  ",\"display_error\":\"the window could not "
+                                  "show timeline " +
+                                      shownId + "\"");
             }
-            resultJson = "{\"ok\":true,\"timeline_id\":\"" + createdId + "\"}";
             return true;
         },
         [weakSelf](std::string& json, std::string& message) {
@@ -1434,6 +1457,22 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
             project = strongSelf.state->project;
             return project.CommitDocument(strongSelf.state->activeTimelineId,
                                           strongSelf.state->document, message);
+        });
+    // Issue #396 -- the journal of a timeline the window does not show, for
+    // a read that names it; a timeline never edited has an empty one.
+    self.chatBackend->SetTimelineLogCallback(
+        [weakSelf](const Ulid& timelineId, EditLog& log, std::string& message) {
+            AppDelegate* strongSelf = weakSelf;
+            if (strongSelf == nullptr) {
+                message = "the application window is no longer available";
+                return false;
+            }
+            const auto held =
+                strongSelf.state->timelineEditLogs.find(timelineId);
+            log = held == strongSelf.state->timelineEditLogs.end()
+                      ? EditLog{}
+                      : held->second;
+            return true;
         });
     // OR2 -- publish the engine's returned state in the window only after
     // its edit, journals and receipt have committed together.
@@ -1679,6 +1718,9 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                                          weight:NSFontWeightRegular];
     self.infoLabel.textColor = CMThemeColor(ui::theme::kTextSecondary);
     self.infoLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    // The bar leaves the line what the pages do not take: a message cut at
+    // its tail shows whole in a tooltip (QA of 4 December 2026).
+    self.infoLabel.allowsExpansionToolTips = YES;
     // ON1 -- the bottom strip: the status line, the pages, the panels.
     self.workspaceBar = [[CMWorkspaceBarView alloc]
         initWithFrame:NSMakeRect(0.0, 0.0, windowRect.size.width, 42.0)];
@@ -1839,11 +1881,14 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
         @"Afficher un scope de la sortie Record après grading";
     [self.programMonitorView addSubview:self.programVideoScopePopup];
     // G6 -- said on the monitor itself: a picture shown without its grade,
-    // or half of it a reference, must never pass for the film.
+    // or half of it a reference, must never pass for the film. Above the
+    // row of Record's controls, across its width (QA of 4 December 2026:
+    // laid between them, it ran under SOURCE ON, which hid all of
+    // « RÉFÉRENCE ◀ │ ▶ ACTUEL » but its first word).
     self.programCompareBadge = [NSTextField labelWithString:@""];
     self.programCompareBadge.frame = NSMakeRect(
-        148.0, 8.0,
-        std::max(0.0, self.programMonitorView.bounds.size.width - 248.0), 16.0);
+        8.0, 32.0,
+        std::max(0.0, self.programMonitorView.bounds.size.width - 16.0), 16.0);
     self.programCompareBadge.autoresizingMask =
         NSViewWidthSizable | NSViewMaxYMargin;
     self.programCompareBadge.alignment = NSTextAlignmentCenter;
@@ -1899,10 +1944,15 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     self.timelineTimecodeLabel.font =
         [NSFont monospacedDigitSystemFontOfSize:14.0
                                          weight:NSFontWeightSemibold];
-    self.timelineTimecodeLabel.textColor = [NSColor colorWithRed:0.82
-                                                           green:0.84
-                                                            blue:0.87
-                                                           alpha:1.0];
+    // JT3 -- docs/roadmap/JETONS-2026-11.md: UiTheme.h's colour, through the
+    // same colorWithRed: as the literal it replaces, not UiThemeAppKit.h's
+    // sRGB, so that the label keeps its colour.
+    const ui::theme::Color timecodeText = ui::theme::kTimelineTimecodeText;
+    self.timelineTimecodeLabel.textColor =
+        [NSColor colorWithRed:timecodeText.r
+                        green:timecodeText.g
+                         blue:timecodeText.b
+                        alpha:timecodeText.a];
     self.timelineTimecodeLabel.alignment = NSTextAlignmentLeft;
     [self.metalView addSubview:self.timelineTimecodeLabel];
     self.timelineToolIcons = [NSMutableArray array];

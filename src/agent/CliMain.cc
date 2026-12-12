@@ -44,6 +44,7 @@
 #include <filesystem>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <thread>
@@ -137,6 +138,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
     if (argc >= 2 && (std::string(argv[1]) == "--project-archive-status" ||
                       std::string(argv[1]) == "--sync-project-archive" ||
                       std::string(argv[1]) == "--import-project-archive" ||
+                      std::string(argv[1]) == "--restore-project-archive" ||
                       std::string(argv[1]) == "--backup-project-archive")) {
         std::string tool = std::string(argv[1]).substr(2);
         std::replace(tool.begin(), tool.end(), '-', '_');
@@ -484,9 +486,70 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    if (argc == 4 && std::string(argv[1]) == "--shot-quality") {
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. A rush whole, some ranges of
+    // it (--range, repeated), or what a timeline's pictures read, widened
+    // by a margin (--timeline, --margin). Times are exact: value/rate.
+    if (argc >= 4 && std::string(argv[1]) == "--shot-quality") {
+        const auto readTime = [](const std::string& text, RationalTime& time) {
+            const size_t slash = text.find('/');
+            if (slash == std::string::npos || slash == 0 ||
+                slash + 1 == text.size())
+                return false;
+            try {
+                size_t used = 0;
+                const long long value =
+                    std::stoll(text.substr(0, slash), &used);
+                if (used != slash) return false;
+                const std::string rateText = text.substr(slash + 1);
+                const long rate = std::stol(rateText, &used);
+                if (used != rateText.size() || rate <= 0 ||
+                    rate > std::numeric_limits<int32_t>::max())
+                    return false;
+                time = {value, static_cast<int32_t>(rate)};
+                return true;
+            } catch (const std::exception&) {
+                return false;
+            }
+        };
+        std::string mediaId;
+        std::string timelineId;
+        bool timelineGiven = false;
+        RationalTime margin = kTimelineShotQualityMargin;
+        bool marginGiven = false;
+        std::vector<ShotQualityRange> ranges;
+        int index = 3;
+        if (std::string(argv[3]).rfind("--", 0) != 0) mediaId = argv[index++];
+        for (; index < argc; ++index) {
+            const std::string option(argv[index]);
+            if (option == "--range" && index + 2 < argc && !mediaId.empty()) {
+                ShotQualityRange range;
+                if (!readTime(argv[index + 1], range.source_in) ||
+                    !readTime(argv[index + 2], range.duration))
+                    return refuseOption(index);
+                ranges.push_back(range);
+                index += 2;
+            } else if (option == "--timeline" && index + 1 < argc &&
+                       mediaId.empty() && !timelineGiven) {
+                timelineId = argv[++index];
+                timelineGiven = true;
+            } else if (option == "--margin" && index + 1 < argc &&
+                       mediaId.empty() && !marginGiven) {
+                if (!readTime(argv[index + 1], margin))
+                    return refuseOption(index);
+                marginGiven = true;
+                ++index;
+            } else {
+                return refuseOption(index);
+            }
+        }
+        if (mediaId.empty() && !timelineGiven) return refuseOption(3);
         std::string output;
-        const int result = AnalyzeShotQualityCommand(argv[2], argv[3], output);
+        const int result =
+            mediaId.empty()
+                ? AnalyzeTimelineShotQualityCommand(argv[2], timelineId, margin,
+                                                    output)
+                : AnalyzeShotQualityCommand(argv[2], mediaId, output, {},
+                                            nullptr, ranges);
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
@@ -522,6 +585,15 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
                                                  output, {}, mediaIds);
         // PRD39 -- ROADMAP.md. The pass is the MCP tools' too, which answer
         // its report as they did; the command line answers it with "ok".
+        output = WithCliOk(output);
+        std::fwrite(output.data(), 1, output.size(), stdout);
+        return result;
+    }
+    // REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where a
+    // rush or a reference film cuts and how; measured once, then cached.
+    if (argc == 4 && std::string(argv[1]) == "--measure-cuts") {
+        std::string output;
+        const int result = MeasureCutsCommand(argv[2], argv[3], output);
         output = WithCliOk(output);
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;

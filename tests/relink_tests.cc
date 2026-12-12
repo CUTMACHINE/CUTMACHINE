@@ -23,7 +23,6 @@ Document Fixture() {
     media.has_audio = true;
     media.audio_rate = 48000;
     media.audio_channels = 2;
-    media.proxy_path = ".cutmachine/proxies/old.mov";
     media.metadata_complete = true;
     document.library.push_back(media);
     document.sources.push_back(
@@ -52,7 +51,6 @@ int main() {
     replacement.width = 3840;
     replacement.height = 2160;
     replacement.duration = {125, 25};
-    replacement.proxy_path = "must-not-survive";
     std::string error;
     EditError editError = EditError::None;
     ProjectEditLog projectLog;
@@ -68,9 +66,8 @@ int main() {
         project.sources[0].id == replacement.id &&
             project.sources[0].path == "media/camera.mov" &&
             project.rushes[0].path == "media/camera.mov" &&
-            project.rushes[0].proxy_path.empty() &&
             project.timelines[0].tracks[0].clips[0].source_id == replacement.id,
-        "relink preserves identity and clips while invalidating proxy");
+        "relink preserves identity and clips");
     Check(projectLog.Undo(project, editError, error), "relink undo applies");
     Check(project.SaveToString() == beforeRelink,
           "relink undo restores byte-identical project JSON");

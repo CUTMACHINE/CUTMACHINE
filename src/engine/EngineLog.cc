@@ -335,6 +335,12 @@ std::string ToolCallEvent(const std::string& tool, const std::string& errorName,
     return event;
 }
 
+std::string ToolStepEvent(const std::string& tool, const std::string& step,
+                          int64_t milliseconds) {
+    return "step tool=" + LogToken(tool) + " step=" + LogToken(step) +
+           " ms=" + std::to_string(milliseconds < 0 ? 0 : milliseconds);
+}
+
 std::string LogLine(int64_t unixMilliseconds, long pid,
                     const std::string& surface, const std::string& event) {
     return FormatUtcTime(unixMilliseconds) + " pid=" + std::to_string(pid) +
@@ -485,6 +491,21 @@ void StopProcessLog() {
 
 bool Active() { return g_active.load(); }
 
+namespace {
+
+void AppendEvent(const std::string& event) {
+    ProcessState& state = State();
+    std::lock_guard<std::mutex> lock(state.mutex);
+    if (!state.file) {
+        return;
+    }
+    state.file->Append(LogLine(NowUnixMilliseconds(),
+                               static_cast<long>(::getpid()), state.surface,
+                               event));
+}
+
+}  // namespace
+
 void RecordToolCall(const std::string& tool, const std::string& errorName,
                     Clock::time_point started, const std::string& timelineId) {
     if (!g_active.load()) {
@@ -494,16 +515,19 @@ void RecordToolCall(const std::string& tool, const std::string& errorName,
         std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
                                                               started)
             .count();
-    const std::string event =
-        ToolCallEvent(tool, errorName, milliseconds, timelineId);
-    ProcessState& state = State();
-    std::lock_guard<std::mutex> lock(state.mutex);
-    if (!state.file) {
+    AppendEvent(ToolCallEvent(tool, errorName, milliseconds, timelineId));
+}
+
+void RecordToolStep(const std::string& tool, const std::string& step,
+                    Clock::time_point started) {
+    if (!g_active.load()) {
         return;
     }
-    state.file->Append(LogLine(NowUnixMilliseconds(),
-                               static_cast<long>(::getpid()), state.surface,
-                               event));
+    const int64_t milliseconds =
+        std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() -
+                                                              started)
+            .count();
+    AppendEvent(ToolStepEvent(tool, step, milliseconds));
 }
 
 std::string ProcessLogPath() {

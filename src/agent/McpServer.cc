@@ -372,6 +372,7 @@ McpToolClass McpServer::ToolClassOf(const std::string& tool) const {
 
 bool McpServer::Start(int port, std::string& error, const std::string& path) {
     path_ = path;
+    session_.ResumeTaskWaits();
     // PRD13b -- a request that names a revision this server does not
     // implement is refused before it reaches the handler.
     http_.SetProtocolVersions(McpProtocolVersions());
@@ -392,7 +393,11 @@ bool McpServer::Start(int port, std::string& error, const std::string& path) {
                 return;
             }
             std::string jsonRpcResponse;
-            switch (HandleJsonRpcMessage(body, jsonRpcResponse)) {
+            std::unique_lock<std::mutex> lock(http_request_mutex_);
+            const auto waiter = [&](const std::function<void()>& wait) {
+                McpWaitWithoutLock(lock, wait);
+            };
+            switch (HandleJsonRpcMessage(body, jsonRpcResponse, waiter)) {
                 case McpReply::kAnswer:
                     statusCode = 200;
                     responseBody = std::move(jsonRpcResponse);
@@ -413,43 +418,64 @@ bool McpServer::Start(int port, std::string& error, const std::string& path) {
         error);
 }
 
-void McpServer::Stop() { http_.Stop(); }
+McpServer::~McpServer() { Stop(); }
+
+void McpServer::Stop() {
+    session_.InterruptTaskWaits();
+    http_.Stop();
+}
 
 int McpServer::ServeStdio(std::FILE* input, std::FILE* output) {
-    // getline rather than a fixed buffer: a tools/call carrying a whole
-    // subtitle file or a long text is one line, however long.
-    char* line = nullptr;
-    size_t capacity = 0;
-    ssize_t length = 0;
+    // Answers from this thread, progress from the thread a tool reports on:
+    // one line at a time.
+    std::mutex writeMutex;
+    const auto write = [&](const std::string& line) {
+        std::lock_guard<std::mutex> lock(writeMutex);
+        const std::string text = line + "\n";
+        return std::fwrite(text.data(), 1, text.size(), output) ==
+                   text.size() &&
+               std::fflush(output) == 0;
+    };
+    McpRequestChannel channel(
+        [&write](const std::string& line) { write(line); });
+    // #423 -- read on a thread of its own, a line however long (a tools/call
+    // can carry a whole subtitle file), a cancellation applied as it comes.
+    McpLineReader lines(
+        input, [&channel](const std::string& line) { channel.Receive(line); });
     int status = 0;
-    while ((length = getline(&line, &capacity, input)) != -1) {
-        std::string request(line, static_cast<size_t>(length));
-        while (!request.empty() &&
-               (request.back() == '\n' || request.back() == '\r'))
-            request.pop_back();
+    std::string request;
+    while (lines.Pop(request)) {
+        ScopedMcpMessage served(channel, request);
         if (request.find_first_not_of(" \t") == std::string::npos) continue;
+        const std::string key = McpRequestLineKey(request);
+        // Given up on before its turn came: never run.
+        if (channel.WasCancelled(key)) continue;
         std::string response;
-        if (!HandleJsonRpc(request, response)) continue;
-        response.push_back('\n');
-        if (std::fwrite(response.data(), 1, response.size(), output) !=
-                response.size() ||
-            std::fflush(output) != 0) {
+        if (!HandleJsonRpc(request, response, {}, &channel)) continue;
+        // Given up on while it ran: the client expects no answer.
+        if (channel.WasCancelled(key)) continue;
+        if (!write(response)) {
             status = 1;
             break;
         }
     }
-    std::free(line);
-    if (status == 0 && std::ferror(input) != 0) status = 1;
+    lines.Stop();
+    if (status == 0 && lines.Failed()) status = 1;
     return status;
 }
 
 bool McpServer::HandleJsonRpc(const std::string& requestBody,
-                              std::string& responseBody) {
-    return HandleJsonRpcMessage(requestBody, responseBody) == McpReply::kAnswer;
+                              std::string& responseBody,
+                              const McpTaskWaiter& waiter,
+                              McpRequestChannel* channel) {
+    return HandleJsonRpcMessage(requestBody, responseBody, waiter, channel) ==
+           McpReply::kAnswer;
 }
 
 McpReply McpServer::HandleJsonRpcMessage(const std::string& requestBody,
-                                         std::string& responseBody) {
+                                         std::string& responseBody,
+                                         const McpTaskWaiter& waiter,
+                                         McpRequestChannel* channel) {
     Value parsed;
     std::string parseError;
     if (!Value::Parse(requestBody, parsed, parseError)) {
@@ -460,12 +486,12 @@ McpReply McpServer::HandleJsonRpcMessage(const std::string& requestBody,
     if (!parsed.IsArray()) {
         switch (KindOf(parsed)) {
             case MessageKind::kRequest:
-                responseBody = HandleRequest(parsed, false);
+                responseBody = HandleRequest(parsed, false, waiter, channel);
                 return McpReply::kAnswer;
             case MessageKind::kNotification:
-                // No server-initiated behavior depends on any notification
-                // MCP clients send today (e.g. notifications/initialized);
-                // acknowledge and move on.
+                // Nothing to do for notifications/initialized; #423 -- a
+                // notifications/cancelled was applied by the transport as
+                // it read it (McpRequest.h), before its turn here.
                 responseBody.clear();
                 return McpReply::kNone;
             case MessageKind::kClientResponse:
@@ -489,8 +515,8 @@ McpReply McpServer::HandleJsonRpcMessage(const std::string& requestBody,
     for (const Value& message : parsed.AsArray()) {
         switch (KindOf(message)) {
             case MessageKind::kRequest:
-                answers +=
-                    (answers.empty() ? "" : ",") + HandleRequest(message, true);
+                answers += (answers.empty() ? "" : ",") +
+                           HandleRequest(message, true, waiter, channel);
                 break;
             case MessageKind::kNotification:
                 break;
@@ -511,7 +537,9 @@ McpReply McpServer::HandleJsonRpcMessage(const std::string& requestBody,
     return McpReply::kNone;
 }
 
-std::string McpServer::HandleRequest(const Value& request, bool inBatch) {
+std::string McpServer::HandleRequest(const Value& request, bool inBatch,
+                                     const McpTaskWaiter& waiter,
+                                     McpRequestChannel* channel) {
     if (!request.IsObject()) {
         return JsonRpcError(Value::MakeNull(), -32600,
                             "Invalid Request: expected a JSON object");
@@ -595,8 +623,22 @@ std::string McpServer::HandleRequest(const Value& request, bool inBatch) {
         const Value* argumentsField = params.Find("arguments");
         const Value arguments =
             argumentsField ? *argumentsField : Value::MakeObject();
-        const McpToolCallOutcome outcome =
-            session_.Call(tools_, backend_, nameField->AsString(), arguments);
+        // #423 -- the call as its tool sees it: cancelled by the client,
+        // or reporting progress to the token in params._meta.
+        std::shared_ptr<McpRequest> live;
+        if (channel != nullptr) {
+            const Value* meta = params.Find("_meta");
+            live = channel->Begin(id, meta != nullptr && meta->IsObject()
+                                          ? meta->Find("progressToken")
+                                          : nullptr);
+        }
+        McpToolCallOutcome outcome;
+        {
+            ScopedMcpRequest scope(live.get());
+            outcome = session_.Call(tools_, backend_, nameField->AsString(),
+                                    arguments, waiter);
+        }
+        if (channel != nullptr) channel->End(live);
         // PRD25 -- the endpoint's window reads the call here (McpServer.h).
         if (tool_call_observer_) {
             tool_call_observer_(nameField->AsString(),

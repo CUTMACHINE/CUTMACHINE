@@ -13,6 +13,7 @@
 #import "UiPreferences.h"
 #import "UiThemeAppKit.h"
 
+#include "CaptionGeneration.h"
 #include "CaptionRenderer.h"
 #include "CharterPanelModel.h"
 #include "CharterPreview.h"
@@ -23,6 +24,7 @@
 #include "MotionKitEdit.h"
 #include "MotionSafeArea.h"
 #include "MotionTemplates.h"
+#include "NumberScrub.h"
 #include "UiTheme.h"
 
 #import <ImageIO/ImageIO.h>
@@ -69,7 +71,11 @@ constexpr double kHandleGrab = 6.0;
 constexpr CGFloat kLeftWidth = 204.0;
 constexpr CGFloat kRightWidth = 330.0;
 constexpr CGFloat kJsonHeight = 170.0;
-constexpr CGFloat kNoticeHeight = 46.0;
+// The notice line grows with what it says, from three lines to seven, and
+// the previews give it the room: at a fixed three, a second notice was cut
+// (QA of 4 December 2026, `ch6-charte-les-trois`).
+constexpr CGFloat kNoticeMinHeight = 46.0;
+constexpr CGFloat kNoticeMaxHeight = 110.0;
 // The label column of a field row.
 constexpr CGFloat kFieldLabelWidth = 128.0;
 
@@ -262,6 +268,9 @@ void RenderCaption(const RenderJob& job, RenderedFrame& out) {
         out.notices.push_back(kNoCaptionRenderer);
         return;
     }
+    for (const std::string& notice : ui::charter::CaptionFontNotices(
+             CheckCaptionFonts({CaptionFontName(style)})))
+        out.notices.push_back(notice);
     CaptionDrawing drawing;
     drawing.width = std::max<int32_t>(
         1, static_cast<int32_t>(std::lround(frame.width * out.scale)));
@@ -307,6 +316,7 @@ std::shared_ptr<RenderedFrames> Render(const RenderJob& job,
         out.index = index;
         out.frame = PreviewFrames()[index];
         out.scale = scale;
+        std::vector<ui::charter::LaidOutPiece> laid;
         for (const MotionTemplateInfo& piece : job.pieces) {
             RenderedPiece rendered;
             rendered.piece = piece.name;
@@ -348,9 +358,15 @@ std::shared_ptr<RenderedFrames> Render(const RenderJob& job,
             rendered.image = ImageFromPng(image.png);
             rendered.anchored = ui::charter::AnchorQuad(
                 image.evaluated, piece.name, scale, rendered.quad);
+            laid.push_back(ui::charter::LayOutPiece(piece.name, image.evaluated,
+                                                    out.frame, scale));
             out.pieces.push_back(std::move(rendered));
         }
         if (job.captions) RenderCaption(job, out);
+        for (const std::string& notice : ui::charter::LayoutNotices(
+                 out.frame, laid,
+                 out.caption_shown ? &out.caption_quad : nullptr))
+            out.notices.push_back(notice);
         frames->push_back(std::move(out));
     }
     return frames;
@@ -552,6 +568,13 @@ bool IsFontPath(const std::string& path) {
     NSTextView* _textView;
     // The gesture its control began, until its value is committed.
     std::optional<GestureBase> _gesture;
+    // CH9 -- a number dragged across: its spec, where it stands, the text
+    // Escape puts back, and whether a drag is on (the field is then as
+    // good as being typed in: a refresh leaves its text alone).
+    ui::scrub::Spec _scrubSpec;
+    ui::scrub::State _scrubState;
+    NSString* _scrubFrom;
+    BOOL _scrubbing;
 }
 
 - (BOOL)isFlipped {
@@ -613,7 +636,60 @@ bool IsFontPath(const std::string& path) {
 }
 
 - (NSTextField*)cmTextField {
-    NSTextField* field = [NSTextField textFieldWithString:@""];
+    return [self cmTextFieldOfClass:NSTextField.class];
+}
+
+// CH9 -- a number field (CMScrubNumberField, UiComponents.h), its drags
+// handed to this row.
+- (NSTextField*)cmNumberField {
+    CMScrubNumberField* field =
+        (CMScrubNumberField*)[self cmTextFieldOfClass:CMScrubNumberField.class];
+    __weak CMCharterFieldRow* weakRow = self;
+    field.scrubBegan = ^BOOL {
+      return [weakRow cmScrubBegan];
+    };
+    field.scrubMoved = ^(double deltaPoints, BOOL fine, BOOL coarse) {
+      [weakRow cmScrubMoved:deltaPoints fine:fine coarse:coarse];
+    };
+    field.scrubEnded = ^(BOOL cancelled) {
+      [weakRow cmScrubEnded:cancelled];
+    };
+    return field;
+}
+
+// A drag begins: the gesture too, as the first key typed begins it, so
+// that the commit carries the charter and version it started on.
+- (BOOL)cmScrubBegan {
+    double start = 0.0;
+    if (!ui::charter::FieldScrub(_field, _scrubSpec, start)) return NO;
+    _scrubState = ui::scrub::Begin(_scrubSpec, start);
+    _scrubFrom = _text.stringValue;
+    _scrubbing = YES;
+    [self cmBeginGesture];
+    return YES;
+}
+
+- (void)cmScrubMoved:(double)deltaPoints fine:(BOOL)fine coarse:(BOOL)coarse {
+    const double value =
+        ui::scrub::Move(_scrubState, _scrubSpec, deltaPoints, fine, coarse);
+    _text.stringValue = Str(ui::charter::FieldScrubText(_field, value));
+}
+
+// Released: one version, as a validated field writes one (DEC61);
+// nothing when the value came back to where it was. Escape: the text
+// back, no gesture.
+- (void)cmScrubEnded:(BOOL)cancelled {
+    _scrubbing = NO;
+    if (cancelled) {
+        _text.stringValue = _scrubFrom ?: @"";
+        _gesture.reset();
+        return;
+    }
+    [self cmCommit:_text.stringValue];
+}
+
+- (NSTextField*)cmTextFieldOfClass:(Class)fieldClass {
+    NSTextField* field = [fieldClass textFieldWithString:@""];
     field.font = CMFont(ui::theme::kFontSizeBody, NSFontWeightRegular);
     field.controlSize = NSControlSizeSmall;
     field.target = self;
@@ -721,7 +797,7 @@ bool IsFontPath(const std::string& path) {
             break;
         case FieldKind::Number:
         case FieldKind::Integer: {
-            _text = [self cmTextField];
+            _text = [self cmNumberField];
             _text.alignment = NSTextAlignmentRight;
             _text.font =
                 [NSFont monospacedDigitSystemFontOfSize:ui::theme::kFontSizeBody
@@ -749,6 +825,7 @@ bool IsFontPath(const std::string& path) {
 }
 
 - (BOOL)isEditing {
+    if (_scrubbing) return YES;
     if (_text != nil && _text.currentEditor != nil) return YES;
     return _textView != nil && self.window.firstResponder == _textView;
 }
@@ -1159,6 +1236,9 @@ typedef NS_ENUM(NSInteger, CMCharterRestore) {
             [[CMCharterFrameView alloc] initWithFrame:NSZeroRect];
         view.frameIndex = static_cast<NSInteger>(index);
         view.previewFrame = PreviewFrames()[index];
+        const Quad zone = ui::charter::FrameSafeZone(view.previewFrame);
+        [view setRestSafeZone:std::vector<ui::charter::Point>(zone.begin(),
+                                                              zone.end())];
         view.delegate = self;
         [_content addSubview:view];
         [views addObject:view];
@@ -1302,10 +1382,11 @@ typedef NS_ENUM(NSInteger, CMCharterRestore) {
         flow(box, box.frame.size.width, 20.0);
     flow(_perFormatButton, 170.0, 22.0);
     const CGFloat framesTop = y + rowHeight + m;
-    const CGFloat noticeTop = size.height - m - kNoticeHeight;
-    _notice.frame =
-        NSMakeRect(centreX, noticeTop, centreWidth - 170.0 - s, kNoticeHeight);
-    _notice.preferredMaxLayoutWidth = centreWidth - 170.0 - s;
+    const CGFloat noticeWidth = centreWidth - 170.0 - s;
+    const CGFloat noticeHeight = [self cmNoticeHeightForWidth:noticeWidth];
+    const CGFloat noticeTop = size.height - m - noticeHeight;
+    _notice.frame = NSMakeRect(centreX, noticeTop, noticeWidth, noticeHeight);
+    _notice.preferredMaxLayoutWidth = noticeWidth;
     _noticeReveal.frame =
         NSMakeRect(centreX + centreWidth - 170.0, noticeTop, 170.0, button);
     const CGFloat label = 16.0;
@@ -1719,6 +1800,9 @@ static ui::charter::Rect CMCharterRect(NSRect rect) {
     _notice.stringValue = text;
     _notice.textColor =
         alarm ? CMThemeColor(ui::theme::kError) : CMTextSecondaryColor();
+    if (std::abs([self cmNoticeHeightForWidth:NSWidth(_notice.frame)] -
+                 NSHeight(_notice.frame)) > 0.5)
+        [self cmLayout];
     for (NSUInteger index = 0; index < _frameLabels.count; ++index) {
         NSString* label = Str(PreviewFrames()[index].label);
         if (_rendered)
@@ -1737,6 +1821,22 @@ static ui::charter::Rect CMCharterRect(NSRect rect) {
 
 - (NSString*)noticeText {
     return _notice.stringValue;
+}
+
+// What the notice's text needs at `width`, within its three to seven lines.
+- (CGFloat)cmNoticeHeightForWidth:(CGFloat)width {
+    const NSSize fit = [_notice.cell
+        cellSizeForBounds:NSMakeRect(0.0, 0.0, std::max<CGFloat>(1.0, width),
+                                     CGFLOAT_MAX)];
+    return std::clamp<CGFloat>(std::ceil(fit.height), kNoticeMinHeight,
+                               kNoticeMaxHeight);
+}
+
+- (BOOL)noticeShownWhole {
+    const NSSize fit = [_notice.cell
+        cellSizeForBounds:NSMakeRect(0.0, 0.0, NSWidth(_notice.frame),
+                                     CGFLOAT_MAX)];
+    return std::ceil(fit.height) <= NSHeight(_notice.frame) + 0.5;
 }
 
 - (NSString*)selectedName {

@@ -935,6 +935,75 @@ int main() {
         return 1;
     }
     InstallMotionFrameRenderer();
+    {
+        // FI2 -- rendering over a composition's own input used to replace
+        // the rush and report success. Refuse before any output is written.
+        const MotionComposition composition =
+            Parse(Read(kParity + "/c12-rounded-video.json"), "source guard");
+        MotionVideoRequest request;
+        request.composition = &composition;
+        request.media_directory = media.directory.string();
+        request.options.output = media.clip;
+        request.options.overwrite = true;
+        request.options.alpha = true;
+        const std::string before = Read(media.clip);
+        std::string report;
+        Check(
+            !RenderMotionVideos(request, report, error) &&
+                error.code == "InvalidExport" && report.empty() &&
+                Read(media.clip) == before,
+            "motion refuses to replace its own video input: " + error.message);
+        // A literal input in timeline motion is not a DocumentSource.
+        Document document;
+        document.sequence.id = GenerateUlid();
+        const Ulid compositionId = GenerateUlid();
+        document.compositions.push_back(
+            {compositionId, "Source guard",
+             Json(Read(kParity + "/c12-rounded-video.json"))});
+        DocumentClip clip;
+        clip.id = GenerateUlid();
+        clip.composition_id = compositionId;
+        clip.source_in = {0, 25};
+        clip.timeline_in = {0, 25};
+        clip.duration = {1, 25};
+        document.sequence.tracks = {{GenerateUlid(), "video", 0, {clip}}};
+        auto settings = Exporter::H264Preset(media.clip);
+        settings.encoder = ExportEncoder::H264Software;
+        settings.width = 64;
+        settings.height = 36;
+        settings.frame_rate = {25, 1};
+        settings.overwrite = true;
+        settings.ffmpeg_path = FFMPEG_EXECUTABLE;
+        ExportPlan plan;
+        std::string message;
+        const bool planned = Exporter::BuildPlan(
+            document, (media.directory / "guard.cutmachine.json").string(),
+            settings, plan, message);
+        Check(planned,
+              "timeline with a literal motion input plans: " + message);
+        if (planned) {
+            Check(!Exporter::Run(plan, {}, nullptr, message) &&
+                      message.find("cannot replace source media") !=
+                          std::string::npos &&
+                      Read(media.clip) == before,
+                  "timeline motion preserves its literal source: " + message);
+            ExportPlan segmented;
+            segmented.settings = plan.settings;
+            segmented.total_frames = plan.total_frames;
+            segmented.segments = {plan};
+            segmented.segment_list_path =
+                (media.directory / "guard-segments.txt").string();
+            segmented.segments.front().settings.output_path =
+                (media.directory / "guard-segment.mov").string();
+            Check(!Exporter::Run(segmented, {}, nullptr, message) &&
+                      message.find("cannot replace source media") !=
+                          std::string::npos &&
+                      Read(media.clip) == before,
+                  "a segment protects the final output, not only its "
+                  "intermediate path: " +
+                      message);
+        }
+    }
     TestReader(media);
     TestSplitRead(media);
     TestTurns();

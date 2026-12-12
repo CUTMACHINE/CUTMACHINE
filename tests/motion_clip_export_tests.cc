@@ -1087,6 +1087,150 @@ std::string ReadFile(const std::filesystem::path& path) {
             std::istreambuf_iterator<char>()};
 }
 
+// MOTION-WEB-2026-10 MW9 (DEC69) -- the project keeps its fonts by path.
+// Every render below is a fresh process of the executable, with no
+// --font-dir: what a relaunched app, a new MCP server or the command line
+// starts from. The title is set in the fixtures' Fira Sans Condensed
+// SemiBold, which this machine need not have.
+void CheckFontDirs(const std::filesystem::path& directory) {
+    namespace fs = std::filesystem;
+    Document document;
+    document.sequence.id = "01K90000000000000000000041";
+    document.sequence.name = "Polices";
+    document.sequence.width = kWidth;
+    document.sequence.height = kHeight;
+    document.compositions = {{kComposition, "Titre", Json(kDefinition)}};
+    std::string path;
+    std::string error;
+    Check(CreatePortableProject((directory / "Polices").string(),
+                                Project::FromDocument(document, "Polices"),
+                                path, error),
+          "font dirs: the project saves: " + error);
+    const fs::path package = fs::path(path).parent_path();
+    const auto render = [&](const std::string& project, const std::string& name,
+                            const std::string& extra = {}) {
+        const fs::path image = directory / name;
+        const std::string answer =
+            Run(Quote(CUTMACHINE_EXECUTABLE) + " --render-motion-frame " +
+                Quote(project) + " 10 " + Quote(image.string()) +
+                " --composition " + kComposition + extra + " 2>&1");
+        return std::make_pair(answer,
+                              answer.find("\"ok\":true") != std::string::npos
+                                  ? ReadFile(image)
+                                  : std::string());
+    };
+
+    // What the composition looks like with its fonts given for the call.
+    const auto [referenceAnswer, reference] = render(
+        path, "polices-reference.png", " --font-dir " + Quote(MOTION_FONT_DIR));
+    Check(!reference.empty(),
+          "font dirs: the title renders with --font-dir: " + referenceAnswer);
+    // Without them, a fresh process cannot draw it so: the family is
+    // missing (FontMissing), or this machine draws another of its faces.
+    const auto [bareAnswer, bare] = render(path, "polices-sans.png");
+    Check(bare != reference,
+          "font dirs: a fresh process without the fonts does not draw the "
+          "same title, so what follows proves something: " +
+              bareAnswer.substr(0, 200));
+
+    // The fonts beside the project, kept by the composition by a relative
+    // path, set with edit_motion_composition.
+    const fs::path fonts = package / "polices";
+    fs::create_directories(fonts);
+    for (const char* file :
+         {"FiraSansCondensed-Medium.ttf", "FiraSansCondensed-SemiBold.ttf"}) {
+        fs::copy_file(fs::path(MOTION_FONT_DIR) / file, fonts / file);
+    }
+    const McpToolRegistry tools;
+    const auto edit = [&](const std::string& directories) {
+        McpProjectBackend backend(path);
+        return tools.Call(
+            backend, "edit_motion_composition",
+            Json(R"({"composition_id":")" + kComposition +
+                 R"(","edits":[{"op":"set_font_dirs","font_dirs":)" +
+                 directories + "}]}"));
+    };
+    const McpToolCallOutcome kept = edit(R"(["polices"])");
+    Check(kept.ok, "font dirs: set_font_dirs keeps the directory: " +
+                       kept.error_name + " " + kept.message);
+    const auto [keptAnswer, keptImage] = render(path, "polices-gardees.png");
+    Check(!reference.empty() && keptImage == reference,
+          "font dirs: a fresh process draws the same frame, byte for byte, "
+          "from the composition's fontDirs alone: " +
+              keptAnswer.substr(0, 200));
+    const std::string listed = Run(Quote(CUTMACHINE_EXECUTABLE) +
+                                   " --describe-compositions " + Quote(path));
+    Check(listed.find(R"("font_dirs":["polices"])") != std::string::npos &&
+              listed.find("missing_font_dirs") == std::string::npos,
+          "font dirs: the list names the directory, found: " + listed);
+
+    // A collected copy finds the same faces: the fonts are not copied, the
+    // relative directory points at the source's.
+    PortableProjectResult collected;
+    Check(CollectPortableProject(path, (directory / "polices-copie").string(),
+                                 collected, error),
+          "font dirs: the project collects: " + error);
+    Project copy;
+    const Value* pointed = nullptr;
+    if (LoadStoredProject(collected.project_path, copy, error) &&
+        copy.compositions.size() == 1) {
+        pointed = copy.compositions[0].definition.Find("fontDirs");
+    }
+    std::error_code status;
+    Check(pointed != nullptr && pointed->IsArray() &&
+              pointed->AsArray().size() == 1 &&
+              pointed->AsArray()[0].IsString() &&
+              fs::path(pointed->AsArray()[0].AsString()).is_absolute() &&
+              fs::equivalent(pointed->AsArray()[0].AsString(), fonts, status) &&
+              !fs::exists(fs::path(collected.project_path).parent_path() /
+                          "polices"),
+          "font dirs: the copy points at the source's fonts, uncopied: " +
+              (pointed == nullptr ? std::string("no fontDirs")
+                                  : pointed->Dump()));
+    const auto [copyAnswer, copyImage] =
+        render(collected.project_path, "polices-copie.png");
+    Check(!reference.empty() && copyImage == reference,
+          "font dirs: the copy draws the same frame: " +
+              copyAnswer.substr(0, 200));
+
+    // Moved, the directory is refused by its name, and listed as missing.
+    const fs::path moved = package / "polices-deplacees";
+    fs::rename(fonts, moved);
+    const auto [missingAnswer, missingImage] =
+        render(path, "polices-manquantes.png");
+    Check(missingImage.empty() &&
+              missingAnswer.find("FontDirectoryMissing") != std::string::npos &&
+              missingAnswer.find("'polices'") != std::string::npos,
+          "font dirs: a directory that moved is refused by its name: " +
+              missingAnswer.substr(0, 300));
+    {
+        McpProjectBackend backend(path);
+        const McpToolCallOutcome list =
+            tools.Call(backend, "list_motion_compositions", Json("{}"));
+        Check(list.ok &&
+                  list.result_json.find(R"("missing_font_dirs":["polices"])") !=
+                      std::string::npos,
+              "font dirs: list_motion_compositions says it is missing: " +
+                  list.result_json);
+    }
+    // Relinked as a media is: the new path, and the same frame again.
+    const McpToolCallOutcome relinked = edit(R"(["polices-deplacees"])");
+    const auto [relinkedAnswer, relinkedImage] =
+        render(path, "polices-reliees.png");
+    Check(relinked.ok && !reference.empty() && relinkedImage == reference,
+          "font dirs: relinked, the same frame: " + relinked.message + " " +
+              relinkedAnswer.substr(0, 200));
+    // An empty list removes the key.
+    const McpToolCallOutcome cleared = edit("[]");
+    Project reopened;
+    Check(cleared.ok && LoadStoredProject(path, reopened, error) &&
+              reopened.compositions[0].definition.Find("fontDirs") == nullptr,
+          "font dirs: an empty list removes fontDirs: " + cleared.message);
+    const McpToolCallOutcome invalid = edit(R"(["polices","polices"])");
+    Check(!invalid.ok, "font dirs: a directory listed twice is refused: " +
+                           invalid.result_json);
+}
+
 // The surfaces: a motion clip posed and changed by the MCP tools, looked
 // at by render_motion_frame, read_frame, --render-motion-frame and
 // --describe, posed again by --apply-op, and exported by the executable,
@@ -2100,6 +2244,7 @@ int main() {
         CheckCollectedMotionImage(directory);
         CheckCollectedLogoTemplate(directory);
         CheckSurfaces(directory);
+        CheckFontDirs(directory);
         CheckMotionMediaExport(directory);
         CheckRehearsalMontage(directory);
         CheckFullMotionVerification(directory);

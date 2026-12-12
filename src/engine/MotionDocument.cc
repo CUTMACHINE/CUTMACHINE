@@ -1,6 +1,7 @@
 #include "MotionDocument.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -547,7 +548,8 @@ bool MotionDefinitionWithSetEntry(const Value& definition,
 }
 
 std::string MotionCompositionListJson(
-    const std::vector<DocumentComposition>& compositions) {
+    const std::vector<DocumentComposition>& compositions,
+    const std::string& media_directory) {
     Value list = Value::MakeArray();
     for (const DocumentComposition& composition : compositions) {
         Value entry = Value::MakeObject();
@@ -596,6 +598,27 @@ std::string MotionCompositionListJson(
             }
         }
         entry.Set("formats", std::move(formats));
+        if (const Value* directories = composition.definition.Find("fontDirs");
+            directories != nullptr && directories->IsArray()) {
+            Value missing = Value::MakeArray();
+            for (const Value& directory : directories->AsArray()) {
+                if (!directory.IsString()) {
+                    continue;
+                }
+                std::filesystem::path path(directory.AsString());
+                if (path.is_relative() && !media_directory.empty()) {
+                    path = std::filesystem::path(media_directory) / path;
+                }
+                std::error_code status;
+                if (!std::filesystem::is_directory(path, status)) {
+                    missing.Push(directory);
+                }
+            }
+            entry.Set("font_dirs", *directories);
+            if (!missing.AsArray().empty()) {
+                entry.Set("missing_font_dirs", std::move(missing));
+            }
+        }
         list.Push(std::move(entry));
     }
     Value root = Value::MakeObject();

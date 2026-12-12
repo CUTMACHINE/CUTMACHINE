@@ -138,6 +138,13 @@ void CheckFormatting() {
               "call tool=move_clip ok ms=0 timeline=?",
           "a timeline_id that is no ID is not written, a negative time is 0");
 
+    Check(engine_log::ToolStepEvent("check_timeline", "captions", 8200) ==
+              "step tool=check_timeline step=captions ms=8200",
+          "#423: a step of a long call");
+    Check(engine_log::ToolStepEvent("check_timeline", "two words", -1) ==
+              "step tool=check_timeline step=? ms=0",
+          "#423: a step that is no identifier is not written");
+
     Check(engine_log::LogLine(0, 4242, "mcp-stdio", "stop") ==
               "1970-01-01T00:00:00.000Z pid=4242 surface=mcp-stdio stop\n",
           "a line: time, pid, surface, event, newline");
@@ -498,19 +505,23 @@ void CheckProcessLog(const fs::path& root) {
                                "01K30000000000000000000002");
     engine_log::RecordToolCall("remove_clip", "UnknownClip",
                                engine_log::Clock::now(), "");
+    engine_log::RecordToolStep("check_timeline", "shots",
+                               engine_log::Clock::now());
     engine_log::StopProcessLog();
     engine_log::StopProcessLog();
     Check(!engine_log::Active() && engine_log::ProcessLogPath().empty(),
           "stopped without crash handlers, the process keeps no log");
     engine_log::RecordToolCall("describe", "", engine_log::Clock::now(), "");
+    engine_log::RecordToolStep("check_timeline", "shots",
+                               engine_log::Clock::now());
 
     const std::vector<std::string> lines = ReadLines(on / "cutmachine.log");
     const std::string pid = std::to_string(::getpid());
     const std::regex call(
         R"(^.{24} pid=\d+ surface=mcp-http call tool=\S+ .*$)");
-    Check(lines.size() == 4, "start, two calls, one stop: " +
+    Check(lines.size() == 5, "start, two calls, one step, one stop: " +
                                  std::to_string(lines.size()) + " lines");
-    if (lines.size() == 4) {
+    if (lines.size() == 5) {
         Check(lines[0].find(" pid=" + pid + " surface=mcp-http start ") !=
                   std::string::npos,
               "the start line: " + lines[0]);
@@ -523,10 +534,13 @@ void CheckProcessLog(const fs::path& root) {
         Check(lines[2].find(" call tool=remove_clip error=UnknownClip ms=") !=
                   std::string::npos,
               "a refused call: " + lines[2]);
+        Check(lines[3].find(" surface=mcp-http step tool=check_timeline "
+                            "step=shots ms=") != std::string::npos,
+              "#423: a step: " + lines[3]);
         Check(
-            lines[3].size() > 24 &&
-                lines[3].substr(24) == " pid=" + pid + " surface=mcp-http stop",
-            "the stop line: " + lines[3]);
+            lines[4].size() > 24 &&
+                lines[4].substr(24) == " pid=" + pid + " surface=mcp-http stop",
+            "the stop line: " + lines[4]);
         for (const std::string& line : lines) {
             Check(std::regex_match(line.substr(0, 24), kTimePattern),
                   "every line starts with its time: " + line);

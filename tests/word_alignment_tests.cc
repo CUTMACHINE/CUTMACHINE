@@ -114,6 +114,43 @@ int main() {
                                  error),
               "a word past the audio duration is refused");
     }
+    // MS2 -- docs/roadmap/MESURE-2026-11.md. The aligner's own start, kept
+    // where the frame policy moved a word's start, reaches the transcript; a
+    // start outside the word's own and the previous word's is refused.
+    {
+        const auto withAlignedStart = [](std::string word, int start) {
+            word.insert(word.size() - 1,
+                        ",\"aligned_frame_start\":" + std::to_string(start));
+            return word;
+        };
+        const std::string head = Word("Donc", 0, 5) + "," + Word("en", 7, 9);
+        WordAlignment alignment;
+        Write(root / "aligned.json",
+              Manifest(head + "," + withAlignedStart(Word("fait,", 9, 15), 8)));
+        Check(LoadWordAlignment((root / "aligned.json").string(), alignment,
+                                error) &&
+                  alignment.words.size() == 3 &&
+                  alignment.words[2].aligned_frame_start == 8 &&
+                  alignment.words[1].aligned_frame_start == 7,
+              "an aligned start is read, a missing one is the start: " + error);
+        Transcript applied = Whisper();
+        ApplyWordAlignment(alignment, applied);
+        Check(applied.words.size() == 3 &&
+                  applied.words[2].aligned_start == RationalTime{8, 25} &&
+                  !applied.words[1].aligned_start.has_value(),
+              "the transcript carries the aligned start where it moved");
+        Write(
+            root / "aligned-late.json",
+            Manifest(head + "," + withAlignedStart(Word("fait,", 9, 15), 10)));
+        Check(!LoadWordAlignment((root / "aligned-late.json").string(),
+                                 alignment, error),
+              "an aligned start after the word's start is refused");
+        Write(root / "aligned-early.json",
+              Manifest(head + "," + withAlignedStart(Word("fait,", 9, 15), 6)));
+        Check(!LoadWordAlignment((root / "aligned-early.json").string(),
+                                 alignment, error),
+              "an aligned start before the previous word's start is refused");
+    }
 
     Transcript whisper = Whisper();
     Check(SaveAudioTranscript(

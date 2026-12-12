@@ -1,11 +1,13 @@
 #pragma once
 
+#include "CutInspectionRender.h"
 #include "Document.h"
 #include "InterviewShort.h"
 #include "Operations.h"
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -255,6 +257,45 @@ bool CheckCaptionLegibility(const Document& document,
                             const std::string& ffmpegPath,
                             std::vector<CaptionLegibility>& results,
                             std::string& error);
+
+// RT4 -- docs/roadmap/RETOURS-2026-12.md. The same measure on the timeline,
+// before any export. In a series each agent hands its timeline over and the
+// coordinator exports every film at the end: on eight interviews no agent
+// could run the check above, though each had rewritten cartons by hand.
+//
+// Each carton's frame -- the one read above -- is rendered by the export's
+// own graph without loss (LosslessInspection, the render inspect_cut and
+// review_cuts read), at the sequence's size and in its delivered signal:
+// the picture, its grade, the sequence's framing, and the caption burned in
+// once, by the export, as in the file. Nothing is drawn over that frame
+// again: the letters are located on a drawing of their own and the ring is
+// read on the frame, exactly as above. Only the encoding is missing; its
+// gap is measured in RETOURS-2026-12, RT4, and the file stays the final
+// check of it. The frames are rendered in windows (RenderTimelineFramesRgb,
+// #423), each opening only the clips it shows.
+//
+// `projectDirectory` is the package's folder, where relative media
+// resolve; empty, the call is refused once a carton needs a frame. Refused
+// by name without the caption renderer (CaptionRenderer.h), as on Linux.
+// `follow` hears the frames rendered and may stop the render
+// (TimelineFramesFollow): the call then fails with kTimelineFramesCancelled.
+bool CheckCaptionLegibilityOnTimeline(
+    const Document& document, const std::filesystem::path& projectDirectory,
+    const std::string& ffmpegPath, std::vector<CaptionLegibility>& results,
+    std::string& error, const TimelineFramesFollow& follow = {});
+
+// RT4 -- how far a ratio measured on the timeline may sit from the same
+// carton's in the delivered file, relative to the file's: the encoding's
+// share. Measured on 3 December 2026 on a test timeline of 13 cartons
+// (flat, patterned and grainy pictures; outline, box, half opacity, a lit
+// word, a revealed carton), exported at 1080x1920 by the four encoders an
+// export uses: most medians matched to the hundredth, the worst sat 3.8 %
+// apart with H.264 VideoToolbox at 20 Mb/s (an outlined carton over white),
+// 1.4 % with x264, x265 and HEVC VideoToolbox; every verdict matched. Five
+// per cent keeps a margin over it. At the 3:1 minimum, a carton the
+// timeline reads between 3.00 and 3.15 can fall under it in the file, which
+// decides.
+inline constexpr double kCaptionLegibilityEncodingTolerance = 0.05;
 
 // A carton under the minimum: its median, its lit word's median, or no ring
 // of pixels to read. OR4 -- check_timeline judges cartons by this same rule.

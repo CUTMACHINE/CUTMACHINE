@@ -8,6 +8,7 @@
 #include "ExportVerification.h"
 #include "FrameCapture.h"
 #include "Ingest.h"
+#include "InterviewShort.h"
 #include "LookLutStorage.h"
 #include "McpProjectBackend.h"
 #include "Operations.h"
@@ -42,26 +43,77 @@ McpLiveBackend::McpLiveBackend(Document& document, EditLog& editLog,
 bool McpLiveBackend::SelectTimelineForEdit(const std::string& timelineId,
                                            std::string& errorName,
                                            std::string& message) {
-    if (require_explicit_timeline_ && timelineId.empty()) {
-        errorName = "TimelineRequired";
-        message = "strict timeline editing requires an explicit timeline_id";
+    // Issue #396 -- an edit is never made on a timeline a read selected.
+    read_document_.reset();
+    return RunRevisionCheckedWrite(
+        *this,
+        [&]() -> bool {
+            if (require_explicit_timeline_ && timelineId.empty()) {
+                errorName = "TimelineRequired";
+                message =
+                    "strict timeline editing requires an explicit timeline_id";
+                return false;
+            }
+            if (timelineId.empty() || timelineId == document_.sequence.id)
+                return true;
+            if (!select_timeline_) {
+                errorName = "UnknownSequence";
+                message = "unknown timeline_id '" + timelineId + "'";
+                return false;
+            }
+            if (!select_timeline_(timelineId, message)) {
+                errorName = "UnknownSequence";
+                return false;
+            }
+            return true;
+        },
+        errorName, message);
+}
+
+// Issue #396 -- the window's project holds every timeline: a read of one
+// it does not show takes it from there, for the call alone. A strict mode
+// does not apply to a read (PL3).
+bool McpLiveBackend::SelectTimelineForRead(const std::string& timelineId,
+                                           std::string& errorName,
+                                           std::string& message) {
+    read_document_.reset();
+    if (timelineId.empty() || timelineId == document_.sequence.id) return true;
+    Project project;
+    if (!SnapshotProject(project, message)) {
+        errorName = "IoError";
         return false;
     }
-    if (timelineId.empty() || timelineId == document_.sequence.id) return true;
-    if (!select_timeline_) {
+    if (project.FindTimeline(timelineId) == nullptr) {
         errorName = "UnknownSequence";
         message = "unknown timeline_id '" + timelineId + "'";
         return false;
     }
-    if (!select_timeline_(timelineId, message)) {
-        errorName = "UnknownSequence";
-        return false;
-    }
+    read_document_ = project.MakeDocument(timelineId);
     return true;
 }
 
+void McpLiveBackend::EndTimelineEdit() { read_document_.reset(); }
+
+const EditLog* McpLiveBackend::ReadTimelineLog(EditLog& held,
+                                               std::string& errorName,
+                                               std::string& message) const {
+    if (!read_document_) return &edit_log_;
+    if (!read_timeline_log_) {
+        errorName = "UnsupportedOperation";
+        message = "this backend cannot read the journal of timeline '" +
+                  read_document_->sequence.id +
+                  "', which the window does not show";
+        return nullptr;
+    }
+    if (!read_timeline_log_(read_document_->sequence.id, held, message)) {
+        errorName = "IoError";
+        return nullptr;
+    }
+    return &held;
+}
+
 bool McpLiveBackend::SnapshotDocument(Document& document, std::string&) {
-    document = document_;
+    document = ReadDocument();
     return true;
 }
 
@@ -220,23 +272,30 @@ bool McpLiveBackend::CommitIngest(const ProbedIngest& probed,
                                   std::string& resultJson,
                                   std::string& errorName,
                                   std::string& message) {
-    if (!commit_ingest_) {
-        errorName = "UnsupportedOperation";
-        message = "this live backend has no window to import rushes into";
-        return false;
-    }
-    IngestOutcome outcome;
-    if (!commit_ingest_(probed.files, probed.target_bin, outcome, errorName,
-                        message)) {
-        if (errorName.empty()) {
-            errorName = "IoError";
-        }
-        return false;
-    }
-    std::string output;
-    const int status = IngestCommandAnswer(outcome, probed.ignored, output);
-    return ReadCliCommandResult(output, status == 0, resultJson, errorName,
-                                message);
+    return RunRevisionCheckedWrite(
+        *this,
+        [&]() -> bool {
+            if (!commit_ingest_) {
+                errorName = "UnsupportedOperation";
+                message =
+                    "this live backend has no window to import rushes into";
+                return false;
+            }
+            IngestOutcome outcome;
+            if (!commit_ingest_(probed.files, probed.target_bin, outcome,
+                                errorName, message)) {
+                if (errorName.empty()) {
+                    errorName = "IoError";
+                }
+                return false;
+            }
+            std::string output;
+            const int status =
+                IngestCommandAnswer(outcome, probed.ignored, output);
+            return ReadCliCommandResult(output, status == 0, resultJson,
+                                        errorName, message);
+        },
+        errorName, message);
 }
 
 bool McpLiveBackend::IngestMedia(const std::string& mediaPath, bool recursive,
@@ -370,24 +429,29 @@ bool McpLiveBackend::CommitRunStep(const RunStepRequest& request,
                                    std::string& resultJson,
                                    std::string& errorName,
                                    std::string& message) {
-    if (!commit_run_step_) {
-        errorName = "UnsupportedOperation";
-        message = "this live backend has no durable run step committer";
-        return false;
-    }
-    if (!commit_run_step_(request, resultJson, errorName, message)) {
-        return false;
-    }
-    mcp_json::Value answer;
-    std::string parseError;
-    if (!request.plan_json.empty() &&
-        request.timeline_id == document_.sequence.id &&
-        mcp_json::Value::Parse(resultJson, answer, parseError) &&
-        answer.Find("replayed") != nullptr &&
-        !answer.Find("replayed")->AsBool()) {
-        RememberAgentEntry();
-    }
-    return true;
+    return RunRevisionCheckedWrite(
+        *this,
+        [&]() -> bool {
+            if (!commit_run_step_) {
+                errorName = "UnsupportedOperation";
+                message = "this live backend has no durable run step committer";
+                return false;
+            }
+            if (!commit_run_step_(request, resultJson, errorName, message)) {
+                return false;
+            }
+            mcp_json::Value answer;
+            std::string parseError;
+            if (!request.plan_json.empty() &&
+                request.timeline_id == document_.sequence.id &&
+                mcp_json::Value::Parse(resultJson, answer, parseError) &&
+                answer.Find("replayed") != nullptr &&
+                !answer.Find("replayed")->AsBool()) {
+                RememberAgentEntry();
+            }
+            return true;
+        },
+        errorName, message);
 }
 
 bool McpLiveBackend::ReadRunStep(const Ulid& stepId, std::string& resultJson,
@@ -450,6 +514,17 @@ bool McpLiveBackend::ImportProjectArchive(
     McpProjectBackend attached;
     return attached.ImportProjectArchive(database, projectPaths, resultJson,
                                          errorName, message);
+}
+
+// DB4 -- a new package beside the window's project, never in place of it.
+bool McpLiveBackend::RestoreProjectArchive(
+    const std::string& database, const std::string& snapshotId,
+    const std::string& destination, bool keepProjectId, std::string& resultJson,
+    std::string& errorName, std::string& message) {
+    McpProjectBackend attached;
+    return attached.RestoreProjectArchive(database, snapshotId, destination,
+                                          keepProjectId, resultJson, errorName,
+                                          message);
 }
 
 bool McpLiveBackend::ReadEditorView(EditorView& view, std::string& message) {
@@ -728,33 +803,58 @@ bool McpLiveBackend::ApplyOperation(Operation operation,
 bool McpLiveBackend::CommitAndTake(Document staged, EditLog stagedLog,
                                    std::string& errorName,
                                    std::string& message) {
-    std::string refused;
-    if (commit_edit_ && !commit_edit_(staged, stagedLog, refused)) {
-        errorName = "IoError";
-        message =
-            "the edit was not saved, so the window did not take it: " + refused;
-        return false;
-    }
-    document_ = std::move(staged);
-    edit_log_ = std::move(stagedLog);
-    return true;
+    return RunRevisionCheckedWrite(
+        *this,
+        [&]() -> bool {
+            std::string refused;
+            if (commit_edit_ && !commit_edit_(staged, stagedLog, refused)) {
+                errorName = "IoError";
+                message =
+                    "the edit was not saved, so the window did not take it: " +
+                    refused;
+                return false;
+            }
+            document_ = std::move(staged);
+            edit_log_ = std::move(stagedLog);
+            return true;
+        },
+        errorName, message);
 }
 
 bool McpLiveBackend::ApplyProjectEdit(ProjectOperation operation,
                                       std::string& resultJson,
                                       std::string& errorName,
                                       std::string& message) {
-    if (!apply_project_) {
-        errorName = "UnsupportedOperation";
-        message = "the live backend cannot create project timelines";
-        return false;
-    }
-    return apply_project_(std::move(operation), ProjectEntryMotifsForCall(),
-                          resultJson, errorName, message);
+    return RunRevisionCheckedWrite(
+        *this,
+        [&]() -> bool {
+            if (!apply_project_) {
+                errorName = "UnsupportedOperation";
+                message = "the live backend cannot create project timelines";
+                return false;
+            }
+            return apply_project_(std::move(operation),
+                                  ProjectEntryMotifsForCall(), resultJson,
+                                  errorName, message);
+        },
+        errorName, message);
 }
 
 bool McpLiveBackend::ReadTimelineTranscript(std::string& json,
                                             std::string& message) {
+    // Issue #396 -- another timeline's transcript, from the package's
+    // transcripts as the window reads them for its own.
+    if (read_document_) {
+        if (project_path_.empty()) {
+            message = "save the project before reading its transcripts";
+            return false;
+        }
+        return DescribeTimelineTranscriptForAgent(
+            *read_document_,
+            std::filesystem::absolute(project_path_).parent_path() /
+                ".cutmachine" / "transcripts",
+            json, message);
+    }
     if (!read_transcript_) {
         message = "the live backend has no transcript reader";
         return false;
@@ -844,10 +944,10 @@ bool McpLiveBackend::AnalyzeSourceAudioBeats(const Ulid& sourceId,
                                       message);
 }
 
-bool McpLiveBackend::AnalyzeSourceShotQuality(const Ulid& sourceId,
-                                              std::string& resultJson,
-                                              std::string& message) {
-    return RunAnalyzeSourceShotQuality(FreezeCacheTarget(), sourceId,
+bool McpLiveBackend::AnalyzeSourceShotQuality(
+    const Ulid& sourceId, const std::vector<ShotQualityRange>& ranges,
+    std::string& resultJson, std::string& message) {
+    return RunAnalyzeSourceShotQuality(FreezeCacheTarget(), sourceId, ranges,
                                        resultJson, message);
 }
 
@@ -857,6 +957,11 @@ bool McpLiveBackend::ScanIsolatedFrames(bool analyze,
                                         std::string& message) {
     return RunScanIsolatedFrames(FreezeCacheTarget(), analyze, mediaIds,
                                  resultJson, message);
+}
+
+bool McpLiveBackend::MeasureCuts(const Ulid& mediaId, std::string& resultJson,
+                                 std::string& message) {
+    return RunMeasureCuts(FreezeCacheTarget(), mediaId, resultJson, message);
 }
 
 bool McpLiveBackend::ReadSourceSpeechOnset(const Ulid& sourceId,
@@ -930,7 +1035,7 @@ bool McpLiveBackend::RunProposeDucking(
 }
 
 McpLiveBackend::CacheTarget McpLiveBackend::FreezeCacheTarget() const {
-    return {project_path_, document_.sequence.id, media_task_runner_};
+    return {project_path_, ReadDocument().sequence.id, media_task_runner_};
 }
 
 bool McpLiveBackend::RunTranscribeSources(
@@ -1005,10 +1110,10 @@ bool McpLiveBackend::RunAlignSourceWords(const CacheTarget& target,
                                 message);
 }
 
-bool McpLiveBackend::RunAnalyzeSourceShotQuality(const CacheTarget& target,
-                                                 const Ulid& sourceId,
-                                                 std::string& resultJson,
-                                                 std::string& message) {
+bool McpLiveBackend::RunAnalyzeSourceShotQuality(
+    const CacheTarget& target, const Ulid& sourceId,
+    const std::vector<ShotQualityRange>& ranges, std::string& resultJson,
+    std::string& message) {
     if (target.project_path.empty()) {
         message = "save the project before analysing its rushes";
         return false;
@@ -1016,8 +1121,8 @@ bool McpLiveBackend::RunAnalyzeSourceShotQuality(const CacheTarget& target,
     // Same command `--shot-quality` runs, so a grade produced from the chat
     // panel is the same artifact the CLI and the MCP server write.
     std::string output;
-    const int result = AnalyzeShotQualityCommand(target.project_path, sourceId,
-                                                 output, target.runner);
+    const int result = AnalyzeShotQualityCommand(
+        target.project_path, sourceId, output, target.runner, nullptr, ranges);
     std::string errorName;
     return ReadCliCommandResult(output, result == 0, resultJson, errorName,
                                 message);
@@ -1038,6 +1143,24 @@ bool McpLiveBackend::RunScanIsolatedFrames(const CacheTarget& target,
     const int result =
         IsolatedFramesCommand(target.project_path, target.timeline_id, analyze,
                               output, target.runner, mediaIds);
+    std::string errorName;
+    return ReadCliCommandResult(output, result == 0, resultJson, errorName,
+                                message);
+}
+
+bool McpLiveBackend::RunMeasureCuts(const CacheTarget& target,
+                                    const Ulid& mediaId,
+                                    std::string& resultJson,
+                                    std::string& message) {
+    if (target.project_path.empty()) {
+        message = "save the project before measuring the cuts of its media";
+        return false;
+    }
+    // Same command `--measure-cuts` runs, so a measure asked from the chat
+    // panel is the artifact the CLI and the MCP server write.
+    std::string output;
+    const int result =
+        MeasureCutsCommand(target.project_path, mediaId, output, target.runner);
     std::string errorName;
     return ReadCliCommandResult(output, result == 0, resultJson, errorName,
                                 message);
@@ -1078,7 +1201,7 @@ bool McpLiveBackend::RunAnalyzeSourceAudioBeats(const CacheTarget& target,
 }
 
 McpLiveBackend::PictureTarget McpLiveBackend::FreezePictureTarget() const {
-    return {document_, project_path_};
+    return {ReadDocument(), project_path_};
 }
 
 bool McpLiveBackend::RunCaptureSourceFrame(
@@ -1489,9 +1612,13 @@ bool McpLiveBackend::EndIntervention(const std::string& intervention,
 
 // PRD35 -- ROADMAP.md. The journal the window edits, in memory: the one
 // every mouse gesture and every call of the panel append to.
-bool McpLiveBackend::ReadTimelineHistory(TimelineHistory& history, std::string&,
-                                         std::string&) {
-    history = SummarizeHistory(document_.sequence.id, edit_log_);
+bool McpLiveBackend::ReadTimelineHistory(TimelineHistory& history,
+                                         std::string& errorName,
+                                         std::string& message) {
+    EditLog held;
+    const EditLog* log = ReadTimelineLog(held, errorName, message);
+    if (log == nullptr) return false;
+    history = SummarizeHistory(ReadDocument().sequence.id, *log);
     return true;
 }
 
@@ -1500,8 +1627,11 @@ bool McpLiveBackend::ReadTimelineChangesJson(const std::string& sinceHash,
                                              std::string& json,
                                              std::string& errorName,
                                              std::string& message) {
+    EditLog held;
+    const EditLog* log = ReadTimelineLog(held, errorName, message);
+    if (log == nullptr) return false;
     TimelineChanges changes;
-    if (!ReadTimelineChanges(document_, edit_log_, sinceHash, changes,
+    if (!ReadTimelineChanges(ReadDocument(), *log, sinceHash, changes,
                              message)) {
         errorName = "InvalidDocument";
         return false;
@@ -1513,8 +1643,11 @@ bool McpLiveBackend::ReadTimelineChangesJson(const std::string& sinceHash,
 // MOTIF4 -- the same journal, grouped by motif.
 bool McpLiveBackend::ReadTimelineMotifs(
     const std::optional<MotifReason>& reason, const std::string& rule,
-    std::string& json, std::string&, std::string&) {
-    json = ListMotifsJson(document_.sequence.id, edit_log_, reason, rule);
+    std::string& json, std::string& errorName, std::string& message) {
+    EditLog held;
+    const EditLog* log = ReadTimelineLog(held, errorName, message);
+    if (log == nullptr) return false;
+    json = ListMotifsJson(ReadDocument().sequence.id, *log, reason, rule);
     return true;
 }
 
@@ -1548,6 +1681,21 @@ bool McpLiveBackend::ReadProjectMotifs(const std::optional<MotifReason>& reason,
 }
 
 bool McpLiveBackend::Describe(std::string& json, std::string& message) {
+    // Issue #396 -- the timeline a read named, described from the window's
+    // project, whose active timeline stays the one the window shows.
+    if (read_document_) {
+        Project project;
+        if (!SnapshotProject(project, message)) return false;
+        project.active_timeline_id = document_.sequence.id;
+        try {
+            json = DescribeProject(project, read_document_->sequence.id);
+            return true;
+        } catch (const std::exception& exception) {
+            message = std::string(EditErrorName(EditError::ArithmeticError)) +
+                      ": " + exception.what();
+            return false;
+        }
+    }
     if (describe_project_) return describe_project_(json, message);
     json = DescribeDocument(document_);
     return true;

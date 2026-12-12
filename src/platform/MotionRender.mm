@@ -275,6 +275,33 @@ private:
     }
 };
 
+// MW9 -- the font directories already registered in this process, by
+// canonical path. A composition's fontDirs are handed over by every frame
+// it evaluates, every core of a parallel render included: scanning and
+// registering a directory again each time would cost a video render, so it
+// is done once, guarded as RegisteredFontFiles is.
+class RegisteredFontDirectories {
+public:
+    static bool Has(const std::string& directory) {
+        const std::lock_guard<std::mutex> lock(Mutex());
+        return Directories().count(directory) != 0;
+    }
+    static void Add(std::string directory) {
+        const std::lock_guard<std::mutex> lock(Mutex());
+        Directories().insert(std::move(directory));
+    }
+
+private:
+    static std::mutex& Mutex() {
+        static std::mutex mutex;
+        return mutex;
+    }
+    static std::set<std::string>& Directories() {
+        static std::set<std::string> directories;
+        return directories;
+    }
+};
+
 std::string FontFile(CTFontDescriptorRef descriptor) {
     // Descriptors returned by a family match do not always carry their URL;
     // the instantiated font does.
@@ -373,6 +400,10 @@ struct MotionCoreTextMeasurer::Impl {
         bool named = false;
     };
     std::map<FontKey, VariableFace> variable;
+    // MW8 -- the weight each style's face is drawn at: the weight matched
+    // (MW7) for a family, the wght coordinate of the system face; 0 when
+    // it cannot be read.
+    std::map<FontKey, int> drawn;
     // PERF11 -- the video pictures of the frame being painted, by file and
     // picture index, and what they are charged to the picture budget. Filled
     // before the first instant is painted and emptied after the last
@@ -461,6 +492,7 @@ struct MotionCoreTextMeasurer::Impl {
             return cached->second.get();
         }
         CFRef<CTFontRef> font;
+        int drawnWeight = 0;
         if (style.font_family == "system-ui") {
             font = CFRef<CTFontRef>(CTFontCreateUIFontForLanguage(
                 desired >= 600 ? kCTFontUIFontEmphasizedSystem
@@ -471,6 +503,16 @@ struct MotionCoreTextMeasurer::Impl {
                 font = CFRef<CTFontRef>(CTFontCreateCopyWithSymbolicTraits(
                     font.get(), style.font_size, nullptr, kCTFontItalicTrait,
                     kCTFontItalicTrait));
+            }
+            // MW8 -- two faces, read on the font: measured on macOS 26, the
+            // system font's wght stands at 400 and its emphasized face at
+            // 700, so 300 or 500 are drawn at 400.
+            double minimum = 0.0;
+            double maximum = 0.0;
+            double fallback = 0.0;
+            if (font && WeightAxis(font.get(), minimum, maximum, fallback)) {
+                drawnWeight = static_cast<int>(
+                    std::lround(WeightCoordinate(font.get(), fallback)));
             }
         } else {
             const CFRef<CFStringRef> family = MakeString(style.font_family);
@@ -569,6 +611,7 @@ struct MotionCoreTextMeasurer::Impl {
                     instance ? instance.get() : upright[selected],
                     style.font_size, nullptr));
                 files[key] = selectedFile;
+                drawnWeight = chosen;
                 if (face.variable) {
                     variable[key] = {chosen, !instance};
                 }
@@ -583,7 +626,16 @@ struct MotionCoreTextMeasurer::Impl {
                                      "refusing to substitute another font"));
             return nullptr;
         }
+        drawn[key] = drawnWeight;
         return fonts.emplace(key, std::move(font)).first->second.get();
+    }
+
+    // MW8 -- the weight `style`'s face is drawn at, once Font resolved it.
+    int DrawnWeight(const MotionTextStyle& style) const {
+        const auto found = drawn.find(std::make_tuple(
+            style.font_family, static_cast<int>(std::lround(style.font_weight)),
+            style.font_size, style.italic));
+        return found != drawn.end() ? found->second : 0;
     }
 
     CFRef<CFAttributedStringRef> Attributed(CFStringRef text, CTFontRef font,
@@ -755,6 +807,9 @@ bool RegisterMotionFontDirectory(const std::string& directory,
         RegisteredFontFiles::Add(
             std::filesystem::weakly_canonical(file, canonicalStatus).string());
     }
+    std::error_code canonicalStatus;
+    RegisteredFontDirectories::Add(
+        std::filesystem::weakly_canonical(directory, canonicalStatus).string());
     return true;
 }
 
@@ -834,6 +889,43 @@ void MotionCoreTextMeasurer::SetMediaTurns(MotionMediaTurns* turns,
     impl_->turn = ordinal;
 }
 
+bool MotionCoreTextMeasurer::UseFontDirectories(
+    const std::vector<std::string>& directories, MotionError& error) {
+    bool registered = false;
+    for (const std::string& written : directories) {
+        std::filesystem::path path(written);
+        if (path.is_relative() && !impl_->media_directory.empty()) {
+            path = std::filesystem::path(impl_->media_directory) / path;
+        }
+        std::error_code status;
+        if (!std::filesystem::is_directory(path, status)) {
+            return Fail(error, "FontDirectoryMissing", "fontDirs",
+                        "font directory '" + written + "' is not there (" +
+                            path.lexically_normal().string() +
+                            "): relink it with edit_motion_composition "
+                            "set_font_dirs");
+        }
+        const std::string canonical =
+            std::filesystem::weakly_canonical(path, status).string();
+        if (RegisteredFontDirectories::Has(canonical)) {
+            continue;
+        }
+        if (!RegisterMotionFontDirectory(canonical, error)) {
+            return false;
+        }
+        registered = true;
+    }
+    if (registered) {
+        // Faces chosen before these files were there would stay chosen.
+        impl_->fonts.clear();
+        impl_->files.clear();
+        impl_->variable.clear();
+        impl_->drawn.clear();
+        impl_->featured.clear();
+    }
+    return true;
+}
+
 bool MotionCoreTextMeasurer::MediaInfo(const std::string& src,
                                        const std::string& media,
                                        MotionMediaInfo& info,
@@ -903,6 +995,7 @@ bool MotionCoreTextMeasurer::LayoutText(const std::string& text,
         (lineHeight - (ascent + descent)) / 2.0 + ascent;
 
     layout = MotionTextLayout{};
+    layout.drawn_weight = impl_->DrawnWeight(style);
     std::vector<MotionTextLine> lines;
     const CFIndex totalLength = CFStringGetLength(transformed.get());
     CFIndex paragraphStart = 0;

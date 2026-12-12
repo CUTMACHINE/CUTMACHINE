@@ -42,6 +42,7 @@
     didCommitCaptionStyle:(UpdateCaptionStyleOperation)operation;
 - (void)copyClipGrade:(id)sender;
 - (void)pasteClipGrade:(id)sender;
+- (void)pasteClipAttributes:(id)sender;
 - (BOOL)inspectorView:(CMInspectorView*)inspectorView
     didCommitCartonText:(const std::string&)typed
                 forClip:(const Ulid&)clipId;

@@ -31,6 +31,7 @@
 // Authority is the same as over stdio: whoever can reach the socket edits
 // the project, and only this user can reach it.
 
+#include "AgentEvent.h"
 #include "Json.h"
 #include "McpBackend.h"
 #include "McpServer.h"
@@ -49,28 +50,10 @@
 // says it touched, read from its `delta` (DocumentDelta.h): counted, and
 // named but for those a ripple shifted, which a delta states as rules
 // rather than clip by clip.
-struct McpDeltaSummary {
-    // Created: new clips. Changed: clips that existed and changed in any
-    // field, the created ones excluded. Shifted: the clips the delta's
-    // `shifted` rules move, summed over its rules.
-    int64_t created = 0;
-    int64_t changed = 0;
-    int64_t removed = 0;
-    int64_t shifted = 0;
-    std::vector<std::string> created_clip_ids;
-    std::vector<std::string> changed_clip_ids;
-    std::vector<std::string> removed_clip_ids;
-};
 
 // `delta` as a tool's answer holds it (SerializeDocumentDelta). What is not
 // shaped like a delta counts nothing.
 McpDeltaSummary SummarizeMcpDelta(const mcp_json::Value& delta);
-
-// PRD25 -- whether a call of a tool of `toolClass` can change something: a
-// timeline, the project, a file, a cache, another program. A read, the
-// session's own bookkeeping (a plan, a task, the project it opened) and a
-// tool the catalog does not know cannot (McpTools.h).
-bool McpToolClassActs(McpToolClass toolClass);
 
 // Where an app holding `projectPath` (a resolved project file,
 // ResolveMcpProjectPath) names its endpoint: a file in the session lock
@@ -96,9 +79,14 @@ public:
     McpEndpoint& operator=(const McpEndpoint&) = delete;
 
     // Listens on `socketPath` (0600). Connections are served one message at
-    // a time across all of them, in arrival order, as the HTTP transport
-    // does: the server and its session are not meant to run two calls at
-    // once.
+    // a time across all of them. Task waits release that request lock;
+    // another connection can read, edit or cancel while a poll waits.
+    // Dispatch and observer bookkeeping remain serialized. #423 -- each
+    // connection is read on a thread of its own meanwhile: a cancellation
+    // reaches the call it names while that call runs (McpRequest.h), and a
+    // request cancelled before its turn is answered without being run. A
+    // call's progress is written to a connection only once it said it
+    // forwards notifications (the relay's first line).
     bool Start(const std::string& socketPath, std::string& error);
     // Writes the socket path into `projectPath`'s lock directory.
     bool Announce(const std::string& projectPath, std::string& error);
@@ -119,64 +107,7 @@ public:
     // What the app shows of an agent at work: a connection opening (with
     // its first message) or closing, and each tool call once answered.
     // Called on the connection's thread.
-    struct Event {
-        enum class Kind { Connected, Disconnected, ToolCall };
-        Kind kind = Kind::ToolCall;
-        std::string tool;
-        bool ok = true;
-
-        // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). What the window's
-        // journal writes a line from (AgentJournal.h). All of it is read
-        // from the call and from its answer as the client gets it: no tool
-        // reports any of it for the journal.
-        //
-        // The connection the event came on, one per agent session: the same
-        // number on its Connected, on each of its calls and on its
-        // Disconnected. Numbered from 1.
-        uint64_t connection = 0;
-
-        // The rest describes a ToolCall: one per `tools/call`, a batch's
-        // included.
-        McpToolClass tool_class = McpToolClass::Unclassified;
-        // The refusal's name (`error`), when the call was refused.
-        std::string error;
-        // The timeline the call named (`timeline_id`), or else the one its
-        // answer names: a plan's, an intervention's, a timeline created.
-        // Empty: the call acted on the timeline the window shows.
-        std::string timeline_id;
-        // The timeline the window showed when the call came in, before an
-        // edit of another timeline switched the window to it (PRD17); read
-        // through the backend for a call that can change something
-        // (McpBackend::ReadEditorView). Empty when the backend has no window.
-        std::string shown_timeline_id;
-        // The answer's `label`, or else the call's: an intervention's, a
-        // plan's.
-        std::string label;
-        // The token begin_intervention answered, or the one
-        // end_intervention was given.
-        std::string intervention;
-        // The plan prepare_edit_plan answered, or the one apply_edit_plan
-        // was given.
-        std::string plan_id;
-        // The project's revision the answer carries (McpSession.h), and the
-        // one the endpoint's previous answer carried: equal, the call left
-        // the project as it was -- unless the person edited in between,
-        // which the endpoint does not see. Empty when not known. OR2 -- a
-        // durable run step uses its receipt's own before/after instead:
-        // session metadata may already include an intervening human edit.
-        std::string revision;
-        std::string previous_revision;
-        // An idempotency key's replay: nothing was applied again.
-        bool replayed = false;
-        // Answered with a task_id: the call started a background task.
-        bool background = false;
-        // The answer carries a delta, and what it counts.
-        bool has_delta = false;
-        McpDeltaSummary delta;
-        // apply_edit_plan's short answer: the delta is the one
-        // prepare_edit_plan answered for the same plan.
-        bool delta_as_prepared = false;
-    };
+    using Event = AgentEvent;
     void SetObserver(std::function<void(const Event&)> observer);
 
 private:
@@ -216,6 +147,10 @@ private:
 // open_project call names a project the app announces an endpoint for. When
 // the app goes away mid-session, the call in flight is answered with an
 // `AppClosed` refusal and the server serves locally again: open_project then
-// opens the project here, the app's lock being gone. Returns as ServeStdio.
+// opens the project here, the app's lock being gone. #423 -- as
+// ServeStdio, it reads its client on a thread of its own: a cancellation
+// goes to the app at once, the app's notifications (a call's progress) go
+// to the client as they come, and the answer to a cancelled call is read
+// and dropped. Returns as ServeStdio.
 int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
                   const std::string& startupProject = {});

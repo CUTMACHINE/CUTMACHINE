@@ -6,6 +6,7 @@
 
 #include "CaptionOverlayLayout.h"
 #include "EditLog.h"
+#include "Ingest.h"
 #include "MediaPanelModel.h"
 
 #include <cmath>
@@ -835,31 +836,31 @@ int main() {
                   !DescribeMediaTask(nullptr).shows_progress,
               "no task: ready, and no bar");
         MediaTaskSnapshot task;
-        task.label = "Thumbnail 02-fixture.mov";
+        task.label = "Vignettes 02-fixture.mov";
         task.state = MediaTaskState::Succeeded;
         task.progress = 1.0;
         task.detail = "Complete";
         const MediaTaskLine done = DescribeMediaTask(&task);
-        Check(done.text == "terminée · Thumbnail 02-fixture.mov" &&
+        Check(done.text == "terminée · Vignettes 02-fixture.mov" &&
                   !done.shows_progress && !done.cancellable,
               "a finished task says it once, with no bar: " + done.text);
         task.state = MediaTaskState::Cancelled;
         task.detail = "Cancelled before start";
         Check(DescribeMediaTask(&task).text ==
-                  "annulée · Thumbnail 02-fixture.mov",
+                  "annulée · Vignettes 02-fixture.mov",
               "a cancelled one too");
         task.state = MediaTaskState::Failed;
         task.detail = "Failed";
         task.error = "no video stream";
         Check(DescribeMediaTask(&task).text ==
-                  "échec · Thumbnail 02-fixture.mov · no video stream",
+                  "échec · Vignettes 02-fixture.mov · no video stream",
               "a failure says its error, not the engine's word for it");
         task.state = MediaTaskState::Running;
         task.error.clear();
         task.detail = "Starting";
         task.progress = 0.25;
         const MediaTaskLine starting = DescribeMediaTask(&task);
-        Check(starting.text == "en cours · Thumbnail 02-fixture.mov" &&
+        Check(starting.text == "en cours · Vignettes 02-fixture.mov" &&
                   starting.shows_progress && starting.cancellable &&
                   starting.progress == 0.25,
               "a running task has its bar, and the engine's start is not a "
@@ -868,7 +869,7 @@ int main() {
         task.progress = 3.0;
         const MediaTaskLine step = DescribeMediaTask(&task);
         Check(step.text ==
-                      "en cours · Thumbnail 02-fixture.mov · Extraction "
+                      "en cours · Vignettes 02-fixture.mov · Extraction "
                       "de l'image" &&
                   step.progress == 1.0,
               "what the task reports of itself shows, its progress held in "
@@ -888,6 +889,19 @@ int main() {
         }
     });
 
+    // The QA of 4 December 2026 read "annulée · Import 12 files" in the
+    // same line: the state in French, the task's name in English.
+    Test("an import's name is French, in the singular and the plural", [] {
+        MediaTaskSnapshot task;
+        task.label = IngestTaskLabel(12);
+        task.state = MediaTaskState::Cancelled;
+        Check(
+            DescribeMediaTask(&task).text == "annulée · Import de 12 fichiers",
+            "twelve files: " + DescribeMediaTask(&task).text);
+        Check(IngestTaskLabel(1) == "Import d'un fichier",
+              "one file: " + IngestTaskLabel(1));
+    });
+
     Test("the line speaks of the latest task waiting or running", [] {
         std::vector<MediaTaskSnapshot> tasks(3);
         tasks[0].state = MediaTaskState::Running;
@@ -901,63 +915,92 @@ int main() {
     });
 
     // DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md, cases 123 and 134.
-    Test("DEC42: the Inspector says a clip's dips and the sequence's look", [] {
-        Document document;
-        document.sequence.frame_rate = {25, 1};
-        const Ulid first = "01KD0000000000000000000001";
-        const Ulid second = "01KD0000000000000000000002";
-        const Ulid third = "01KD0000000000000000000003";
-        DocumentTransition open;
-        open.right_clip_id = first;
-        open.type = "dip_to_color";
-        open.duration = {40, 25};
-        DocumentTransition between = open;
-        between.left_clip_id = first;
-        between.right_clip_id = second;
-        between.color = "#FFFFFF";
-        between.duration = {6, 25};
-        DocumentTransition close = open;
-        close.right_clip_id.clear();
-        close.left_clip_id = second;
-        close.color = "#bfbfbf";
-        close.duration = {1, 25};
-        DocumentTransition dissolve = between;
-        dissolve.type = "cross_dissolve";
-        dissolve.left_clip_id = second;
-        dissolve.right_clip_id = third;
-        document.sequence.transitions = {open, between, close, dissolve};
-        const std::vector<std::string> onFirst =
-            ClipDipDescriptions(document, first);
-        Check(onFirst.size() == 2 &&
-                  onFirst[0] == "Ouverture au noir · 40 images" &&
-                  onFirst[1] ==
-                      "Fondu vers le plan suivant au blanc · "
-                      "6 images",
-              "the first clip opens on black and dips to white into "
-              "the next: " +
-                  (onFirst.empty() ? std::string() : onFirst[0]));
-        const std::vector<std::string> onSecond =
-            ClipDipDescriptions(document, second);
-        Check(onSecond.size() == 2 &&
-                  onSecond[0] ==
-                      "Fondu depuis le plan précédent au "
-                      "blanc · 6 images" &&
-                  onSecond[1] == "Fermeture par #bfbfbf · 1 image",
-              "the second comes from white and closes on another "
-              "colour, spelled as the document spells it");
-        Check(ClipDipDescriptions(document, third).empty(),
-              "a cross dissolve is no dip");
+    Test(
+        "DEC42, IE7: the Inspector says a clip's transitions and the "
+        "sequence's look",
+        [] {
+            Document document;
+            document.sequence.frame_rate = {25, 1};
+            const Ulid first = "01KD0000000000000000000001";
+            const Ulid second = "01KD0000000000000000000002";
+            const Ulid third = "01KD0000000000000000000003";
+            DocumentTransition open;
+            open.right_clip_id = first;
+            open.type = "dip_to_color";
+            open.duration = {40, 25};
+            DocumentTransition between = open;
+            between.left_clip_id = first;
+            between.right_clip_id = second;
+            between.color = "#FFFFFF";
+            between.duration = {6, 25};
+            DocumentTransition close = open;
+            close.right_clip_id.clear();
+            close.left_clip_id = second;
+            close.color = "#bfbfbf";
+            close.duration = {1, 25};
+            DocumentTransition dissolve = between;
+            dissolve.type = "cross_dissolve";
+            dissolve.left_clip_id = second;
+            dissolve.right_clip_id = third;
+            document.sequence.transitions = {open, between, close, dissolve};
+            // IE7 -- every transition, named as it is, head first; the row
+            // shows the names, the tooltip each with its length.
+            const auto Texts =
+                [](const std::vector<ClipTransitionLine>& transitionLines) {
+                    std::vector<std::string> texts;
+                    for (const ClipTransitionLine& line : transitionLines)
+                        texts.push_back(line.Text());
+                    return texts;
+                };
+            Check(ClipTransitionLines(document, first).size() == 2 &&
+                      ClipTransitionLines(document, first)[0].name ==
+                          "Fondu d’entrée depuis le noir" &&
+                      ClipTransitionLines(document, first)[0].frames == 40,
+                  "a line holds the name the row shows and the length the "
+                  "tooltip adds");
+            const std::vector<std::string> onFirst =
+                Texts(ClipTransitionLines(document, first));
+            Check(
+                onFirst.size() == 2 &&
+                    onFirst[0] == "Fondu d’entrée depuis le noir · 40 images" &&
+                    onFirst[1] == "Fondu au blanc à la sortie · 6 images",
+                "the first clip fades in from black and dips to white into "
+                "the next: " +
+                    (onFirst.empty() ? std::string() : onFirst[0]));
+            const std::vector<std::string> onSecond =
+                Texts(ClipTransitionLines(document, second));
+            Check(onSecond.size() == 3 &&
+                      onSecond[0] == "Fondu au blanc à l’entrée · 6 images" &&
+                      onSecond[1] == "Fondu de sortie vers #bfbfbf · 1 image" &&
+                      onSecond[2] == "Fondu enchaîné à la sortie · 6 images",
+                  "the second comes from white, then closes on another colour "
+                  "spelled as the document spells it, and dissolves into the "
+                  "third: " +
+                      (onSecond.size() < 2 ? std::string() : onSecond[1]));
+            const std::vector<std::string> onThird =
+                Texts(ClipTransitionLines(document, third));
+            Check(onThird.size() == 1 &&
+                      onThird[0] == "Fondu enchaîné à l’entrée · 6 images",
+                  "a dissolve is named on the clip it opens");
+            DocumentTransition fade = dissolve;
+            fade.type = "cross_fade";
+            document.sequence.transitions = {fade};
+            Check(Texts(ClipTransitionLines(document, third)) ==
+                      std::vector<std::string>{
+                          "Fondu croisé à l’entrée · 6 images"},
+                  "a cross fade of sound is named as one");
+            document.sequence.transitions = {open, between, close, dissolve};
 
-        Check(SequenceLookDescription(document.sequence) == "Aucun",
-              "a sequence without a look says so");
-        document.sequence.look_lut = {"abc", "chaud.cube", "acescct"};
-        Check(SequenceLookDescription(document.sequence) ==
-                  "chaud.cube · espace acescct",
-              "a look is named with its space");
-        document.sequence.look_lut.space.clear();
-        Check(SequenceLookDescription(document.sequence) == "chaud.cube",
-              "a look declared without a space is named alone");
-    });
+            Check(SequenceLookDescription(document.sequence) == "Aucun",
+                  "a sequence without a look says so");
+            document.sequence.look_lut = {"abc", "chaud.cube", "acescct"};
+            Check(SequenceLookDescription(document.sequence) ==
+                      "chaud.cube · espace acescct",
+                  "a look is named with its space");
+            document.sequence.look_lut.space.clear();
+            Check(SequenceLookDescription(document.sequence) == "chaud.cube",
+                  "a look declared without a space is named alone");
+        });
 
     // DEC42 -- case 107a. Record's zoom frames the sequence.
     Test("DEC42: zoomed, an unframed picture fits the sequence frame", [] {
@@ -987,6 +1030,59 @@ int main() {
             overlay::FitPictureInFrame(0.0, 1080.0, 1920.0, 1080.0);
         Check(none.width == 0.0 && none.height == 0.0,
               "no picture, nothing drawn");
+    });
+
+    // GL2 -- docs/roadmap/GLISSER-2026-11.md. A caption style's four pixel
+    // numbers dragged across: by whole pixels, from the stored value, and
+    // never past what the policy takes.
+    Test("a caption style's numbers drag inside what the policy takes", [] {
+        DocumentSequence sequence;
+        CaptionStyle style;
+        style.font_size = 48;
+        style = WithCaptionBackground(style, true);
+        sequence.caption_styles = {style};
+        for (const CaptionStyleNumber number :
+             {CaptionStyleNumber::FontSize, CaptionStyleNumber::OutlineWidth,
+              CaptionStyleNumber::ShadowOffset,
+              CaptionStyleNumber::BackgroundPadding}) {
+            const ui::scrub::Spec spec = CaptionStyleScrubSpec(number);
+            Check(spec.step == 1.0 && spec.min && spec.max,
+                  "a number drags by whole pixels, bounded");
+            for (const double far : {-1e6, 1e6}) {
+                ui::scrub::State state =
+                    ui::scrub::Begin(spec, CaptionStyleNumberOf(style, number));
+                const int32_t reached = static_cast<int32_t>(
+                    ui::scrub::Move(state, spec, far, false, true));
+                CaptionStyle wanted = style;
+                switch (number) {
+                    case CaptionStyleNumber::FontSize:
+                        wanted.font_size = reached;
+                        break;
+                    case CaptionStyleNumber::OutlineWidth:
+                        wanted.outline_width = reached;
+                        break;
+                    case CaptionStyleNumber::ShadowOffset:
+                        wanted.shadow_offset = reached;
+                        break;
+                    case CaptionStyleNumber::BackgroundPadding:
+                        wanted.background_padding = reached;
+                        break;
+                }
+                std::string refusal;
+                const auto update =
+                    RestyleCaptionStyleWhole(sequence, wanted, refusal);
+                Check(update.has_value() || refusal.empty(),
+                      "dragged to " + std::to_string(reached) +
+                          ", the policy takes it: " + refusal);
+            }
+        }
+        ui::scrub::State size = ui::scrub::Begin(
+            CaptionStyleScrubSpec(CaptionStyleNumber::FontSize),
+            CaptionStyleNumberOf(style, CaptionStyleNumber::FontSize));
+        Check(ui::scrub::Move(
+                  size, CaptionStyleScrubSpec(CaptionStyleNumber::FontSize),
+                  4 * ui::scrub::kPointsPerStep, false, false) == 52.0,
+              "four pixels up from 48");
     });
 
     return failures == 0 ? 0 : 1;

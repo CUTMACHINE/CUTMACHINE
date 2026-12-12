@@ -6,6 +6,11 @@
 // drag; where an effect lands and what it does are EffectsLibrary.h's, and
 // the timeline applies it. A double click applies it to the cut nearest the
 // playhead, so the library is not reachable by the mouse alone.
+//
+// IE4 -- docs/roadmap/INSPECTEUR-2026-11.md. A clip effect (the blur, the
+// mask, the matte, the stabilisation, a grading tool) goes on a whole shot,
+// dragged onto it or onto the Inspector, or double-clicked for the selected
+// shot; the Inspector then shows its section (CarriedEffects.h).
 
 #import <Cocoa/Cocoa.h>
 
@@ -23,4 +28,6 @@ extern NSPasteboardType const kCutmachineEffectPasteboardType;
 @interface CMEffectsPanelView
     : NSView <NSTableViewDataSource, NSTableViewDelegate>
 @property(nonatomic, weak) id<CMEffectsPanelDelegate> delegate;
+// The hint under the list, for the window test.
+- (NSTextField*)hintField;
 @end

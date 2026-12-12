@@ -42,3 +42,17 @@ bool ValidateRelinkCandidate(const Document& document, const Ulid& mediaId,
     }
     return true;
 }
+
+std::vector<std::filesystem::path> MediaDerivedCachePaths(
+    const std::filesystem::path& projectDirectory, const Ulid& mediaId) {
+    const auto cache = projectDirectory / ".cutmachine";
+    return {cache / "proxies" / (mediaId + ".mov"),
+            cache / "waveforms" / (mediaId + ".waveform"),
+            cache / "thumbnails" / (mediaId + ".png"),
+            cache / "transcripts" / (mediaId + ".json"),
+            cache / "word-alignments" / mediaId,
+            cache / "speechonset" / (mediaId + ".json"),
+            cache / "speakers" / (mediaId + ".json"),
+            cache / "beats" / (mediaId + ".beats"),
+            cache / "shotquality" / (mediaId + ".json")};
+}

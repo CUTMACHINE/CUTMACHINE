@@ -20,12 +20,13 @@
 // PRD37 -- ROADMAP.md. The strip along Record's bottom edge that its
 // controls cover (the scope selector, the zoom, SOURCE ON), in the
 // drawable's pixels: the scope panel is laid out above it
-// (VideoScopes.h, LayoutVideoScopePanel).
+// (VideoScopes.h, LayoutVideoScopePanel). G6 -- and the comparison's
+// badge above them, while it shows.
 - (double)programScopeBottomInset {
     double top = 0.0;
     for (NSView* control in @[
              self.programVideoScopePopup, self.programMonitorZoomPopup,
-             self.sourceMonitorToggleButton
+             self.sourceMonitorToggleButton, self.programCompareBadge
          ])
         if (control != nil && !control.hidden)
             top = std::max(top, static_cast<double>(NSMaxY(control.frame)));

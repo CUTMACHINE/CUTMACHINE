@@ -1,5 +1,6 @@
 #include "CaptionGeneration.h"
 #include "CaptionRender.h"
+#include "CutInspectionRender.h"
 #include "Document.h"
 #include "EditLog.h"
 #include "Export.h"
@@ -9,6 +10,8 @@
 #include "Ulid.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
@@ -258,6 +261,340 @@ void CheckTranscriptPagination() {
         !GenerateCaptionCartons(slowed, style, words, settings, none, error) &&
             error.find("generate_captions") != std::string::npos,
         "C20: a shot not at 1/1 is refused by name: " + error);
+    std::filesystem::remove_all(directory);
+}
+
+// RT4 -- docs/roadmap/RETOURS-2026-12.md. The legibility of a timeline's
+// cartons measured before any export, against the same timeline exported:
+// carton by carton the two give the same verdict, and their ratios differ
+// by the encoding alone. The cartons are chosen to cover what the timeline
+// render must reproduce -- the picture, its grade, the sequence's framing,
+// the caption drawn once (a carton at half opacity reads another ring if
+// it is drawn twice), an outline, a box, the lit word and the revealed
+// carton -- and the illegible carton made on purpose, white on white
+// without an outline, fails both ways.
+void CheckLegibilityOnTimeline() {
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("cutmachine-rt4-legibility-" + GenerateUlid());
+    std::filesystem::create_directories(directory);
+    // `source` is a lavfi graph whose first filter takes the size.
+    const auto generate = [&](const std::string& name,
+                              const std::string& source,
+                              const std::string& after = std::string()) {
+        const std::filesystem::path path = directory / (name + ".mp4");
+        const std::string command =
+            std::string("'") + FFMPEG_EXECUTABLE +
+            "' -hide_banner -loglevel error -f lavfi -i '" + source +
+            (source.find('=') == std::string::npos ? "=" : ":") +
+            "size=540x960:rate=25:duration=2" + after +
+            "' -c:v libx264 -pix_fmt yuv420p -y '" + path.string() + "'";
+        Check(std::system(command.c_str()) == 0, name + " source is generated");
+        return path;
+    };
+    const std::filesystem::path white = generate("white", "color=c=white");
+    const std::filesystem::path grey = generate("grey", "color=c=0x808080");
+    const std::filesystem::path black = generate("black", "color=c=black");
+    const std::filesystem::path pattern = generate("pattern", "testsrc2");
+    // A moving pattern under grain: what an encoder approximates most.
+    const std::filesystem::path grain =
+        generate("grain", "testsrc2", ",noise=alls=30:allf=t+u");
+
+    struct Case {
+        std::string name;
+        std::filesystem::path source;
+        std::function<void(CaptionStyle&, DocumentClip& picture,
+                           DocumentClip& carton)>
+            shape;
+        // -1 for a carton judged on parity alone.
+        int expected_below = -1;
+    };
+    ClipEffect darker;
+    darker.type = "color.exposure";
+    darker.params["amount"] = {-8, 1};
+    const std::vector<Case> cases = {
+        {"BLANC SUR BLANC", white, nullptr, 1},
+        {"CONTOUR NOIR", white,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip&) {
+             style.outline_width = 3;
+         },
+         0},
+        // The grade darkens the white under the carton: legible only if
+        // the render grades the picture.
+        {"ETALONNE", white,
+         [&darker](CaptionStyle&, DocumentClip& picture, DocumentClip&) {
+             picture.effects = {darker};
+         },
+         0},
+        // Fitted at half its size, the picture leaves the bottom of the
+        // frame black: legible only if the render frames it.
+        {"CADRE", white,
+         [](CaptionStyle&, DocumentClip& picture, DocumentClip&) {
+             picture.framing.scale = {1, 2};
+         },
+         0},
+        {"MIRE NUE", pattern, nullptr, -1},
+        {"MIRE CONTOUR", pattern,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip&) {
+             style.outline_width = 2;
+         },
+         -1},
+        {"GRAIN NU", grain, nullptr, -1},
+        {"GRAIN CONTOUR", grain,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip&) {
+             style.outline_width = 2;
+         },
+         -1},
+        {"GRIS SUR GRIS", grey,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip&) {
+             style.color = "#a0a0a0";
+         },
+         1},
+        // At half opacity, the outline over white is a mid grey; drawn
+        // twice, it would be darker and the ratio higher than the file's.
+        {"A MOITIE", white,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip& carton) {
+             style.outline_width = 4;
+             carton.opacity = {1, 2};
+         },
+         -1},
+        {"ETE SOL", black,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip& carton) {
+             style.word_animation = kCaptionWordAnimationHighlight;
+             style.highlight_color = "#303030";
+             carton.caption_word_times = {{0, 1}, {4, 25}};
+         },
+         1},
+        {"A LISIBLE", white,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip& carton) {
+             style.outline_width = 3;
+             style.word_animation = kCaptionWordAnimationReveal;
+             carton.caption_word_times = {{0, 1}, {14, 25}};
+         },
+         0},
+        {"BOITE", white,
+         [](CaptionStyle& style, DocumentClip&, DocumentClip&) {
+             style.background_color = "#000000";
+             style.background_padding = 8;
+         },
+         0},
+    };
+
+    Document film;
+    film.sequence.width = 540;
+    film.sequence.height = 960;
+    film.sequence.frame_rate = {25, 1};
+    std::vector<DocumentClip> pictures;
+    std::vector<DocumentClip> cartons;
+    for (size_t index = 0; index < cases.size(); ++index) {
+        const Case& entry = cases[index];
+        const int64_t start = static_cast<int64_t>(index) * 30;
+        film.sources.push_back(
+            {GenerateUlid(), entry.source.string(), {25, 1}, {50, 25}});
+        // The picture's size, which a framing is computed from.
+        LibraryMedia media;
+        media.id = film.sources.back().id;
+        media.path = entry.source.string();
+        media.filename = entry.source.filename().string();
+        media.codec = "h264";
+        media.pixel_format = "yuv420p";
+        media.width = 540;
+        media.height = 960;
+        media.orientation = "portrait";
+        media.rate = {25, 1};
+        media.duration = {50, 25};
+        film.library.push_back(media);
+        DocumentClip picture;
+        picture.source_id = film.sources.back().id;
+        picture.source_in = {0, 25};
+        picture.duration = {30, 25};
+        picture.timeline_in = {start, 25};
+        CaptionStyle style;
+        style.font_size = 44;
+        DocumentClip carton;
+        carton.timeline_in = {start + 5, 25};
+        carton.duration = {20, 25};
+        carton.include_audio = false;
+        carton.caption_text = entry.name;
+        if (entry.shape) {
+            entry.shape(style, picture, carton);
+        }
+        carton.caption_group_id = style.id;
+        film.sequence.caption_styles.push_back(style);
+        pictures.push_back(picture);
+        cartons.push_back(carton);
+    }
+    film.sequence.tracks = {{GenerateUlid(), "video", 0, pictures},
+                            {GenerateUlid(), "caption", 1, cartons}};
+    std::string error;
+    Check(film.Validate(error), "RT4: the test timeline validates: " + error);
+
+    ExportSettings settings =
+        Exporter::H264Preset((directory / "film.mp4").string());
+    settings.encoder = ExportEncoder::H264Software;
+    settings.width = 540;
+    settings.height = 960;
+    settings.frame_rate = {25, 1};
+    settings.ffmpeg_path = FFMPEG_EXECUTABLE;
+    ExportPlan plan;
+    if (!Exporter::BuildPlan(film,
+                             (directory / "project.cutmachine.json").string(),
+                             settings, plan, error) ||
+        !Exporter::Run(plan, {}, nullptr, error)) {
+        Check(false, "RT4: the test timeline exports: " + error);
+        std::filesystem::remove_all(directory);
+        return;
+    }
+    std::vector<CaptionLegibility> inFile;
+    Check(CheckCaptionLegibility(film, settings.output_path, FFMPEG_EXECUTABLE,
+                                 inFile, error),
+          "RT4: the file is measured: " + error);
+    std::vector<CaptionLegibility> onTimeline;
+    const auto started = std::chrono::steady_clock::now();
+    Check(CheckCaptionLegibilityOnTimeline(film, directory, FFMPEG_EXECUTABLE,
+                                           onTimeline, error),
+          "RT4: the timeline is measured without a file: " + error);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::steady_clock::now() - started)
+                             .count();
+    Check(inFile.size() == cases.size() && onTimeline.size() == cases.size(),
+          "RT4: every carton is measured both ways: " +
+              std::to_string(inFile.size()) + " and " +
+              std::to_string(onTimeline.size()));
+    if (inFile.size() != cases.size() || onTimeline.size() != cases.size()) {
+        std::filesystem::remove_all(directory);
+        return;
+    }
+
+    // The gap the encoding makes, relative to the file's ratio: medians of
+    // the carton and of its lit word, and tenth percentiles.
+    std::vector<double> medianGaps;
+    std::vector<double> lowGaps;
+    for (size_t index = 0; index < cases.size(); ++index) {
+        const CaptionLegibility& file = inFile[index];
+        const CaptionLegibility& timeline = onTimeline[index];
+        const std::string name = cases[index].name;
+        Check(file.clip_id == timeline.clip_id &&
+                  file.frame == timeline.frame &&
+                  file.ring_pixels == timeline.ring_pixels &&
+                  file.ring_pixels > 50 &&
+                  file.highlighted == timeline.highlighted,
+              "RT4: '" + name + "' is read on the same frame and ring: " +
+                  std::to_string(file.frame) + "/" +
+                  std::to_string(timeline.frame) + ", " +
+                  std::to_string(file.ring_pixels) + "/" +
+                  std::to_string(timeline.ring_pixels));
+        const bool fileBelow = CaptionLegibilityBelowMinimum(file, 3.0);
+        const bool timelineBelow = CaptionLegibilityBelowMinimum(timeline, 3.0);
+        Check(fileBelow == timelineBelow,
+              "RT4: '" + name + "' has one verdict: file " +
+                  std::to_string(file.contrast_median) + ", timeline " +
+                  std::to_string(timeline.contrast_median));
+        if (cases[index].expected_below >= 0) {
+            Check(timelineBelow == (cases[index].expected_below == 1),
+                  "RT4: '" + name + "' is " +
+                      (cases[index].expected_below == 1 ? "under" : "over") +
+                      " the minimum: " +
+                      std::to_string(timeline.contrast_median) +
+                      (timeline.highlighted
+                           ? " lit " + std::to_string(
+                                           timeline.highlight_contrast_median)
+                           : std::string()));
+        }
+        const auto gap = [](double timelineRatio, double fileRatio) {
+            return std::abs(timelineRatio - fileRatio) / fileRatio;
+        };
+        medianGaps.push_back(
+            gap(timeline.contrast_median, file.contrast_median));
+        lowGaps.push_back(gap(timeline.contrast_low, file.contrast_low));
+        if (file.highlighted) {
+            medianGaps.push_back(gap(timeline.highlight_contrast_median,
+                                     file.highlight_contrast_median));
+            lowGaps.push_back(gap(timeline.highlight_contrast_low,
+                                  file.highlight_contrast_low));
+        }
+        std::cout << "RT4 " << name << ": file " << file.contrast_median
+                  << " / " << file.contrast_low << ", timeline "
+                  << timeline.contrast_median << " / " << timeline.contrast_low;
+        if (file.highlighted) {
+            std::cout << ", lit file " << file.highlight_contrast_median
+                      << " timeline " << timeline.highlight_contrast_median;
+        }
+        std::cout << "\n";
+    }
+    std::sort(medianGaps.begin(), medianGaps.end());
+    std::sort(lowGaps.begin(), lowGaps.end());
+    std::cout << "RT4 encoding gap (libx264 crf 18): median "
+              << medianGaps[medianGaps.size() / 2] << ", worst median "
+              << medianGaps.back() << ", worst tenth percentile "
+              << lowGaps.back() << "; " << cases.size() << " cartons in "
+              << elapsed << " ms\n";
+    Check(medianGaps.back() <= kCaptionLegibilityEncodingTolerance,
+          "RT4: the medians differ by the encoding alone: worst " +
+              std::to_string(medianGaps.back()));
+
+    // #423 -- a check's frames are rendered window by window: each picture
+    // is, byte for byte, the one a window of that frame alone gives, handed
+    // over in the order asked -- also when the windows are halved to open
+    // fewer clips (an input limit forced to 2), and when a frame comes back
+    // after a later one.
+    {
+        std::vector<int64_t> frames;
+        for (const CaptionLegibility& result : onTimeline) {
+            frames.push_back(result.frame);
+        }
+        if (!frames.empty()) {
+            frames.push_back(frames.front());
+        }
+        const size_t frameBytes = static_cast<size_t>(540) * 960 * 3;
+        const auto render = [&](const std::vector<int64_t>& asked,
+                                std::vector<std::vector<uint8_t>>& pictures) {
+            pictures.clear();
+            return RenderTimelineFramesRgb(
+                film, directory / "project.cutmachine.json", asked,
+                FFMPEG_EXECUTABLE,
+                [&](const uint8_t* pixels) {
+                    pictures.emplace_back(pixels, pixels + frameBytes);
+                },
+                error);
+        };
+        std::vector<std::vector<uint8_t>> alone;
+        for (const int64_t frame : frames) {
+            std::vector<std::vector<uint8_t>> one;
+            Check(render({frame}, one) && one.size() == 1,
+                  "#423: frame " + std::to_string(frame) +
+                      " renders alone: " + error);
+            if (!one.empty()) {
+                alone.push_back(std::move(one.front()));
+            }
+        }
+        std::vector<std::vector<uint8_t>> together;
+        Check(render(frames, together) && together == alone,
+              "#423: frames rendered together are the frames rendered "
+              "alone, in order: " +
+                  error);
+        setenv("CUTMACHINE_EXPORT_INPUTS_PER_PASS", "2", 1);
+        std::vector<std::vector<uint8_t>> halved;
+        const bool halvedRendered = render(frames, halved);
+        unsetenv("CUTMACHINE_EXPORT_INPUTS_PER_PASS");
+        Check(halvedRendered && halved == alone,
+              "#423: so are they in windows halved to two inputs: " + error);
+    }
+
+    // A project never saved has no folder for its media: refused by name
+    // once a carton needs a frame; a timeline without cartons needs none.
+    std::vector<CaptionLegibility> unsaved;
+    Check(!CheckCaptionLegibilityOnTimeline(film, {}, FFMPEG_EXECUTABLE,
+                                            unsaved, error) &&
+              error.find("save the project") != std::string::npos &&
+              unsaved.empty(),
+          "RT4: an unsaved project is refused by name: " + error);
+    Document silent = film;
+    silent.sequence.tracks.pop_back();
+    Check(CheckCaptionLegibilityOnTimeline(silent, {}, FFMPEG_EXECUTABLE,
+                                           unsaved, error) &&
+              unsaved.empty(),
+          "RT4: a timeline without cartons renders nothing: " + error);
     std::filesystem::remove_all(directory);
 }
 
@@ -882,6 +1219,7 @@ int main() {
     }
 
     CheckTranscriptPagination();
+    CheckLegibilityOnTimeline();
 
     if (failures != 0) {
         std::cerr << failures << " assertion(s) failed\n";

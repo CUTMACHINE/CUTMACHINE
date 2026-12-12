@@ -25,9 +25,10 @@
 // load each time and a text that drifts from the aligned words).
 //
 // This reads the same alignments and envelopes once per source and projects
-// them onto every audio clip of the sequence: sound lives on audio tracks
-// (Document.h), so the words a listener hears are theirs. Pure: the caller
-// loads the sources (the MCP backend does) and hands them in.
+// them onto the audible audio clips of the sequence (mute, solo and clip
+// enable state included). Constant speed maps both source bounds and word
+// positions exactly through ClipSpeed.h. Pure: the caller loads the sources
+// (the MCP backend does) and hands them in.
 
 struct TimelineWordSource {
     Transcript transcript;
@@ -96,10 +97,10 @@ struct TimelineClipWords {
     std::vector<VoiceWithoutWord> stray;
 };
 
-// Every clip of every audio track of `document`, tracks in index order and
-// clips in time order, with the words of `sources` (keyed by source id) the
-// clip covers. A clip whose source is not in `sources` is listed unchecked.
-// Refuses a sequence without a frame rate.
+// Every audible audio clip of `document`, tracks in index order and clips
+// in time order, with the words of `sources` (keyed by source id) the clip
+// covers. A clip whose source is not in `sources` is listed unchecked.
+// Refuses invalid audio speeds and exact-time arithmetic it cannot express.
 bool ResolveTimelineWords(const Document& document,
                           const std::map<Ulid, TimelineWordSource>& sources,
                           std::vector<TimelineClipWords>& clips,

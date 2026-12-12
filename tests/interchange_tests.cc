@@ -192,7 +192,14 @@ void TestBuild() {
 
     Document graded = Film();
     DocumentClip& first = graded.sequence.tracks[0].clips[0];
-    first.effects.push_back({});
+    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A grade that changes the
+    // picture; a stage at its neutral is no grade, and nothing of it stays
+    // behind (checked below).
+    ClipEffect exposure;
+    exposure.id = "01K70000000000000000000E01";
+    exposure.type = "color.exposure";
+    exposure.params = {{"amount", {1, 2}}};
+    first.effects.push_back(exposure);
     first.opacity = {1, 2};
     first.blur = {4, 1};
     // PA8 -- docs/roadmap/PARITE-2026-11.md.
@@ -214,6 +221,14 @@ void TestBuild() {
               "what stays behind is named, in the order it is met");
     Check(!timeline.tracks[1].enabled && !timeline.tracks[1].clips[0].enabled,
           "a hidden track and its clips travel disabled");
+    Document neutral = Film();
+    ClipEffect wheels;
+    wheels.id = "01K70000000000000000000E02";
+    wheels.type = "color.wheels";
+    neutral.sequence.tracks[0].clips[0].effects = {wheels};
+    Check(BuildInterchangeTimeline(neutral, timeline, error) &&
+              timeline.losses.empty(),
+          "wheels at their neutral grade nothing and lose nothing: " + error);
 
     Document unknown = Film();
     unknown.library.pop_back();

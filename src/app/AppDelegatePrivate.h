@@ -60,6 +60,7 @@ extern "C" {
 #include "CaptionRenderer.h"
 #include "Cli.h"
 #include "ClipAnimation.h"
+#include "ClipAttributePaste.h"
 #include "ClipBadges.h"
 #include "ClipEnabled.h"
 #include "ClipFraming.h"
@@ -90,7 +91,9 @@ extern "C" {
 #include "McpServer.h"
 #include "McpTools.h"
 #include "MediaPanelModel.h"
+#include "MediaRelink.h"
 #include "MediaTaskManager.h"
+#include "MenuRules.h"
 #include "MonitorOcclusion.h"
 #include "MotionCanvas.h"
 #include "MotionCli.h"
@@ -104,7 +107,9 @@ extern "C" {
 #include "Multicam.h"
 #include "MulticamCli.h"
 #include "PanelLayout.h"
+#include "PasteAttributesForm.h"
 #include "PauseTightening.h"
+#include "PendingMediaTasks.h"
 #include "PerformanceMetrics.h"
 #include "PersonMatte.h"
 #include "PlaybackPresentation.h"
@@ -174,7 +179,8 @@ namespace cutmachine_app {
 // TimelineTool and ResolvedSlot are in TimelineDrawing.h: the timeline's
 // display list is built from them in portable C++.
 
-enum class HistoryDomain { Timeline, Project };
+// DC3 -- which history Cmd+Z takes is decided in MenuRules.h, portable.
+using HistoryDomain = ui::menu_rules::History;
 
 // REMOTION-PARITY-2026-09 REM5 -- the visual editor of the motion clip
 // the Record monitor shows at the playhead: which clip and composition,
@@ -229,39 +235,8 @@ struct ProbedImportBatch {
     std::vector<ProbedIngestFile> files;
 };
 
-struct PendingProxy {
-    Ulid media_id;
-    std::filesystem::path absolute_path;
-    std::string stored_path;
-};
-
-struct PendingWaveform {
-    Ulid media_id;
-    std::filesystem::path absolute_path;
-};
-
-struct PendingThumbnail {
-    Ulid media_id;
-    std::filesystem::path absolute_path;
-};
-
-struct PendingTranscription {
-    Ulid media_id;
-    Ulid timeline_id;
-    Ulid batch_id;
-    std::filesystem::path absolute_path;
-    // AL4 -- « Transcrire les hésitations (français)… »: a failure is shown
-    // as the refusal it is.
-    bool hesitations = false;
-};
-
-struct PendingTimelineTranscription {
-    Ulid timeline_id;
-    std::set<Ulid> task_ids;
-    std::map<Ulid, std::filesystem::path> transcript_paths;
-    std::string error;
-    bool hesitations = false;
-};
+// PendingProxy, PendingWaveform, PendingThumbnail, PendingTranscription and
+// PendingTimelineTranscription: PendingMediaTasks.h (DC3).
 
 struct RelinkProbeResult {
     LibraryMedia media;
@@ -275,13 +250,7 @@ struct PendingRelink {
     std::shared_ptr<RelinkProbeResult> result;
 };
 
-struct BatchRelinkResult {
-    std::vector<RelinkReplacement> replacements;
-    size_t unmatched = 0;
-    size_t ambiguous = 0;
-    size_t incompatible = 0;
-    std::string last_error;
-};
+// BatchRelinkResult: MediaRelink.h (DC3).
 
 struct PendingBatchRelink {
     std::shared_ptr<BatchRelinkResult> result;
@@ -408,6 +377,9 @@ struct AppState {
         std::make_unique<MediaTaskManager>(2);
     std::map<Ulid, std::shared_ptr<ProbedImportBatch>> pendingImports;
     std::map<Ulid, PendingProxy> pendingProxies;
+    // IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The matte or the motion an
+    // effect dropped from the Effets tab is waiting for.
+    std::map<Ulid, PendingEffectAnalysis> pendingEffectAnalyses;
     std::map<Ulid, PendingWaveform> pendingWaveforms;
     std::map<Ulid, PendingThumbnail> pendingThumbnails;
     std::map<Ulid, PendingTranscription> pendingTranscriptions;
@@ -499,9 +471,6 @@ struct AppState {
     bool duplicateDragging = false;
     bool lassoCandidate = false;
     bool lassoDragging = false;
-    // Visual QA of 19 September 2026 -- where the playhead was before the
-    // press that may start a lasso: the press moves it, a lasso puts it back.
-    RationalTime lassoPlayhead{0, 1};
     bool linkedSelection = true;
     bool linkedSelectionGesture = true;
     std::vector<TimelineClipboardClip> timelineClipboard;
@@ -542,6 +511,10 @@ struct AppState {
     // in the document until the button is released.
     using FadeDrag = TimelineFadeDragState;
     std::optional<FadeDrag> fadeDrag;
+    // Out of lot -- the author, 4 December 2026. An audio clip's gain line
+    // being dragged, the same way (UpdateTimelineGainDrag).
+    using GainDrag = TimelineGainDragState;
+    std::optional<GainDrag> gainDrag;
     // The clip under the pointer on the timeline: an audio clip's fade
     // handles are drawn while the pointer is on it, as on a selected one.
     Ulid hoveredClipId;
@@ -675,6 +648,8 @@ bool DecodeWorkerMatchesSource(const DecodeWorker& worker,
 std::optional<PendingDecodeOpen> DecodeOpenFor(
     const Document& document, const DocumentSource& source,
     const std::filesystem::path& base, bool proxiesEnabled);
+// #338 -- cache availability shared by the media browser and menus.
+bool CMHasMediaProxy(NSString* documentPath, const Ulid& mediaId);
 NSString* TimelineTimecode(const RationalTime& time, MediaRate rate);
 extern NSPasteboardType const kCutmachineMediaPasteboardType;
 extern NSPasteboardType const kCutmachineMediaSelectionPasteboardType;
@@ -1033,6 +1008,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 - (int32_t)playheadInputRate;
 - (void)showFadeReadout:(const SetClipAudioOperation&)settings
                    edge:(TimelineHitEdge)edge;
+- (void)showGainReadout:(const SetClipAudioOperation&)settings;
 - (double)timelineHeight;
 - (void)rebuildVideoTrackIds;
 - (NSString*)iconGridDropTargetAtIndexPath:(NSIndexPath*)indexPath

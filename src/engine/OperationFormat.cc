@@ -522,6 +522,15 @@ void ReadFields(Reader& reader, T& value, bool comma) {
         } else if constexpr (Field::kKind == Kind::Custom) {
             field.read(reader, value, comma);
         } else {
+            if constexpr (std::is_same_v<T, LibraryMedia>) {
+                // #338 -- positional legacy journals put the cache path
+                // between bin_id and metadata_complete. Consume, never store.
+                if (field.key == "metadata_complete" &&
+                    reader.ConsumeKey(comma, "proxy_path")) {
+                    (void)reader.String();
+                    comma = true;
+                }
+            }
             const bool required = field.presence == Presence::Required ||
                                   (field.presence == Presence::WrittenIf &&
                                    field.condition(value));

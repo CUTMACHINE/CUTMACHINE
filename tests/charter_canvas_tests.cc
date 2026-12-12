@@ -654,6 +654,154 @@ void CheckCaptionDrag() {
           "a charter without captions has no subtitle to drag");
 }
 
+// The author: « c'est une charte social media donc avec une safezone ». The
+// panel says, at rest, what leaves each size's zone and what the subtitle
+// sits on.
+Quad Box(double left, double top, double right, double bottom) {
+    return Quad{{{left, top}, {right, top}, {right, bottom}, {left, bottom}}};
+}
+
+ui::charter::LaidOutPiece Piece(const std::string& name, const Quad& drawn,
+                                std::vector<std::string> edges = {}) {
+    ui::charter::LaidOutPiece piece;
+    piece.name = name;
+    piece.shows = true;
+    piece.drawn = drawn;
+    piece.edges = std::move(edges);
+    return piece;
+}
+
+std::string First(const std::vector<std::string>& notices) {
+    return notices.empty() ? std::string("nothing") : notices.front();
+}
+
+void CheckLayoutNotices() {
+    const ui::charter::PreviewFrame& vertical = PreviewFrames()[0];
+    const ui::charter::PreviewFrame& square = PreviewFrames()[2];
+    const Quad zone = ui::charter::FrameSafeZone(vertical);
+    Check(QuadIs(zone, 64.8, 268.8, 940.0, 1248.0),
+          "in 9:16 the apps' zone: x 64.8 to 940, y 268.8 to 1248: " +
+              Describe(zone));
+    const Quad squareZone = ui::charter::FrameSafeZone(square);
+    Check(QuadIs(squareZone, 54.0, 54.0, 1026.0, 1026.0),
+          "in 1:1 5 % on each side: " + Describe(squareZone));
+
+    // A subtitle at three quarters of a 9:16 frame sits under the Reels
+    // caption and buttons: the window test's charter.
+    const Quad low = Box(140.0, 1400.0, 940.0, 1480.0);
+    std::vector<std::string> notices =
+        ui::charter::LayoutNotices(vertical, {}, &low);
+    Check(
+        notices.size() == 1 && notices.front() ==
+                                   "9:16 : le sous-titre sort de la zone sûre "
+                                   "des réseaux, en bas.",
+        "a low subtitle in 9:16 is said, by the apps' zone and its side: " +
+            First(notices));
+
+    // A piece out by two sides names both, top first.
+    notices = ui::charter::LayoutNotices(
+        vertical,
+        {Piece("logo", Box(900.0, 100.0, 1040.0, 220.0), {"right", "top"})},
+        nullptr);
+    Check(notices.size() == 1 && notices.front() ==
+                                     "9:16 : « logo » sort de la zone sûre des "
+                                     "réseaux, en haut et à droite.",
+          "a piece out by two sides names both: " + First(notices));
+
+    // On the zone's line, rounded, where a drag snaps it: inside.
+    const Quad onEdge = Box(65.0, 1100.0, 939.7, 1248.3);
+    Check(ui::charter::LayoutNotices(vertical, {}, &onEdge).empty(),
+          "a subtitle on the zone's edge is inside");
+
+    // In 1:1 the subtitle at three quarters covers the name's card.
+    const Quad card = Box(130.0, 760.0, 700.0, 900.0);
+    const Quad line = Box(200.0, 780.0, 880.0, 840.0);
+    notices = ui::charter::LayoutNotices(square, {Piece("nom", card)}, &line);
+    Check(notices.size() == 1 &&
+              notices.front() == "1:1 : le sous-titre chevauche « nom ».",
+          "a subtitle on the name is said: " + First(notices));
+    const Quad above = Box(200.0, 700.0, 880.0, 760.0);
+    Check(ui::charter::LayoutNotices(square, {Piece("nom", card)}, &above)
+              .empty(),
+          "a subtitle that only touches the name does not overlap it");
+    ui::charter::LaidOutPiece hidden = Piece("nom", card);
+    hidden.shows = false;
+    Check(ui::charter::LayoutNotices(square, {hidden}, &line).empty() &&
+              ui::charter::LayoutNotices(square, {Piece("nom", card)}, nullptr)
+                  .empty(),
+          "nothing shown or no subtitle: nothing to overlap");
+
+    // The zone outside 9:16 is not the apps'.
+    notices = ui::charter::LayoutNotices(
+        square, {Piece("logo", Box(10.0, 10.0, 200.0, 120.0), {"left", "top"})},
+        nullptr);
+    Check(notices.size() == 1 && notices.front() ==
+                                     "1:1 : « logo » sort de la zone sûre, en "
+                                     "haut et à gauche.",
+          "outside 9:16 the zone has no apps in its name: " + First(notices));
+}
+
+// A piece is judged on what it shows: the name's block runs from margin to
+// margin, its card fills the left of it. Judged by its block, the shipped
+// name left the 9:16 zone on the right (into TikTok's rail) and sat under
+// a centred 16:9 subtitle it does not touch, as the window test showed.
+void CheckLaidOutPieces(const std::vector<MotionTemplateInfo>& shipped) {
+    const MotionTemplateInfo* name = Find(shipped, "nom");
+    for (const double scale : {1.0, 0.3}) {
+        Shown shown;
+        Show(*name, 0, scale, shown);
+        if (!shown.ok) continue;
+        const ui::charter::LaidOutPiece laid = ui::charter::LayOutPiece(
+            "nom", shown.frame, PreviewFrames()[0], scale);
+        const double blockRight = shown.area.quad[1].first;
+        const double cardRight = laid.drawn[1].first;
+        Check(laid.shows && laid.edges.empty() && blockRight > 940.0 &&
+                  cardRight < blockRight - 100.0,
+              "in 9:16 at scale " + std::to_string(scale) +
+                  " the name's card is inside the apps' zone, its block "
+                  "reaching " +
+                  std::to_string(blockRight) + ": card " +
+                  Describe(laid.drawn));
+        const Quad centred =
+            Box(cardRight + 40.0, laid.drawn[0].second,
+                1080.0 - cardRight - 40.0, laid.drawn[2].second);
+        Check(ui::charter::LayoutNotices(PreviewFrames()[0], {laid}, &centred)
+                  .empty(),
+              "a subtitle beside the card, over the block's empty right, "
+              "does not overlap the name");
+    }
+
+    // The logo pushed into the top right corner leaves the zone there.
+    const MotionTemplateInfo* logo = Find(shipped, "logo");
+    PiecePreview preview;
+    std::string error;
+    const char cornered[] =
+        R"({"format":"brand-kit.v1","description":"Charte d’exemple.",)"
+        R"("props":{"accent":"#1D6FA3","police":"Exemple Sans"},)"
+        R"("pieces":{"logo":{"formats":{"9x16":)"
+        R"({"marge_droite":1,"marge_haut":1}}}}})";
+    MotionKitInfo corner;
+    Check(ParseMotionKit("marque", cornered, corner, error),
+          "a charter with the logo in the corner reads: " + error);
+    Check(ui::charter::BuildPieceRequest(
+              corner, *logo, PreviewFrames()[0], "logo.png",
+              [](const std::string& path) { return path == "logo.png"; },
+              preview, error),
+          "the cornered logo builds its request: " + error);
+    MotionFrame frame;
+    if (Evaluate(ui::charter::PieceFrameRequest(preview, 0.5), frame)) {
+        const ui::charter::LaidOutPiece laid =
+            ui::charter::LayOutPiece("logo", frame, PreviewFrames()[0], 0.5);
+        const std::vector<std::string> notices =
+            ui::charter::LayoutNotices(PreviewFrames()[0], {laid}, nullptr);
+        Check(
+            notices.size() == 1 && notices.front() ==
+                                       "9:16 : « logo » sort de la zone sûre "
+                                       "des réseaux, en haut et à droite.",
+            "the cornered logo is said out, top and right: " + First(notices));
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -671,6 +819,8 @@ int main() {
     CheckLogoOtherFormats(shipped);
     CheckNameDrag(shipped);
     CheckCaptionDrag();
+    CheckLayoutNotices();
+    CheckLaidOutPieces(shipped);
     if (failures == 0) std::cout << "charter canvas tests passed\n";
     return failures == 0 ? 0 : 1;
 }

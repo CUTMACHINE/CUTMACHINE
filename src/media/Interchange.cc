@@ -5,6 +5,7 @@
 
 #include "ClipAnimation.h"
 #include "ClipSpeed.h"
+#include "ColorEffects.h"
 #include "CommandEnvelope.h"
 #include "Json.h"
 #include "Multicam.h"
@@ -708,7 +709,9 @@ bool BuildInterchangeTimeline(const Document& document,
                 built.media.push_back(std::move(item));
             }
             if (video) {
-                if (!clip.effects.empty())
+                // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its
+                // neutral grades nothing, and nothing of it stays behind.
+                if (ClipGradeChangesPicture(document, clip))
                     built.losses.push_back({"grade", clip.id});
                 if (ClipHasFraming(clip) ||
                     ClipAnimates(clip, ClipAnimatedParameter::FramingScale) ||

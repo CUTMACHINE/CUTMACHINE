@@ -88,6 +88,23 @@ int main() {
             Check(IsValidColor(token), "token channel outside [0, 1]");
     });
 
+    // JT3 -- docs/roadmap/JETONS-2026-11.md. The colours named out of
+    // TimelineDrawing.cc, the app and VideoScopes.cc.
+    Test("the colours named by JT3 are valid colours", [] {
+        const std::vector<Color> tokens{
+            ui::theme::kMonitorOffline,        ui::theme::kClipWaveform,
+            ui::theme::kClipNameBand,          ui::theme::kClipBottomShade,
+            ui::theme::kSyncDriftBadge,        ui::theme::kSyncDriftTick,
+            ui::theme::kTrackLockedVeil,       ui::theme::kTrimReadoutPlate,
+            ui::theme::kTimelineTimecodeText,  ui::theme::kFalseColorCrushed,
+            ui::theme::kFalseColorNearBlack,   ui::theme::kFalseColorMiddleGrey,
+            ui::theme::kFalseColorOneStopOver, ui::theme::kFalseColorNearWhite,
+            ui::theme::kFalseColorClipped,
+        };
+        for (const Color& token : tokens)
+            Check(IsValidColor(token), "token channel outside [0, 1]");
+    });
+
     Test("surfaces get progressively lighter, darkest to lightest", [] {
         const auto luma = [](const Color& color) {
             return color.r + color.g + color.b;

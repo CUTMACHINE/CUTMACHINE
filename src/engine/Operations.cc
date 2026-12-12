@@ -887,13 +887,18 @@ bool ApplyPasteClips(Document& candidate, PasteClipsOperation& operation,
             return false;
         }
         const DocumentSource* source = candidate.FindSource(item.source_id);
-        if (!source) {
-            // MOTION-2026-09 M4 -- a pasted clip carries a media range only;
-            // a motion clip is posed again with insert_motion_clip.
+        // Out of lot -- the author, 7 December 2026. A copy of a carton or of a
+        // motion clip has no media: Document::Validate checks it on its
+        // track with the result, as it checks every carton and motion clip.
+        const bool sourceless =
+            item.copied_clip && item.source_id.empty() &&
+            (track->kind == "caption" || IsMotionClip(*item.copied_clip));
+        if (source == nullptr && !sourceless) {
+            // MOTION-2026-09 M4 -- a bare range is a range of a media.
             Fail(EditError::UnknownSource,
                  item.source_id.empty()
-                     ? "paste carries no source_id: a motion clip is not "
-                       "pasted, insert it again with InsertMotionClip"
+                     ? "paste carries no source_id: only a copy of a carton "
+                       "or of a motion clip (copied_clip) pastes without one"
                      : "paste references unknown source_id '" + item.source_id +
                            "'",
                  error, message);
@@ -912,9 +917,14 @@ bool ApplyPasteClips(Document& candidate, PasteClipsOperation& operation,
                  "pasted timeline_in must be non-negative", error, message);
             return false;
         }
-        if (!ValidateSourceRange(*source, item.source_in, item.duration, error,
-                                 message))
+        // A copy reads its source at its own speed, which may be other than
+        // 1/1: Document::Validate bounds what it reads with the result
+        // (ClipSourceEnd), and refuses a zero length or rate.
+        if (source != nullptr && !item.copied_clip &&
+            !ValidateSourceRange(*source, item.source_in, item.duration, error,
+                                 message)) {
             return false;
+        }
         if (item.clip_id.empty()) item.clip_id = GenerateUlid();
         if (!IsValidUlid(item.clip_id) || candidate.FindClip(item.clip_id) ||
             candidate.FindTrack(item.clip_id) ||
@@ -1036,6 +1046,21 @@ bool ApplyPasteClips(Document& candidate, PasteClipsOperation& operation,
         DocumentClip clip{item.clip_id, item.source_id, item.source_in,
                           item.duration, item.timeline_in};
         clip.include_audio = false;
+        if (item.copied_clip) {
+            // Out of lot -- the author, 7 December 2026. Its settings, the
+            // copied clip's; the rest, this item's. Effect ids are unique in a
+            // document (Document::Validate): the copy's are new, and redo
+            // replays them from exact_track_result.
+            clip = *item.copied_clip;
+            for (ClipEffect& effect : clip.effects) {
+                effect.id = GenerateUlid();
+            }
+            clip.id = item.clip_id;
+            clip.source_id = item.source_id;
+            clip.source_in = item.source_in;
+            clip.duration = item.duration;
+            clip.timeline_in = item.timeline_in;
+        }
         clip.link_group_id = item.link_group_id;
         clip.sync_anchor_clip_id = item.sync_anchor_clip_id;
         clip.sync_reference_delta = item.sync_reference_delta;
@@ -1302,6 +1327,7 @@ bool ApplyMove(Document& candidate, MoveClipOperation& operation,
             // An overwrite cut must not introduce a fade-out at the new
             // internal edge: only the surviving original tail owns it.
             left.audio_fade_out = {0, 1};
+            left.audio_fade_out_curve = AudioFadeCurve::Linear;
             overwritten.push_back(std::move(left));
         }
         if (keepRight) {
@@ -1321,6 +1347,7 @@ bool ApplyMove(Document& candidate, MoveClipOperation& operation,
             // Symmetrically, the original head envelope belongs only to the
             // surviving original head, not to this post-overwrite piece.
             right.audio_fade_in = {0, 1};
+            right.audio_fade_in_curve = AudioFadeCurve::Linear;
             overwritten.push_back(std::move(right));
         }
     }
@@ -1631,6 +1658,7 @@ bool CollapseClipThroughRange(const DocumentClip& original,
         mapped.audio_fade_out = mapped.duration;
     if (mapped.duration.sub(mapped.audio_fade_out) < mapped.audio_fade_in)
         mapped.audio_fade_in = mapped.duration.sub(mapped.audio_fade_out);
+    LinearizeEmptyFades(mapped);
     return true;
 }
 
@@ -3340,14 +3368,9 @@ bool ApplySetMediaBin(Document& candidate, SetMediaBinOperation& operation,
 bool ApplySetMediaProxy(Document& candidate, SetMediaProxyOperation& operation,
                         Operation& inverse, EditError& error,
                         std::string& message) {
-    LibraryMedia* media = candidate.FindLibraryMedia(operation.media_id);
-    if (!media) {
-        Fail(EditError::UnknownMedia,
-             "unknown media_id '" + operation.media_id + "'", error, message);
-        return false;
-    }
-    inverse = SetMediaProxyOperation{operation.media_id, media->proxy_path};
-    media->proxy_path = operation.proxy_path;
+    // #338 -- legacy journals remain readable; proxies are filesystem caches.
+    (void)operation;
+    inverse = SetMediaProxyOperation{};
     return ValidateResult(candidate, error, message);
 }
 
@@ -4654,12 +4677,20 @@ bool ApplySetClipAudio(Document& candidate, SetClipAudioOperation& operation,
              message);
         return false;
     }
-    const SetClipAudioOperation before{clip->id, clip->audio_gain_db,
+    const SetClipAudioOperation before{clip->id,
+                                       clip->audio_gain_db,
                                        clip->audio_fade_in,
-                                       clip->audio_fade_out};
+                                       clip->audio_fade_out,
+                                       clip->audio_fade_in_curve,
+                                       clip->audio_fade_out_curve};
     clip->audio_gain_db = operation.gain_db;
     clip->audio_fade_in = operation.fade_in;
     clip->audio_fade_out = operation.fade_out;
+    if (operation.fade_in_curve)
+        clip->audio_fade_in_curve = *operation.fade_in_curve;
+    if (operation.fade_out_curve)
+        clip->audio_fade_out_curve = *operation.fade_out_curve;
+    LinearizeEmptyFades(*clip);
     if (!ValidateResult(candidate, error, message)) return false;
     inverse = before;
     return true;
@@ -4708,6 +4739,7 @@ bool ApplySplit(Document& candidate, SplitClipOperation& operation,
     DocumentClip left = original;
     left.duration = leftDuration;
     left.audio_fade_out = {0, 1};
+    left.audio_fade_out_curve = AudioFadeCurve::Linear;
     // Copy the original and override only what a cut actually changes --
     // identity and *where* the piece sits. Everything else a clip carries
     // describes the material, not its placement, so it belongs to both
@@ -4755,6 +4787,7 @@ bool ApplySplit(Document& candidate, SplitClipOperation& operation,
     // same bytes.
     ShiftClipAnimationHead(right, leftDuration);
     right.audio_fade_in = {0, 1};
+    right.audio_fade_in_curve = AudioFadeCurve::Linear;
     for (size_t effect = 0; effect < right.effects.size(); ++effect)
         right.effects[effect].id = operation.right_effect_ids[effect];
     track->clips[index] = std::move(left);
@@ -5178,6 +5211,7 @@ bool ApplyJoin(Document& candidate, JoinClipOperation& operation,
     // Split keeps the attack with the left piece and release with the right;
     // restore the latter when their exact inverse joins them again.
     left->audio_fade_out = right.audio_fade_out;
+    left->audio_fade_out_curve = right.audio_fade_out_curve;
     track->clips.erase(std::next(left));
     if (!ValidateResult(candidate, error, message)) return false;
     inverse = SplitClipOperation{operation.left_clip_id, splitPosition,
@@ -5453,6 +5487,7 @@ bool ApplyRemoveWords(Document& candidate, RemoveWordsOperation& operation,
             if (fragmentIndex != 0) fragment.audio_fade_in = {0, 1};
             if (fragmentIndex + 1 != fragments.size())
                 fragment.audio_fade_out = {0, 1};
+            LinearizeEmptyFades(fragment);
             if (targetIndex == 0)
                 anchorFragments.push_back(
                     {fragments[fragmentIndex].source_start,
@@ -5598,6 +5633,7 @@ bool ApplyRemoveWords(Document& candidate, RemoveWordsOperation& operation,
                 moved.audio_fade_out = moved.duration;
             if (moved.duration.sub(moved.audio_fade_out) < moved.audio_fade_in)
                 moved.audio_fade_in = moved.duration.sub(moved.audio_fade_out);
+            LinearizeEmptyFades(moved);
             followed.push_back(std::move(moved));
         }
         syncTrack->clips = std::move(followed);
@@ -7007,7 +7043,6 @@ bool ApplyProjectOperation(Project& project, ProjectOperation& operation,
                     media->id = item.media_id;
                     media->path = item.stored_path;
                     media->bin_id = binId;
-                    media->proxy_path.clear();
                     source->id = item.media_id;
                     source->path = item.stored_path;
                     source->rate = item.replacement.rate;

@@ -32,6 +32,11 @@ struct ForcedAlignedWord {
     std::string text;
     int64_t frame_start = 0;
     int64_t frame_end = 0;
+    // MS2 -- docs/roadmap/MESURE-2026-11.md. The aligner's own floored
+    // start, `aligned_frame_start` in the cache when the frame policy moved
+    // `frame_start` later (scripts/mfa_align.py, `quantize`); `frame_start`
+    // otherwise. Between the previous word's `frame_start` and this one's.
+    int64_t aligned_frame_start = 0;
 };
 
 struct WordAlignment {

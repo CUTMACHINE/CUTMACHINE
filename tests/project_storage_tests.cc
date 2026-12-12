@@ -9,6 +9,7 @@
 #include "Operations.h"
 #include "Project.h"
 #include "ProjectStorage.h"
+#include "Relink.h"
 #include "Ulid.h"
 
 #include <sys/stat.h>
@@ -388,6 +389,27 @@ void CheckCollectedHistory(const std::filesystem::path& root) {
     Check(CreatePortableProject(package.string(), project, source, error),
           "create the history fixture: " + error);
 
+    const fs::path proxy =
+        package / ".cutmachine" / "proxies" / (rush.id + ".mov");
+    const fs::path externalProxy = root / "external-proxy.mov";
+    const auto caches = MediaDerivedCachePaths(package, rush.id);
+    const auto seedCaches = [&] {
+        for (const auto& path : caches)
+            Write(path.filename() == rush.id ? path / "corrected.json" : path,
+                  "derived from the old recording");
+    };
+    const auto cachesGone = [&] {
+        return std::all_of(
+            caches.begin(), caches.end(),
+            [](const fs::path& path) { return !fs::exists(path); });
+    };
+    seedCaches();
+    Write(proxy, "pictures of the old source");
+    Write(externalProxy, "external cache");
+    Check(CommitStoredProject(source, project, error) &&
+              Read(proxy) == "pictures of the old source",
+          "an ordinary save preserves the derived proxy cache: " + error);
+
     const Ulid timelineId = project.timelines.front().id;
     Document timeline = project.MakeDocument(timelineId);
     EditLog log;
@@ -420,6 +442,31 @@ void CheckCollectedHistory(const std::filesystem::path& root) {
     Check(CommitStoredProjectAndLogs(source, project, {{timelineId, log}},
                                      projectLog, error),
           "store the history fixture: " + error);
+    Check(
+        cachesGone() && Read(externalProxy) == "external cache",
+        "a relink removes all derived caches, including corrected alignments");
+    bool correctedTextRetained = false;
+    for (const auto& file : fs::recursive_directory_iterator(
+             package / ".cutmachine" / "retired")) {
+        if (file.path().filename() == "corrected.json" &&
+            Read(file.path()) == "derived from the old recording")
+            correctedTextRetained = true;
+    }
+    Check(correctedTextRetained,
+          "corrected words remain recoverable outside the active cache");
+    for (bool redo : {false, true}) {
+        seedCaches();
+        fs::remove_all(proxy.parent_path());
+        Check(!fs::exists(proxy), "the cache fixture has no proxy directory");
+        Check(redo ? projectLog.Redo(project, editError, error)
+                   : projectLog.Undo(project, editError, error),
+              "traverse relink history: " + error);
+        Check(
+            CommitStoredProjectAndLogs(source, project, {{timelineId, log}},
+                                       projectLog, error) &&
+                cachesGone() && Read(externalProxy) == "external cache",
+            "relink undo/redo invalidate words even without proxies: " + error);
+    }
     const auto before = Snapshot(package);
 
     const fs::path destination = root / "HistoryCollected.cutmachine-project";
@@ -688,6 +735,96 @@ std::string MediaManifestSection(const std::string& manifest) {
 
 }  // namespace
 
+// Audit of 22 November 2026 (P1). A package's interrupted transaction is
+// recovered by the owner of its lock only. LoadStoredProject recovered for
+// whoever called it: a --describe run beside the editor restored the
+// previous files under the editor's save in progress and removed its
+// marker. Here another process's save is left half done -- the project file
+// rewritten, its backup and the marker beside it -- under a lock that names
+// this test's parent, a live process.
+void CheckRecoveryBelongsToLockOwner(const std::filesystem::path& root) {
+    namespace fs = std::filesystem;
+    const fs::path package = root / "recovery-owner.cutmachine-project";
+    const Project project("Owner");
+    std::string projectPath;
+    std::string error;
+    Check(CreatePortableProject(package.string(), project, projectPath, error),
+          "the package is created: " + error);
+    const fs::path file(projectPath);
+    const fs::path lock(projectPath + ".lock");
+    const fs::path marker = package / ".cutmachine-transaction";
+    const std::string committed = Read(file);
+    const std::string halfWritten = "{ \"half\": ";
+    const std::string nonce = ".cutmachine-" + GenerateUlid();
+    const fs::path backup(projectPath + nonce + ".bak");
+    const auto leaveSaveHalfDone = [&] {
+        Write(backup, committed);
+        Write(file, halfWritten);
+        std::string hex;
+        for (const unsigned char byte :
+             std::string("project.cutmachine.json")) {
+            hex.push_back("0123456789abcdef"[byte >> 4]);
+            hex.push_back("0123456789abcdef"[byte & 0xf]);
+        }
+        Write(marker,
+              "CUTMACHINE_TRANSACTION_V1\n" + nonce + "\n1 " + hex + "\n");
+    };
+    const auto lockNaming = [&](pid_t pid) {
+        std::array<char, 256> host{};
+        gethostname(host.data(), host.size() - 1);
+        Write(lock / "owner", GenerateUlid() + "\n" + host.data() + "\n" +
+                                  std::to_string(pid) + "\nreviewer\n");
+    };
+    const auto leftAsFound = [&] {
+        return fs::exists(marker) && fs::exists(backup) &&
+               Read(file) == halfWritten;
+    };
+    const auto recovered = [&] {
+        return !fs::exists(marker) && !fs::exists(backup) &&
+               Read(file) == committed;
+    };
+
+    leaveSaveHalfDone();
+    lockNaming(getppid());
+    Project loaded;
+    Check(!LoadStoredProject(projectPath, loaded, error, false) &&
+              error.find("in progress") != std::string::npos,
+          "a reader beside a live owner refuses: " + error);
+    Check(leftAsFound(), "and leaves the owner's save as it found it");
+    Check(!IsPortableProjectV2(projectPath) && leftAsFound(),
+          "the package check leaves it too");
+    CollectionIntegrityReport report;
+    Check(!VerifyPortableProject(projectPath, report, error) && leftAsFound(),
+          "and so does verification: " + error);
+    Check(!CommitStoredProject(projectPath, project, error) &&
+              error.find("already open by") != std::string::npos &&
+              leftAsFound(),
+          "a writer without the lock is refused: " + error);
+
+    // The owner dies mid-save: its lock names a process that is gone. The
+    // next reader takes the lock, recovers, and lets the lock go.
+    const pid_t child = fork();
+    if (child == 0) _exit(0);
+    int status = 0;
+    waitpid(child, &status, 0);
+    lockNaming(child);
+    Check(LoadStoredProject(projectPath, loaded, error, false),
+          "with its owner gone, a reader recovers: " + error);
+    Check(recovered() && !fs::exists(lock),
+          "the committed generation is back and the lock released");
+
+    // This process owns the lock: its reader recovers, as the editor's
+    // opening always has.
+    leaveSaveHalfDone();
+    ProjectSessionLock held;
+    std::string owner;
+    Check(held.Acquire(projectPath, owner, error),
+          "this process takes the lock: " + error);
+    Check(LoadStoredProject(projectPath, loaded, error, false) && recovered(),
+          "the owner's reader recovers: " + error);
+    held.Release();
+}
+
 int main() {
     namespace fs = std::filesystem;
     const fs::path root =
@@ -697,6 +834,7 @@ int main() {
     CheckMotionLogoCollection(root);
     CheckMotionDefinitionValuesMove(root);
     CheckCollectedHistory(root);
+    CheckRecoveryBelongsToLockOwner(root);
     // S4 -- SAVING_ROADMAP.md. A real filename may hold JSON punctuation: it
     // must not hide a collected original from integrity verification. The
     // manifest was searched as text, up to the first '}' after the media's
@@ -1012,7 +1150,6 @@ int main() {
               "collected media path is internal and relative");
         Check(fs::is_regular_file(destination / media.path),
               "collected media exists at rewritten path");
-        Check(media.proxy_path.empty(), "collection clears derived proxy path");
     }
     Check(collected.rushes[0].path != collected.rushes[1].path,
           "same-name originals cannot collide in the collection");

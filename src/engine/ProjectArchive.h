@@ -72,6 +72,26 @@ bool Query(const std::string& databasePath, const std::string& sql,
            size_t maxRows, mcp_json::Value& result, std::string& errorName,
            std::string& message);
 
+// DB4 -- docs/roadmap/DONNEES-2026-10.md. One capture read back whole, for
+// RestoreArchivedProject (ProjectStorage.h): its context as stored, and the
+// document it was, byte for byte. Read-only, through project_snapshots, so
+// an archive of schema 1, 2 or 3 is read as it is, never migrated.
+struct Snapshot {
+    std::string snapshot_id;
+    std::string project_id;
+    std::string revision_hash;
+    std::string created_at;
+    std::string run_id;
+    std::string step;
+    std::string document_json;
+};
+
+// UnknownSnapshot when no capture has this ULID; ValidationFailed when
+// `snapshotId` is not one.
+bool ReadSnapshot(const std::string& databasePath,
+                  const std::string& snapshotId, Snapshot& snapshot,
+                  std::string& errorName, std::string& message);
+
 // DEC44 -- the daily copy of the archive, off the disk it lives on.
 //
 // Set once in the settings file (LocalEnv.h, as the Whisper model, DEC23):

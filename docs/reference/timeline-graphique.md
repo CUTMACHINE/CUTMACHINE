@@ -15,6 +15,12 @@ An edge drag does not modify the document during the gesture. It builds a
 preview, validates a `TrimClipOperation` on a copy, then emits at most one
 operation through `EditLog::Apply` on release. An invalid preview is red and
 emits nothing. `Cmd+Z` and `Cmd+Shift+Z` use the same journal as the CLI.
+The window holds two journals, the open timeline's and the project's
+(timelines, bins): `Cmd+Z` takes the one last edited while it has an entry
+to undo, otherwise the other, and `Cmd+Shift+Z` the same over the entries
+undone. The two hold no common order: after a timeline edit, a project
+edit and another timeline edit, both timeline edits are undone before the
+project edit.
 `Shift` during the drag enables ripple trim: the edge is trimmed and all
 downstream clips of the sync-locked tracks follow the junction. `Cmd` enables
 roll edit on two contiguous clips: the cut moves, but the end of the program
@@ -34,9 +40,18 @@ its own group. With the Trim tool, the cursor tells the gesture before the
 press: the double arrow on an edge (ripple, roll), the open hand on the upper
 part of the body (slip), the pointing finger on its name bar (slide).
 `Cmd+C` copies the selection and `Cmd+V` pastes it as an overwrite at the
-playhead; `Option`-drag duplicates directly to the targeted position. A linked
-selection recreates separate picture/audio clips with a new link group, in a
-single undoable `PasteClipsOperation`.
+playhead, each clip on the track it was copied from; `Option`-drag duplicates
+directly to the targeted position. `Cmd+X` (Édition › Couper les clips, "Cut
+clips") copies the selected clips and removes them, leaving their gap;
+`Cmd+Shift+X` (Couper les clips en ripple, "Ripple cut clips") closes it, as
+Resolve's Cut and Ripple Cut do. A cut takes the clips only, never an In/Out
+range or a selected gap, and a refused removal leaves the clipboard as it was.
+A pasted or duplicated clip is a copy: it keeps every setting of the clip it
+was copied from (effects and grade, opacity, blur, mask, speed, framing, keys,
+sound, enabled state, a carton's text and style, a motion clip's composition
+and props), and its effects get new ids. Cartons and motion clips paste too.
+A linked selection recreates separate picture/audio clips with a new link
+group, in a single undoable `PasteClipsOperation`.
 The body of a clip can be moved horizontally or to another track of the same
 type. `MoveClipOperation` keeps the ULID, the source times and the duration; an
 incompatible destination refuses the drop. An overlap performs a non-ripple
@@ -58,11 +73,14 @@ Hover (cursor, information strip) and click read the same target,
 or edge, trim mode, duplication, selection toggle. The context menu keeps its
 own test.
 
-With the Selection tool, a drag started in an empty area of the tracks draws
-an orange lasso in the Metal surface. Past a threshold of 4 points, all clips
+With the Selection tool, a drag started in an empty area of the tracks (an
+empty stretch of a row, a gap, or the space under the last track) draws an
+orange lasso in the Metal surface. Past a threshold of 4 points, all clips
 whose rectangle intersects the lasso are selected, including across several
 tracks; their borders stay marked on release. Below the threshold, the gesture
-remains a simple click that moves the playhead. A selection of unrelated clips
+remains a simple click that clears the selection (or selects the gap). As in
+Resolve, a press in the tracks' zone never moves the playhead: only the ruler
+does (`TimelinePointerTarget::lasso`). A selection of unrelated clips
 is moved and deleted as a block (`MoveClipsOperation`, `ClearClipsOperation`);
 `Shift`+click on the body of a clip adds it to the selection or removes it.
 `Cmd`+click does the same, as in Resolve (DEC40), with one nuance: `Cmd` held
@@ -132,28 +150,71 @@ screen.
 
 The **Effets** (Effects) tab of the left panel (EF1) lists the effects by
 category: video transitions (dissolve, fade to black, fade to white), audio
-transitions (+3 dB cross-fade) and video effects (Gaussian blur, EF3). A row
-can be dragged onto the timeline. A transition targets the nearest junction of
-the clip under the pointer, highlighted during the drag, and the drop places a
-one-second transition, centred, shortened to the available handles, or changes
-the type of the one already there; only fades to black and to white are placed
-at the edge of a track. A video effect targets the whole clip under the
-pointer, highlighted from edge to edge: the Gaussian blur gives it a blur of
-one hundred and eighth of the short side of the picture (10 px on a 1080p
-sequence, horizontal or vertical), which the **Flou** (Blur) row of the
-Inspector (Composition section, 0 to 100 px) then adjusts; dropped again on a
-clip that is already blurred, it is refused and refers to the Inspector. A
-motion clip, a sound clip and a clip whose framing is animated take no blur;
-the reason is shown in the status bar. A double-click in the list places a
-transition at the junction nearest the playhead, a video effect on the
-selected clip, or failing that on the topmost video clip under the playhead.
-Each drop is a single operation, a single undo step.
+transitions (+3 dB cross-fade), video effects (Gaussian blur, mask, person
+matte, stabilisation) and grading (**Correction colorimétrique** (colour
+correction), wheels, curves, hue curves). A row can be dragged onto the
+timeline. A transition targets the nearest junction of the clip under the
+pointer, highlighted during the drag, and the drop places a one-second
+transition, centred, shortened to the available handles, or changes the type
+of the one already there; only fades to black and to white are placed at the
+edge of a track. Every other effect targets the whole clip under the pointer,
+highlighted from edge to edge, and can also be dropped on the Inspector,
+which applies it to the clip it shows. While the pointer hovers, the status
+bar says what the drop will do, or why it will do nothing; only a target the
+drop takes is highlighted. The Gaussian blur gives the clip a blur of one
+hundred and eighth of the short side of the picture (10 px on a 1080p
+sequence, horizontal or vertical); the mask, an ellipse in the middle of the
+picture, half its width and height, its edge softened over a fifth of the way
+to the centre; a grading tool, its stage at its neutral value. The person
+matte and the stabilisation read the rush first, as a task of the media task
+bar that can be cancelled: Vision's matte of the media (computed once and
+kept in the package, as `analyze_person_matte`), or the movement between
+every frame of the clip (as `stabilize_clip`); the edit is laid when the task
+ends, on the clip as it is then. Dropped on a clip that already carries it,
+an effect is refused and refers to the Inspector; a clip takes one mask, so
+the shape and the person matte refuse each other. A motion clip takes neither
+a blur nor a mask, a clip whose framing is animated takes no blur, and a
+blurred clip, a clip with a speed or a rush at another cadence than the
+sequence is not stabilised; the reason is shown in the status bar. A
+double-click in the list places a transition at the junction nearest the
+playhead, a clip effect on the selected clip, or failing that on the topmost
+video clip under the playhead. A clip effect selects its clip. Each drop is a
+single operation, a single undo step.
+
+A clip that carries a blur, a mask or a person matte shows the `FX` badge on
+the timeline, before `ÉTALO`, which marks a grade that changes the picture.
+A grading tool at its neutral value (as the tab lays it, or a slider brought
+back) is carried but grades nothing: it shows no `ÉTALO`, and the EDL, OTIO,
+FCPXML and Resolve routes do not count it among what they leave behind. A
+stabilisation is keys of the framing, which the `ANIM` badge already shows.
+A motion clip takes no grading tool, nor does a graphic under colour
+management.
+
+The Inspector always shows a clip's properties (its **Transitions** row
+names every transition touching it: a dissolve or a cross-fade at its head or
+tail, a dip through a colour, a fade-in from or a fade-out into a colour at
+the edge of the track, each with its length), its sound when it has one, and
+its composition where the renderer applies it: the opacity for any picture
+of a video track, a motion clip's included, the framing, zoom and position
+for a media's picture only. Below,
+it shows one section per effect the clip carries, in the fixed order the
+renderers apply them -- the blur, an imported Resolve node, the colour
+correction, the wheels, the curves, the hue curves, then the mask or the
+person matte -- each under its title with a **×** that removes it in one
+operation, one undo step (the blur back to 0, the mask to none, the grading
+family's stages taken out). A picture that carries none says so, and how to
+add one. What a clip carries is read from the document, never stored: an
+undo or an agent's edit shows or hides a section by itself. A section a
+gesture of the panel has just emptied (a blur dragged to 0, a grade reset)
+stays until the selection changes. On the **Couleur** (Colour) page every
+grading tool is shown, carried or not; the first gesture on one adds its
+stage. Sections cannot be reordered.
 
 A right-click on a track offers **Supprimer la piste** (Delete track) and
 **Supprimer les pistes vides** (Delete empty tracks). An occupied track asks
 for confirmation; its clips are included in the inverse of
 `RemoveTrackOperation`, so that `Cmd+Z` restores the exact track and its
-content.
+content. The empty tracks go as one step: one `Cmd+Z` brings them all back.
 
 The menu **CUTMACHINE > Raccourcis clavier…** (Keyboard shortcuts…) (`Cmd+,`)
 allows reassigning the tools, J/K/L playback, the In/Out points, delete/ripple

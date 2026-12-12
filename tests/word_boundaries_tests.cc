@@ -32,11 +32,12 @@ SpeechOnsetReport Envelope(int64_t frames, const std::vector<int64_t>& voiced) {
     return report;
 }
 
-Transcript Words(const std::vector<std::pair<int64_t, int64_t>>& frames) {
+Transcript Words(const std::vector<std::pair<int64_t, int64_t>>& frames,
+                 const std::string& timing = "nemo") {
     Transcript transcript;
     transcript.media_id = "01K40000000000000000000001";
     transcript.source_rate = {25, 1};
-    transcript.word_timing = "nemo";
+    transcript.word_timing = timing;
     int index = 0;
     for (const auto& [start, end] : frames) {
         TranscriptWord word;
@@ -94,15 +95,23 @@ int main() {
 
     // ---- entry: a start in silence takes the attack, two frames early --
     {
-        // The aligner says the word starts at 10; the voice arrives at 14.
+        // Whisper says the word starts at 10; the voice arrives at 14.
         const SpeechOnsetReport envelope = Envelope(40, Range(14, 20));
-        Check(ResolveWordBoundaries(Words({{10, 20}}), &envelope, thresholds,
-                                    rules, boundaries, error),
+        Check(ResolveWordBoundaries(Words({{10, 20}}, "whisper"), &envelope,
+                                    thresholds, rules, boundaries, error),
               "a start in silence resolves: " + error);
         Check(boundaries.size() == 1 && boundaries[0].entry_frame == 12 &&
                   boundaries[0].entry_rule == "attack_ahead",
               "entry is the attack less two frames of air");
         Check(boundaries[0].voiced, "the word is voiced");
+        // MS2 -- a forced aligner's start is not advanced: what the
+        // envelope calls silence there is a consonant it does not hear.
+        ResolveWordBoundaries(Words({{10, 20}}, "mfa"), &envelope, thresholds,
+                              rules, boundaries, error);
+        Check(boundaries[0].entry_frame == 10 &&
+                  boundaries[0].entry_rule == "aligner_start",
+              "an aligned word is entered on the aligner's start: " +
+                  boundaries[0].entry_rule);
         // The attack right after the start keeps the start.
         const SpeechOnsetReport close = Envelope(40, Range(11, 20));
         ResolveWordBoundaries(Words({{10, 20}}), &close, thresholds, rules,
@@ -170,19 +179,72 @@ int main() {
 
     // ---- exit: an end already in silence pulls back to the voice --------
     {
-        // Voice from 10 to 15; the aligner's end at 20 sits in silence.
+        // Voice from 10 to 15; Whisper's end at 20 sits in silence.
         const SpeechOnsetReport envelope = Envelope(40, Range(10, 15));
-        ResolveWordBoundaries(Words({{10, 20}}), &envelope, thresholds, rules,
-                              boundaries, error);
+        ResolveWordBoundaries(Words({{10, 20}}, "whisper"), &envelope,
+                              thresholds, rules, boundaries, error);
         Check(boundaries[0].exit_frame == 18 &&
                   boundaries[0].exit_rule == "voice_before",
               "exit is the last voiced frame plus three frames of air: " +
                   std::to_string(boundaries[0].exit_frame));
         const SpeechOnsetReport late = Envelope(40, Range(10, 19));
-        ResolveWordBoundaries(Words({{10, 20}}), &late, thresholds, rules,
-                              boundaries, error);
+        ResolveWordBoundaries(Words({{10, 20}}, "whisper"), &late, thresholds,
+                              rules, boundaries, error);
         Check(boundaries[0].exit_frame == 20,
               "the air never reaches past the aligner's end");
+        // MS2 -- a forced aligner's end is not pulled back: a final /s/,
+        // /ʁ/ or stop release is under the voice line.
+        ResolveWordBoundaries(Words({{10, 20}}, "mfa"), &envelope, thresholds,
+                              rules, boundaries, error);
+        Check(boundaries[0].exit_frame == 20 &&
+                  boundaries[0].exit_rule == "aligner_end",
+              "an aligned word is left on the aligner's end: " +
+                  boundaries[0].exit_rule);
+    }
+
+    // ---- MS2: inside a phrase, not entered from the previous word -------
+    {
+        // w1 [0,10) ends on a stop closure (frames 6 and 7 silent) and w2
+        // [10,20) follows without a gap: backing up to the silence lands
+        // inside w1.
+        const SpeechOnsetReport envelope =
+            Envelope(40, Join(Range(0, 6), Range(8, 20)));
+        ResolveWordBoundaries(Words({{0, 10}, {10, 20}}, "whisper"), &envelope,
+                              thresholds, rules, boundaries, error);
+        Check(boundaries[1].entry_frame == 6 &&
+                  boundaries[1].entry_rule == "silence_before",
+              "Whisper's words still back up to the silence");
+        ResolveWordBoundaries(Words({{0, 10}, {10, 20}}, "mfa"), &envelope,
+                              thresholds, rules, boundaries, error);
+        Check(boundaries[1].entry_frame == 10 &&
+                  boundaries[1].entry_rule == "previous_word",
+              "an aligned word is not entered from inside the previous one: " +
+                  std::to_string(boundaries[1].entry_frame));
+        // The aligner began w2 in frame 9, which the cache gave to w1: the
+        // entry takes that frame back, no further.
+        Transcript shared = Words({{0, 10}, {10, 20}}, "mfa");
+        shared.words[1].aligned_start = RationalTime{9, 25};
+        ResolveWordBoundaries(shared, &envelope, thresholds, rules, boundaries,
+                              error);
+        Check(boundaries[1].entry_frame == 9 &&
+                  boundaries[1].entry_rule == "previous_word" &&
+                  boundaries[1].start_frame == 10,
+              "the aligner's own start bounds the entry: " +
+                  std::to_string(boundaries[1].entry_frame));
+        // A start the rules would advance comes back to the aligner's own.
+        const SpeechOnsetReport late =
+            Envelope(40, Join(Range(0, 6), Range(12, 20)));
+        ResolveWordBoundaries(shared, &late, thresholds, rules, boundaries,
+                              error);
+        Check(boundaries[1].entry_frame == 9 &&
+                  boundaries[1].entry_rule == "aligner_start",
+              "and the entry is never after it: " + boundaries[1].entry_rule);
+        Transcript beyond = shared;
+        beyond.words[1].aligned_start = RationalTime{11, 25};
+        ResolveWordBoundaries(beyond, &late, thresholds, rules, boundaries,
+                              error);
+        Check(boundaries[1].entry_frame == 10,
+              "an aligned start after the start is held at the start");
     }
 
     // ---- a word with no voice at all -----------------------------------
@@ -315,6 +377,21 @@ int main() {
                   before.ranges[0].source_end == RationalTime{30, 25},
               "nor after it, towards one aligned on one frame: " +
                   std::to_string(before.ranges[0].source_end.value));
+        // MS2 -- the word before is glued to the removed one and ends on a
+        // stop closure: backing up to the silence used to take its last
+        // four frames with the removal.
+        const SpeechOnsetReport closure =
+            Envelope(60, Join(Join(Range(0, 6), Range(8, 21)), Range(22, 30)));
+        RemoveWordsOperation glued;
+        glued.ranges = {{{10, 25}, {20, 25}}};
+        Check(WidenWordRemovalToVoice(
+                  Words({{0, 10}, {10, 20}, {22, 30}}, "whisper"), closure,
+                  thresholds, rules, {{1, 1}}, {0, 25}, {60, 25}, glued,
+                  widened, error) &&
+                  glued.ranges[0].source_start == RationalTime{10, 25} &&
+                  glued.ranges[0].source_end == RationalTime{21, 25},
+              "a removal never backs up into the word glued before it: " +
+                  std::to_string(glued.ranges[0].source_start.value));
         RemoveWordsOperation mismatched;
         mismatched.ranges = {{{10, 25}, {20, 25}}};
         Check(!WidenWordRemovalToVoice(words, envelope, thresholds, rules,

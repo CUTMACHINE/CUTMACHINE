@@ -360,6 +360,23 @@ bool DispatchReviewCuts(McpBackend& backend, const IdResolver& resolver,
                             "' does not start on a frame of the timeline");
         request.frames.push_back(frame);
     }
+    // RT1, RT5 -- docs/roadmap/RETOURS-2026-12.md. The montage's words, as
+    // list_timeline_words and check_timeline read them: they place the
+    // film's speech edges and the words whose sentence end is measured. A
+    // project without them is still reviewed, and the report says why
+    // those were not.
+    CutReviewWords words;
+    {
+        std::map<Ulid, std::string> unreadable;
+        std::string detail;
+        if (LoadTimelineWordSources(backend, document, words.sources,
+                                    unreadable, detail) &&
+            ResolveTimelineWords(document, words.sources, words.clips,
+                                 detail)) {
+            words.measured = true;
+            words.unreadable.assign(unreadable.begin(), unreadable.end());
+        }
+    }
     CutReviewReport report;
     std::vector<std::string> bands;
     const CutInspectionRenderer render =
@@ -368,10 +385,11 @@ bool DispatchReviewCuts(McpBackend& backend, const IdResolver& resolver,
                    CutInspectionResult& result, std::string& error) {
             return backend.InspectCut(plan, settings, result, error);
         };
-    if (!ReviewCuts(document, request, render, report, bands, message)) {
+    if (!ReviewCuts(document, request, render, report, bands, message,
+                    &words)) {
         // A request the engine refuses is the caller's; a render that fails
         // is the machine's.
-        errorName = message.find("the window of the junction") == 0
+        errorName = message.find("the window of the ") == 0
                         ? "IoError"
                         : "ValidationFailed";
         return false;
@@ -518,21 +536,118 @@ bool DispatchReadFrame(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. The parts of rushes to analyse:
+// `ranges` as given, then what `timeline_id`'s pictures read widened by
+// `margin` (PlanTimelineShotQualityRanges), per media in the order they
+// first come.
+bool ReadShotQualityParts(McpBackend& backend, const IdResolver& resolver,
+                          const Value& args, std::vector<Ulid>& order,
+                          std::map<Ulid, std::vector<ShotQualityRange>>& parts,
+                          std::string& errorName, std::string& message) {
+    const std::string tool = "analyze_shot_quality";
+    const auto add = [&](const Ulid& mediaId, const ShotQualityRange& range) {
+        if (parts.find(mediaId) == parts.end()) order.push_back(mediaId);
+        parts[mediaId].push_back(range);
+    };
+    if (const Value* ranges = args.Find("ranges")) {
+        if (!ranges->IsArray() || ranges->AsArray().empty())
+            return Fail(errorName, message,
+                        "'" + tool + ".ranges' must be a non-empty array");
+        for (size_t index = 0; index < ranges->AsArray().size(); ++index) {
+            const Value& item = ranges->AsArray()[index];
+            const std::string path =
+                tool + ".ranges[" + std::to_string(index) + "]";
+            Ulid mediaId;
+            ShotQualityRange range;
+            if (!CheckKnownKeys(item, {"media_id", "source_in", "duration"},
+                                path, message) ||
+                !ReadId(item, "media_id", path, resolver, true, mediaId,
+                        message) ||
+                !ReadTime(item, "source_in", path, true, range.source_in,
+                          message) ||
+                !ReadTime(item, "duration", path, true, range.duration,
+                          message))
+                return Fail(errorName, message, message);
+            add(mediaId, range);
+        }
+    }
+    const Value* timeline = args.Find("timeline_id");
+    if (timeline == nullptr) {
+        if (args.Find("margin") != nullptr)
+            return Fail(errorName, message,
+                        "'" + tool +
+                            ".margin' widens a timeline's ranges; name "
+                            "the timeline with timeline_id");
+        return true;
+    }
+    std::string timelineId;
+    RationalTime margin = kTimelineShotQualityMargin;
+    if (!ReadString(args, "timeline_id", tool, true, "", timelineId, message) ||
+        !ReadTime(args, "margin", tool, false, margin, message))
+        return Fail(errorName, message, message);
+    Project project;
+    if (!backend.SnapshotProject(project, message)) {
+        errorName = "IoError";
+        return false;
+    }
+    if (project.FindTimeline(timelineId) == nullptr) {
+        errorName = "UnknownSequence";
+        message = "unknown timeline_id '" + timelineId + "'";
+        return false;
+    }
+    std::vector<ShotQualityMediaRanges> plan;
+    if (!PlanTimelineShotQualityRanges(project.MakeDocument(timelineId), margin,
+                                       plan, message))
+        return Fail(errorName, message, message);
+    if (plan.empty())
+        return Fail(
+            errorName, message,
+            "timeline '" + timelineId + "' has no picture clip to analyse");
+    for (const ShotQualityMediaRanges& media : plan)
+        for (const ShotQualityRange& range : media.ranges)
+            add(media.media_id, range);
+    return true;
+}
+
 bool DispatchAnalyzeShotQuality(McpBackend& backend, const IdResolver& resolver,
                                 const Value& args, std::string& resultJson,
                                 std::string& errorName, std::string& message) {
-    static const std::vector<std::string> kAllowed = {"media_id", "media_ids"};
-    if (!CheckKnownKeys(args, kAllowed, "analyze_shot_quality", message))
+    static const std::vector<std::string> kAllowed = {
+        "media_id", "media_ids", "ranges", "timeline_id", "margin"};
+    const std::string tool = "analyze_shot_quality";
+    if (!CheckKnownKeys(args, kAllowed, tool, message))
         return Fail(errorName, message, message);
+    const bool whole =
+        args.Find("media_id") != nullptr || args.Find("media_ids") != nullptr;
+    const bool part =
+        args.Find("ranges") != nullptr || args.Find("timeline_id") != nullptr;
+    if (whole && part)
+        return Fail(errorName, message,
+                    "'" + tool +
+                        "' analyses whole media (media_id, media_ids) or "
+                        "parts of them (ranges, timeline_id), not both in "
+                        "one call");
     std::vector<Ulid> mediaIds;
+    std::map<Ulid, std::vector<ShotQualityRange>> parts;
     bool batch = false;
-    if (!ReadAnalysisMediaIds(args, "analyze_shot_quality", resolver, mediaIds,
-                              batch, message))
+    if (part) {
+        if (!ReadShotQualityParts(backend, resolver, args, mediaIds, parts,
+                                  errorName, message))
+            return false;
+        // A timeline, or ranges of several media, answer as a batch does.
+        batch = args.Find("timeline_id") != nullptr || mediaIds.size() > 1;
+    } else if (!ReadAnalysisMediaIds(args, tool, resolver, mediaIds, batch,
+                                     message)) {
         return Fail(errorName, message, message);
+    }
+    static const std::vector<ShotQualityRange> kWhole;
     return RunAnalysisBatch(
-        mediaIds, batch, "analyze_shot_quality",
+        mediaIds, batch, tool,
         [&](const Ulid& mediaId, std::string& json, std::string& error) {
-            return backend.AnalyzeSourceShotQuality(mediaId, json, error);
+            const auto found = parts.find(mediaId);
+            return backend.AnalyzeSourceShotQuality(
+                mediaId, found == parts.end() ? kWhole : found->second, json,
+                error);
         },
         resultJson, errorName, message);
 }
@@ -574,6 +689,22 @@ bool DispatchListIsolatedFrames(McpBackend& backend, const IdResolver& resolver,
     return DispatchScanIsolatedFrames(backend, resolver, args, false,
                                       "list_isolated_frames", resultJson,
                                       errorName, message);
+}
+
+// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where a
+// media cuts and how, measured from its pictures.
+bool DispatchMeasureCuts(McpBackend& backend, const IdResolver& resolver,
+                         const Value& args, std::string& resultJson,
+                         std::string& errorName, std::string& message) {
+    if (!CheckKnownKeys(args, {"media_id"}, "measure_cuts", message))
+        return Fail(errorName, message, message);
+    Ulid mediaId;
+    if (!ReadId(args, "media_id", "measure_cuts", resolver, true, mediaId,
+                message))
+        return Fail(errorName, message, message);
+    return backend.MeasureCuts(mediaId, resultJson, message)
+               ? true
+               : Fail(errorName, message, message);
 }
 
 // ITW6 -- ROADMAP.md. Where a rush holds still, in its own frames.
@@ -991,6 +1122,21 @@ bool DispatchListStableWindows(McpBackend& backend, const IdResolver& resolver,
     rush.Set("unmeasured_intervals",
              Value::MakeInt(stillness.unmeasured_intervals));
     root.Set("rush", std::move(rush));
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. What the windows were looked
+    // for in: the whole rush, or the stretches an analysis of ranges
+    // measured, each from its first sample to its last.
+    root.Set("complete", Value::MakeBool(report.complete));
+    if (!report.complete) {
+        Value measured = Value::MakeArray();
+        const auto rate = static_cast<int32_t>(report.samples_per_second);
+        for (const ShotQualitySpan& span : ShotQualityCoverage(report)) {
+            Value stretch = Value::MakeObject();
+            stretch.Set("start", BeatTimeValue({span.first, rate}));
+            stretch.Set("end", BeatTimeValue({span.end - 1, rate}));
+            measured.Push(std::move(stretch));
+        }
+        root.Set("measured", std::move(measured));
+    }
     Value list = Value::MakeArray();
     int64_t undescribedWindows = 0;
     for (const StableWindow& window : windows) {
@@ -1060,7 +1206,10 @@ void RegisterPictureTools(const McpToolAdder& add) {
         "that rebuilds it. \"sources\" lists, per analysed source, the shots "
         "detected inside it with their source-domain start, end and sharpest "
         "keyframe -- what the rushes hold, including takes the timeline never "
-        "used.",
+        "used. A source analysed by ranges only says complete: false and "
+        "lists what was measured; a clip measured in part gives "
+        "unmeasured_samples, and a clip outside every measured stretch is "
+        "listed as unanalysed.",
         SchemaBuilder().Build("list_shot_quality arguments"),
         DispatchListShotQuality);
 
@@ -1176,25 +1325,37 @@ void RegisterPictureTools(const McpToolAdder& add) {
     // RC1 -- docs/roadmap/RACCORDS-2026-10.md.
     add("review_cuts",
         "Watch and listen to every junction of the montage -- where a clip of "
-        "a visible video track or an audible audio track meets the next one -- "
-        "as the film delivers it: each window is rendered by inspect_cut's "
-        "export graph and measured. Measures the sound (ambience, voice, the "
-        "30 ms at the cut), the words it crosses and the picture on either "
-        "side. A measure past its declared threshold (reported in "
-        "`thresholds`) raises an alert TO EXAMINE, never a verdict: "
-        "ambience_jump, voice_jump, sound_cut_live (a word, breath or note cut "
-        "short), word_crosses_cut, jump_cut, motion_interrupted. A through "
-        "edit (the source read on, speed 1) raises none. Returns the report "
-        "and one picture of bands, alerts first; each junction names its "
-        "`band`. Call it before handing a montage over, after the last edit; "
-        "then inspect_cut (with transcribe) on what it flags. Every junction "
-        "by default (at most 60; the rest listed in not_reviewed). Renders one "
-        "window per junction: seconds each.",
+        "a visible video track or an audible audio track meets the next one, "
+        "or the picture passes from one shot to another (a cutaway's entry "
+        "and exit over a gap: cut kind \"shown\") -- as the film delivers "
+        "it: each window is rendered by inspect_cut's export graph and "
+        "measured. Measures the sound (ambience, voice, the 30 ms at the "
+        "cut, the sample step at the cut against the step around it), the "
+        "words it crosses and the picture on either side. A measure past its "
+        "declared threshold (reported in `thresholds`) raises an alert TO "
+        "EXAMINE, never a verdict: ambience_jump, voice_jump, sound_cut_live "
+        "(a word, breath or note cut short), click (the sound steps at the "
+        "cut), word_crosses_cut, jump_cut, motion_interrupted. A through edit "
+        "(the source read on, speed 1) raises none. With the transcripts: "
+        "`speech_edges`, the film's first word heard at its clip's in and "
+        "its last at its clip's out, measured against the rush "
+        "(edge_word_cut), and `sentence_end` on the outgoing side of every "
+        "sound cut and at the film's last word (pitch and what follows in "
+        "the rush: closed, suspended or unknown; sentence_suspended at the "
+        "end). `listen` is the short list of places the measures do not "
+        "settle, each with its reasons and excerpt: set a marker on each for "
+        "a person to listen to. Returns the report and one picture of bands, "
+        "alerts first; each junction names its `band`. Call it before "
+        "handing a montage over, after the last edit; then inspect_cut (with "
+        "transcribe) on what it flags. Every junction by default (at most "
+        "60; the rest listed in not_reviewed). Renders one window per "
+        "junction, and one around the last word: seconds each.",
         SchemaBuilder()
             .Field("positions",
                    ArraySchema(kTimeSchemaText,
-                               "Timeline positions of the junctions to "
-                               "review, whole frames."),
+                               "Timeline positions of the junctions, or of "
+                               "the film's speech edges, to review, whole "
+                               "frames."),
                    false)
             .Field("clip_ids",
                    IdArraySchema("Clips whose heads are the junctions to "
@@ -1242,16 +1403,46 @@ void RegisterPictureTools(const McpToolAdder& add) {
 
     add("analyze_shot_quality",
         "Measure a source's picture quality and cache the result, so "
-        "list_shot_quality has something to report. Decodes the whole media, "
-        "so it takes seconds to a minute depending on length; the result is "
-        "cached and only needs redoing when the media changes.",
+        "list_shot_quality and list_stable_windows have something to report. "
+        "media_id or media_ids decode the whole media: seconds to minutes "
+        "each, depending on length and resolution. ranges, or timeline_id, "
+        "decode only those stretches -- seconds of decode for a cutaway "
+        "where the whole of a long 4K rush takes minutes. A partial "
+        "analysis adds to what the cache holds, reports what it measured "
+        "(complete, measured), and windows and grades are found only there; "
+        "a whole analysis later replaces it. The result only needs redoing "
+        "when the media changes.",
         SchemaBuilder()
-            .Field("media_id", IdSchema("Media to analyse."), false)
+            .Field("media_id", IdSchema("Media to analyse whole."), false)
             .Field("media_ids",
-                   IdArraySchema("Media to analyse in one call, in place of "
-                                 "media_id: one line per media under "
-                                 "`results`, each with its own report or "
-                                 "error."),
+                   IdArraySchema("Media to analyse whole in one call, in "
+                                 "place of media_id: one line per media "
+                                 "under `results`, each with its own report "
+                                 "or error."),
+                   false)
+            .Field(
+                "ranges",
+                ArraySchema(
+                    SchemaBuilder()
+                        .Field("media_id", IdSchema("Rush."), true)
+                        .Field("source_in",
+                               TimeSchema("Start, in the rush's time."), true)
+                        .Field("duration", TimeSchema("Length."), true)
+                        .Build("A stretch of a rush to measure."),
+                    "Stretches of rushes to measure, in place of "
+                    "media_id and media_ids."),
+                false)
+            .Field("timeline_id",
+                   StringSchema("Timeline whose pictures to measure: the "
+                                "source range of every clip on its video "
+                                "tracks, cutaways included, widened by "
+                                "margin. Answers one line per rush, as "
+                                "media_ids does."),
+                   false)
+            .Field("margin",
+                   TimeSchema("Added on each side of each of timeline_id's "
+                              "ranges, room to slip or lengthen a cutaway "
+                              "without analysing again (default 2 s)."),
                    false)
             .Build("analyze_shot_quality arguments"),
         DispatchAnalyzeShotQuality);
@@ -1371,9 +1562,12 @@ void RegisterPictureTools(const McpToolAdder& add) {
         "cutaways under a \"no moving shot\" rule. Needs analyze_shot_quality, "
         "run since camera motion was measured. `rush` sums up the whole rush, "
         "window or not: no window says the camera moves or the picture "
-        "softens, not that the shot is unusable. Whether a move is meant (a "
-        "follow that keeps its subject, or a take's end that drops it) shows "
-        "on the picture, not in these numbers.",
+        "softens, not that the shot is unusable. After an analysis of ranges "
+        "only, `complete` is false, `measured` lists the stretches it holds, "
+        "and windows are found in those alone: outside them is unknown, not "
+        "unsteady. Whether a move is meant (a follow that keeps its subject, "
+        "or a take's end that drops it) shows on the picture, not in these "
+        "numbers.",
         SchemaBuilder()
             .Field("media_id", IdSchema("Rush to search."), true)
             .Field("max_speed",
@@ -1429,4 +1623,25 @@ void RegisterPictureTools(const McpToolAdder& add) {
                    false)
             .Build("analyze_isolated_frames arguments"),
         DispatchAnalyzeIsolatedFrames);
+
+    // REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md.
+    add("measure_cuts",
+        "Measure where a video cuts and how, from its pictures alone: a "
+        "reference film ingested into the project, or any rush. Gives its "
+        "shots (first and end frame, source_frame, exact start and "
+        "duration), how each is entered -- cut, jump (a cut inside one "
+        "camera setup), fade (via black or white), dissolve, wipe, slide, "
+        "flash, blur, glitch, effect -- and over which frames, the cuts per "
+        "minute, the shot lengths (quartiles, bands), and, when the sound "
+        "has music, how many cuts fall within a frame of an attack and of a "
+        "beat of the fitted tempo grid, against the share a cut placed "
+        "anywhere would (chance_permille). Hard cuts are found to the frame. "
+        "`not_seen` says what the measure misses: short jump cuts, whip pans "
+        "and zooms, light changing on one shot. Decodes every picture small: "
+        "a few seconds per minute of film; measured once, then cached. This "
+        "analysis does not edit the project.",
+        SchemaBuilder()
+            .Field("media_id", IdSchema("Media whose cuts to measure."), true)
+            .Build("measure_cuts arguments"),
+        DispatchMeasureCuts);
 }

@@ -203,6 +203,9 @@ target_link_libraries(cutmachine_model PUBLIC
     OpenSSL::Crypto)
 target_link_libraries(cutmachine_model PRIVATE yogacore cutmachine_zstd)
 
+include("${CUTMACHINE_ROOT}/cmake/CutmachineModelModules.cmake")
+cutmachine_partition_model(cutmachine_model "${CUTMACHINE_ROOT}")
+
 add_executable(cutmachine "${CUTMACHINE_ROOT}/src/agent/HeadlessMain.cc")
 target_link_libraries(cutmachine PRIVATE cutmachine_model)
 

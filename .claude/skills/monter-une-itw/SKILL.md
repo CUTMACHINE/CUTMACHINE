@@ -58,6 +58,7 @@ Chaque fichier se lit quand l'étape l'appelle.
 | [sous-titres.md](sous-titres.md) | pour produire ou reprendre des cartons, dans le moteur ou dans Resolve |
 | [couleur-et-export.md](couleur-et-export.md) | pour étalonner et exporter |
 | [livraison.md](livraison.md) | avant de rendre : ce que les contrôles laissent à écrire, le bloc JSON du compte rendu |
+| [retours.md](retours.md) | pour traiter des retours sur une version livrée : la copie, un marqueur par changement, le contrôle par un agent qui n'a rien modifié |
 | [resolve.md](resolve.md) | pour renvoyer dans DaVinci Resolve, y compléter des sous-titres ou illustrer avec du matériel extérieur |
 | [serie.md](serie.md) | quand plusieurs interviews d'un même projet se montent en même temps, par plusieurs agents |
 | [phases.md](phases.md) | avant un montage complet : les quatre phases, le fichier d'état, ce qui se confie à un sous-agent |
@@ -158,12 +159,31 @@ fait en quatre phases, chacune dans un contexte neuf avec un fichier d'état
 ## Avant de rendre
 
 - `check_timeline` avant l'export, puis avec `path` sur le fichier final ;
-  pour une interview, `policy` avec `jump_cuts: "forbidden"` et les durées
-  du brief ;
+  pour une interview, `policy` avec les durées du brief et
+  `{"jump_cuts":"forbidden","cuts_in_words":"forbidden",
+  "repeated_shots":"forbidden","ending_air_min":{"value":12,"rate":25},
+  "final_speech_min":{"value":1,"rate":1},"shot_min":{"value":1,"rate":3},
+  "suspended_ending":"forbidden","unsteady_cutaways":"forbidden",
+  "opening_cutaway":"forbidden"}` ; si `unsteady_cutaways` ne tourne pas,
+  `analyze_shot_quality` avec `timeline_id` mesure les plans de coupe posés
+  (quelques secondes par plan, pas le rush entier), puis relance ; il
+  mesure aussi le contraste de chaque carton (`caption_contrast`). Il prend
+  une à plusieurs minutes par film : lance-le avec `async: true` et suis-le
+  par `get_task` (`wait_seconds` jusqu'à 240), qui dit la mesure en cours ;
+  sans réponse en 30 min le client abandonne l'appel. Un film à la fois :
+  les tâches passent à la file, une seule tourne, et rien n'avance plus
+  vite en les lançant ensemble ;
 - `review_cuts` après la dernière coupe, puis `inspect_cut` sur ce qu'il
-  signale ;
+  signale ; sur **chaque entrée de `listen`**, un marqueur orange
+  (`add_marker`, `category: "question"`, à sa `position`, son extrait pour
+  durée) nommé de sa raison (`detail`) : ce que les mesures ne tranchent
+  pas, l'auteur l'écoute ; ne le juge pas « acceptable » sans écoute ;
 - `propose_grade` une dernière fois, et `analyze_timeline_audio` ;
-- `check_caption_legibility` si des légendes sont incrustées ;
+- `check_caption_legibility` seulement quand `check_timeline` ne tourne pas
+  (des cartons retouchés sur un retour), ou quand le style ou la police des
+  cartons a changé : lui seul dit qu'une police manque (`fonts.missing`).
+  Sinon le `caption_contrast` de `check_timeline` mesure déjà chaque carton
+  de la même façon, et le relancer double l'attente pour rien ;
 - `export_timeline` avec `verify: true`, puis `ffprobe` pour la résolution,
   la cadence et le son ;
 - pour un renvoi dans Resolve, les contrôles de [resolve.md](resolve.md).

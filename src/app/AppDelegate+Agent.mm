@@ -235,6 +235,14 @@ static ui::agent_window::Rect CMAgentRect(NSRect rect) {
             self.infoLabel.stringValue = @"Agent déconnecté";
             break;
         case McpEndpoint::Event::Kind::ToolCall:
+            // D1 -- docs/roadmap/DIALOGUE-2026-10.md. The relay opens its
+            // connection with the agent's open_project, answered within the
+            // same instant: written « Agent : open_project », it replaced
+            // « Agent connecté au projet » before anyone could read it.
+            if (event.ok && event.tool == "open_project") {
+                self.infoLabel.stringValue = @"Agent connecté au projet";
+                break;
+            }
             self.infoLabel.stringValue = [NSString
                 stringWithFormat:@"Agent : %@%@", CMStringFromUtf8(event.tool),
                                  event.ok ? @"" : @" (refusé)"];

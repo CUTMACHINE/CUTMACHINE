@@ -25,6 +25,9 @@ from .planner import (
 )
 from .schema import PLANNER_RESPONSE_SCHEMA
 
+# The tool the Anthropic planner was forced to call before it moved to
+# structured outputs; still read from recorded traces.
+_LEGACY_PLAN_TOOL = "submit_cutmachine_plan"
 
 S1 = "01K40000000000000000000001"
 S2 = "01K40000000000000000000002"
@@ -166,8 +169,14 @@ def _raw_model_output(backend: str, response_text: str | None) -> Any:
             return response
     blocks = response.get("content", []) if isinstance(response, dict) else []
     for block in blocks if isinstance(blocks, list) else []:
-        if (isinstance(block, dict) and block.get("type") == "tool_use" and
-                block.get("name") == AnthropicPlanner.TOOL_NAME):
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "text":
+            return block.get("text")
+        # Traces recorded before structured outputs (eval-trace.json) carry
+        # the plan as the input of a forced tool call.
+        if (block.get("type") == "tool_use" and
+                block.get("name") == _LEGACY_PLAN_TOOL):
             return block.get("input")
     return response
 

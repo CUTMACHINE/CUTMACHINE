@@ -347,6 +347,15 @@ struct EnumNames<TransitionAlignment> {
         };
 };
 
+// Issue #398.
+template <>
+struct EnumNames<AudioFadeCurve> {
+    static constexpr std::pair<AudioFadeCurve, std::string_view> kNames[] = {
+        {AudioFadeCurve::Linear, "linear"},
+        {AudioFadeCurve::EqualPower, "equal_power"},
+    };
+};
+
 // R1 -- docs/roadmap/REEL-2026-09.md.
 template <>
 struct EnumNames<FramingMode> {
@@ -594,6 +603,12 @@ struct DocumentTable<DocumentClip> {
         Field("audio_gain_db", &DocumentClip::audio_gain_db).Since(7),
         Field("audio_fade_in", &DocumentClip::audio_fade_in).Since(7),
         Field("audio_fade_out", &DocumentClip::audio_fade_out).Since(7),
+        // Issue #398 -- written only on a fade that is not linear, so a
+        // document without one keeps its version and every byte it had.
+        Field("audio_fade_in_curve", &DocumentClip::audio_fade_in_curve)
+            .OmittedWhenDefault(),
+        Field("audio_fade_out_curve", &DocumentClip::audio_fade_out_curve)
+            .OmittedWhenDefault(),
         // MOTION-2026-09 M4 -- spelled only on a motion clip, so a document
         // without one keeps every byte it had. Motion props are a motion
         // value, decimals as written (DocumentFormat.cc).
@@ -797,7 +812,6 @@ struct DocumentTable<LibraryMedia> {
         Field("id", &LibraryMedia::id), Field("path", &LibraryMedia::path),
         Field("filename", &LibraryMedia::filename),
         Field("bin_id", &LibraryMedia::bin_id).OmittedWhenEmpty(),
-        Field("proxy_path", &LibraryMedia::proxy_path).OmittedWhenEmpty(),
         Field("codec", &LibraryMedia::codec)
             .PresenceRecordedIn(&LibraryMedia::metadata_complete),
         CarriedBy("codec", &LibraryMedia::metadata_complete),

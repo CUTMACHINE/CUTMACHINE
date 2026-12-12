@@ -73,6 +73,7 @@ bool PrepareUiSmokeProject(std::string& error);
 @interface AppDelegate (UiSmoke)
 - (void)runUiSmokeTests;
 - (void)runUiSmokeAgentJournalScenario;
+- (void)runUiSmokeAgentRelayScenario;
 - (void)finishUiSmokeTests;
 - (void)runPlayProbe;
 - (void)runPlayProbePerf7Phases;

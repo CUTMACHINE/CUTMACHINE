@@ -1,5 +1,7 @@
 #include "MetalUiAtlas.h"
 
+#include "MetalGlyphs.h"
+
 #import <AppKit/AppKit.h>
 #import <CoreText/CoreText.h>
 
@@ -60,6 +62,19 @@ struct AtlasPacker {
         x += width + 1;
         row_height = std::max(row_height, height);
         return true;
+    }
+};
+
+constexpr char32_t kSoftHyphen = 0x00AD;
+
+// Releases a Core Text font it owns when it goes out of scope.
+struct ScopedFont {
+    CTFontRef font = nullptr;
+    ScopedFont() = default;
+    ScopedFont(const ScopedFont&) = delete;
+    ScopedFont& operator=(const ScopedFont&) = delete;
+    ~ScopedFont() {
+        if (font) CFRelease(font);
     }
 };
 
@@ -152,13 +167,34 @@ bool MetalUiAtlas::Initialize(id<MTLDevice> device) {
                                           CTFontGetDescent(font) +
                                           CTFontGetLeading(font))) +
             kPadding * 2;
-        for (UniChar character = 0x20; character <= 0xff; ++character) {
+        // MetalGlyphs.h: Latin-1 and what French and Latin-script names add,
+        // all in the Basic Multilingual Plane, one UTF-16 unit each.
+        for (const char32_t point : ui::metal_glyphs::AtlasCodePoints()) {
+            if (point == kSoftHyphen) continue;
+            UniChar character = static_cast<UniChar>(point);
             CGGlyph glyph = 0;
+            CTFontRef drawing = font;
+            ScopedFont fallback;
             if (!CTFontGetGlyphsForCharacters(font, &character, &glyph, 1) ||
-                glyph == 0)
-                continue;
+                glyph == 0) {
+                // A few characters of the set are missing from the system
+                // faces (SF Mono has no ĸ ŉ Ŋ ŋ ſ and no thin spaces, neither
+                // face has ― or ‛): Core Text's cascade names the face that
+                // draws them, as a text view would, at the same size.
+                CFStringRef single =
+                    CFStringCreateWithCharacters(nullptr, &character, 1);
+                fallback.font =
+                    CTFontCreateForString(font, single, CFRangeMake(0, 1));
+                CFRelease(single);
+                if (!fallback.font ||
+                    !CTFontGetGlyphsForCharacters(fallback.font, &character,
+                                                  &glyph, 1) ||
+                    glyph == 0)
+                    continue;
+                drawing = fallback.font;
+            }
             CGSize advance = {};
-            CTFontGetAdvancesForGlyphs(font, kCTFontOrientationHorizontal,
+            CTFontGetAdvancesForGlyphs(drawing, kCTFontOrientationHorizontal,
                                        &glyph, &advance, 1);
             const size_t cellWidth =
                 static_cast<size_t>(std::ceil(std::max(1.0, advance.width))) +
@@ -183,10 +219,12 @@ bool MetalUiAtlas::Initialize(id<MTLDevice> device) {
             CGContextSetGrayFillColor(context, 1.0, 1.0);
             CGContextSetTextDrawingMode(context, kCGTextFill);
             CGContextSetTextMatrix(context, CGAffineTransformIdentity);
+            // The base face's descent: a fallback glyph sits on the same
+            // baseline as its neighbours.
             const CGPoint position{
                 static_cast<CGFloat>(kPadding),
                 static_cast<CGFloat>(kPadding) + CTFontGetDescent(font)};
-            CTFontDrawGlyphs(font, &glyph, &position, 1, context);
+            CTFontDrawGlyphs(drawing, &glyph, &position, 1, context);
             CGContextRelease(context);
 
             // Keep CGBitmapContext's storage order. The shader maps v0 to the
@@ -268,6 +306,18 @@ void MetalUiAtlas::AppendTextQuads(const MetalText& text,
                              : std::numeric_limits<double>::infinity();
     for (NSUInteger index = 0; index < string.length; ++index) {
         UniChar character = [string characterAtIndex:index];
+        // A character outside the Basic Multilingual Plane (an emoji) is two
+        // UTF-16 units: one « ? » for both.
+        if (CFStringIsSurrogateHighCharacter(character) &&
+            index + 1 < string.length &&
+            CFStringIsSurrogateLowCharacter(
+                [string characterAtIndex:index + 1])) {
+            ++index;
+            character = '?';
+        }
+        // A soft hyphen shows only where a line breaks, and these labels
+        // never break: it draws nothing.
+        if (character == kSoftHyphen) continue;
         GlyphKey key{text.face, text.bold, pointSize, character};
         auto found = impl_->glyphs.find(key);
         if (found == impl_->glyphs.end()) {

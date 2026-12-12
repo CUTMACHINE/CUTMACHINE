@@ -2,6 +2,7 @@
 
 #include "Json.h"
 #include "McpProjectBackend.h"
+#include "McpRequest.h"
 
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -66,7 +67,8 @@ bool WriteAll(int fd, const std::string& data) {
     return true;
 }
 
-// One JSON-RPC message per line, as over stdio.
+// One JSON-RPC message per line, as over stdio: what the relay reads of
+// the app, on the relay's own thread.
 class LineReader {
 public:
     explicit LineReader(int fd) : fd_(fd) {}
@@ -92,6 +94,53 @@ private:
     int fd_;
     std::string buffer_;
 };
+
+// #423 -- what a relay says first to the app's endpoint: that it forwards
+// to its client the notifications the app writes before an answer
+// (notifications/progress). A relay built before it reads the first line
+// after a request as its answer, so the endpoint writes none to it.
+constexpr char kRelayHello[] =
+    R"({"jsonrpc":"2.0","method":"notifications/cutmachine/relay",)"
+    R"("params":{"forwards_notifications":true}})";
+
+bool IsRelayHello(const std::string& line) {
+    if (line.find("notifications/cutmachine/relay") == std::string::npos)
+        return false;
+    Value message;
+    std::string error;
+    if (!Value::Parse(line, message, error) || !message.IsObject())
+        return false;
+    const Value* method = message.Find("method");
+    return method != nullptr && method->IsString() &&
+           method->AsString() == "notifications/cutmachine/relay" &&
+           message.Find("id") == nullptr;
+}
+
+// Whether a line the app wrote is a notification for the client, rather
+// than the answer the relay waits for.
+bool IsNotificationLine(const std::string& line) {
+    if (line.find("\"method\"") == std::string::npos) return false;
+    Value message;
+    std::string error;
+    return Value::Parse(line, message, error) && message.IsObject() &&
+           message.Find("method") != nullptr && message.Find("id") == nullptr;
+}
+
+// What the endpoint answers for a request the client cancelled before it
+// was served: the relay waits for an answer to each request it sends, and
+// drops this one.
+std::string CancelledAnswer(const Value* id) {
+    Value answer = Value::MakeObject();
+    answer.Set("jsonrpc", Value::MakeString("2.0"));
+    answer.Set("id", id != nullptr ? *id : Value::MakeNull());
+    Value error = Value::MakeObject();
+    error.Set("code", Value::MakeInt(-32800));
+    error.Set("message",
+              Value::MakeString("the client cancelled this request before it "
+                                "was served"));
+    answer.Set("error", std::move(error));
+    return answer.Dump();
+}
 
 bool IsBlank(const std::string& line) {
     return line.find_first_not_of(" \t") == std::string::npos;
@@ -126,6 +175,8 @@ bool ReadMessage(const std::string& line, Message& message) {
 }
 
 // The client-side end of a relay: one connection to the app's endpoint.
+// Connected, closed and read on the relay's thread; written from it and,
+// for a cancellation, from the thread reading the client (#423).
 class AppLink {
 public:
     ~AppLink() { Close(); }
@@ -146,24 +197,48 @@ public:
             return false;
         }
         IgnoreSigPipe(fd);
-        fd_ = fd;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            fd_ = fd;
+        }
         reader_ = std::make_unique<LineReader>(fd);
+        // #423 -- before anything else: notifications are forwarded.
+        if (!Send(kRelayHello)) {
+            error = "the app's endpoint closed the connection";
+            Close();
+            return false;
+        }
         return true;
     }
-    bool Connected() const { return fd_ >= 0; }
-    bool Send(const std::string& line) {
-        return Connected() && WriteAll(fd_, line + "\n");
+    bool Connected() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return fd_ >= 0;
     }
-    bool Receive(std::string& line) {
-        return Connected() && reader_->Next(line);
+    bool Send(const std::string& line) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return fd_ >= 0 && WriteAll(fd_, line + "\n");
+    }
+    // The next line the app writes that is not a notification: the answer
+    // to the line sent. Each notification before it goes to `forward`
+    // (progress, for the client), or nowhere.
+    bool Receive(std::string& line,
+                 const std::function<void(const std::string&)>& forward = {}) {
+        if (!Connected()) return false;
+        while (reader_->Next(line)) {
+            if (!IsNotificationLine(line)) return true;
+            if (forward) forward(line);
+        }
+        return false;
     }
     void Close() {
+        std::lock_guard<std::mutex> lock(mutex_);
         if (fd_ >= 0) ::close(fd_);
         fd_ = -1;
         reader_.reset();
     }
 
 private:
+    mutable std::mutex mutex_;
     int fd_ = -1;
     std::unique_ptr<LineReader> reader_;
 };
@@ -275,24 +350,6 @@ McpDeltaSummary SummarizeMcpDelta(const Value& delta) {
     return summary;
 }
 
-bool McpToolClassActs(McpToolClass toolClass) {
-    switch (toolClass) {
-        case McpToolClass::Analysis:
-        case McpToolClass::JournaledEdit:
-        case McpToolClass::ProjectEdit:
-        case McpToolClass::FileWrite:
-        case McpToolClass::Unjournaled:
-        case McpToolClass::External:
-            return true;
-        case McpToolClass::Unclassified:
-        case McpToolClass::Read:
-        case McpToolClass::Session:
-        case McpToolClass::ExternalRead:
-            return false;
-    }
-    return false;
-}
-
 std::string McpEndpointFilePath(const std::string& projectPath) {
     return (std::filesystem::path(projectPath + ".lock") / kEndpointFileName)
         .string();
@@ -401,6 +458,7 @@ bool McpEndpoint::Start(const std::string& socketPath, std::string& error) {
         return false;
     }
     socket_path_ = socketPath;
+    server_.Session().ResumeTaskWaits();
     listen_fd_.store(fd);
     running_.store(true);
     accept_thread_ = std::thread([this] { AcceptLoop(); });
@@ -546,21 +604,48 @@ void McpEndpoint::Serve(int connection, uint64_t id) {
     Event connected;
     connected.kind = Event::Kind::Connected;
     connected.connection = id;
-    LineReader reader(connection);
+    // #423 -- the answers from this thread, a call's progress from whichever
+    // thread reports it: one line at a time.
+    std::mutex writeMutex;
+    const auto write = [connection, &writeMutex](const std::string& line) {
+        std::lock_guard<std::mutex> lock(writeMutex);
+        return WriteAll(connection, line + "\n");
+    };
+    // Notifications only once the relay said it forwards them.
+    McpRequestChannel channel;
+    // Read on a thread of its own, so that a cancellation reaches the call
+    // it cancels while that call runs.
+    McpLineReader lines(connection, [&channel](const std::string& line) {
+        channel.Receive(line);
+    });
     std::string line;
-    while (reader.Next(line)) {
+    while (lines.Pop(line)) {
+        ScopedMcpMessage served(channel, line);
         if (IsBlank(line)) continue;
         if (!announced) {
             announced = true;
             Notify(connected);
         }
+        if (IsRelayHello(line)) {
+            channel.SetNotify([write](const std::string& notification) {
+                write(notification);
+            });
+            continue;
+        }
         Message message;
         ReadMessage(line, message);
+        // Cancelled before its turn: not run, but answered, since the relay
+        // waits for an answer to each request it sends.
+        if (message.id != nullptr && !message.method.empty() &&
+            channel.WasCancelled(McpRequestKey(*message.id))) {
+            if (!write(CancelledAnswer(message.id))) break;
+            continue;
+        }
         std::string response;
         bool answered = false;
         std::vector<Event> calls;
         {
-            std::lock_guard<std::mutex> lock(serve_mutex_);
+            std::unique_lock<std::mutex> lock(serve_mutex_);
             serving_connection_ = id;
             serving_shown_timeline_.clear();
             // PRD25 -- the timeline the window shows as a call that can
@@ -575,12 +660,24 @@ void McpEndpoint::Serve(int connection, uint64_t id) {
                 if (backend_.ReadEditorView(view, ignored))
                     serving_shown_timeline_ = view.timeline_id;
             }
-            answered = server_.HandleJsonRpc(line, response);
+            const auto waiter = [&](const std::function<void()>& wait) {
+                // A batch may already have calls to report. Keep this
+                // request's observer context while another connection runs.
+                const uint64_t savedConnection = serving_connection_;
+                std::string shown = std::move(serving_shown_timeline_);
+                std::vector<Event> savedCalls = std::move(serving_calls_);
+                McpWaitWithoutLock(lock, wait);
+                serving_connection_ = savedConnection;
+                serving_shown_timeline_ = std::move(shown);
+                serving_calls_ = std::move(savedCalls);
+            };
+            answered = server_.HandleJsonRpc(line, response, waiter, &channel);
             calls.swap(serving_calls_);
         }
-        if (answered && !WriteAll(connection, response + "\n")) break;
+        if (answered && !write(response)) break;
         for (const Event& call : calls) Notify(call);
     }
+    lines.Stop();
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         connections_.erase(
@@ -598,6 +695,7 @@ void McpEndpoint::Serve(int connection, uint64_t id) {
 
 void McpEndpoint::Shutdown(bool join) {
     if (!running_.exchange(false)) return;
+    server_.Session().InterruptTaskWaits();
     const int fd = listen_fd_.exchange(-1);
     if (fd >= 0) {
         ::shutdown(fd, SHUT_RDWR);
@@ -644,24 +742,47 @@ int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
     // after it: the app's server has not met this client yet.
     std::string initializeLine;
 
+    std::mutex writeMutex;
     const auto write = [&](const std::string& answer) {
+        std::lock_guard<std::mutex> lock(writeMutex);
         const std::string line = answer + "\n";
         return std::fwrite(line.data(), 1, line.size(), output) ==
                    line.size() &&
                std::fflush(output) == 0;
     };
+    // The app's notifications for the client (a call's progress), written
+    // as they come; a failed write shows on the answer that follows.
+    const auto forward = [&write](const std::string& notification) {
+        write(notification);
+    };
+    // #423 -- the requests this server serves itself, before the relay
+    // starts or after the app went away.
+    McpRequestChannel local(forward);
+    using SendResult = McpRequestChannel::SendResult;
+    // The client is read on a thread of its own. A cancellation is applied
+    // as it is read: to a call served here, and, sent on at once, to the
+    // call the app is running. The line itself is not served again below.
+    McpLineReader lines(input, [&](const std::string& line) {
+        if (local.Receive(line)) {
+            app.Send(line);
+        }
+    });
 
-    char* buffer = nullptr;
-    size_t capacity = 0;
-    ssize_t length = 0;
     int status = 0;
-    while ((length = getline(&buffer, &capacity, input)) != -1) {
-        std::string line(buffer, static_cast<size_t>(length));
-        while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
-            line.pop_back();
+    std::string line;
+    while (lines.Pop(line)) {
+        ScopedMcpMessage servedMessage(local, line);
         if (IsBlank(line)) continue;
+        std::string cancelled;
+        if (ReadMcpCancellation(line, cancelled)) continue;
         Message message;
         ReadMessage(line, message);
+        const std::string key = message.id != nullptr && !message.method.empty()
+                                    ? McpRequestKey(*message.id)
+                                    : std::string();
+        // The client gave up on it before it was sent: neither sent nor
+        // answered.
+        if (local.WasCancelled(key)) continue;
 
         // PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. The app's
         // server serves the whole catalog. A server started with a profile
@@ -677,10 +798,18 @@ int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
               !served.Offers(message.tool)))) {
             if (message.method == "initialize") {
                 std::string dropped;
-                if (!app.Send(line) || !app.Receive(dropped)) app.Close();
+                const SendResult sent =
+                    local.Send(key, [&] { return app.Send(line); });
+                if (sent == SendResult::Cancelled) {
+                    continue;
+                }
+                if (sent == SendResult::Failed || !app.Receive(dropped)) {
+                    app.Close();
+                }
             }
             std::string answer;
-            if (server.HandleJsonRpc(line, answer) && !write(answer)) {
+            if (server.HandleJsonRpc(line, answer, {}, &local) &&
+                !local.WasCancelled(key) && !write(answer)) {
                 status = 1;
                 break;
             }
@@ -696,15 +825,24 @@ int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
             // would be read as the next call's.
             const bool answered = McpJsonRpcGetsAnswer(line);
             std::string answer;
-            if (app.Send(line) && (!answered || app.Receive(answer))) {
-                if (answered && !write(answer)) {
+            const SendResult sent =
+                local.Send(key, [&] { return app.Send(line); });
+            if (sent == SendResult::Cancelled) {
+                continue;
+            }
+            if (sent == SendResult::Sent &&
+                (!answered || app.Receive(answer, forward))) {
+                // #423 -- the answer to a call the client cancelled meanwhile
+                // is read, so that the next answer is the next call's, and
+                // dropped.
+                if (answered && !local.WasCancelled(key) && !write(answer)) {
                     status = 1;
                     break;
                 }
                 continue;
             }
             app.Close();
-            if (!answered) continue;
+            if (!answered || local.WasCancelled(key)) continue;
             if (!write(AppClosedAnswer(message))) {
                 status = 1;
                 break;
@@ -727,18 +865,25 @@ int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
                 app.Connect(socketPath, detail)) {
                 std::string discarded;
                 std::string answer;
-                const bool relayed =
+                const bool ready =
                     (initializeLine.empty() ||
                      (app.Send(initializeLine) && app.Receive(discarded))) &&
                     app.Send(
-                        R"({"jsonrpc":"2.0","method":"notifications/initialized"})") &&
-                    app.Send(line) && app.Receive(answer);
-                if (relayed) {
-                    if (!write(answer)) {
-                        status = 1;
-                        break;
+                        R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+                if (ready) {
+                    const SendResult sent =
+                        local.Send(key, [&] { return app.Send(line); });
+                    if (sent == SendResult::Cancelled) {
+                        continue;
                     }
-                    continue;
+                    if (sent == SendResult::Sent &&
+                        app.Receive(answer, forward)) {
+                        if (!local.WasCancelled(key) && !write(answer)) {
+                            status = 1;
+                            break;
+                        }
+                        continue;
+                    }
                 }
                 // The app went away between its announcement and now: its
                 // lock is stale, and opening here reclaims it.
@@ -747,13 +892,15 @@ int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
         }
 
         std::string response;
-        if (!server.HandleJsonRpc(line, response)) continue;
+        if (!server.HandleJsonRpc(line, response, {}, &local)) continue;
+        // Cancelled while it ran: the client expects no answer.
+        if (local.WasCancelled(key)) continue;
         if (!write(response)) {
             status = 1;
             break;
         }
     }
-    std::free(buffer);
-    if (status == 0 && std::ferror(input) != 0) status = 1;
+    lines.Stop();
+    if (status == 0 && lines.Failed()) status = 1;
     return status;
 }

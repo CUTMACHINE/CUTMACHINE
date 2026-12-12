@@ -1,5 +1,6 @@
 #include "MotionVideo.h"
 
+#include "FileIdentity.h"
 #include "Ulid.h"
 
 #include <algorithm>
@@ -130,6 +131,49 @@ bool CheckDestination(const MotionVideoItem& item,
 }
 
 }  // namespace
+
+bool MotionVideoSourceGuard::CheckPath(const std::string& source,
+                                       MotionError& error) {
+    if (source.empty() || checked_.count(source) != 0) return true;
+    std::filesystem::path path(source);
+    if (path.is_relative()) path = directory_ / path;
+    for (const MotionVideoItem& item : items_) {
+        if (file_identity::SameFile(path, item.output_path)) {
+            return Invalid(error,
+                           "export destination cannot replace "
+                           "source media: '" +
+                               source + "'");
+        }
+    }
+    checked_.insert(source);
+    return true;
+}
+
+bool MotionVideoSourceGuard::CheckNode(const MotionEvaluatedNode& node,
+                                       MotionError& error) {
+    if (!CheckPath(node.image_source, error) ||
+        !CheckPath(node.media.src, error))
+        return false;
+    for (const auto& child : node.children)
+        if (!CheckNode(child, error)) return false;
+    for (const auto& child : node.instance_root)
+        if (!CheckNode(child, error)) return false;
+    return true;
+}
+
+bool MotionVideoSourceGuard::Check(const MotionFrame& frame,
+                                   MotionError& error) {
+    if (!checked_project_) {
+        // Unused project media are still inputs of future renders.
+        for (const auto& media : reach_.media_paths)
+            if (!CheckPath(media.second, error)) return false;
+        checked_project_ = true;
+    }
+    if (!CheckNode(frame.root, error)) return false;
+    for (const auto& sample : frame.motion_blur)
+        if (!CheckNode(sample, error)) return false;
+    return true;
+}
 
 bool ValidMotionLoudness(const MotionVideoOptions& options,
                          MotionError& error) {

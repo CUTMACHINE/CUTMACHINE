@@ -5,6 +5,10 @@
 // Moved out of main.mm unchanged.
 
 #include "AppDelegatePrivate.h"
+#include "TranscriptionTasks.h"
+#include "WindowCommands.h"
+
+namespace transcription_tasks = ui::transcription_tasks;
 
 @implementation AppDelegate (MediaTasks)
 
@@ -53,28 +57,22 @@
     const std::string stored = StoredMediaPath(
         std::filesystem::path(panel.URL.fileSystemRepresentation ?: ""), base);
     auto result = std::make_shared<RelinkProbeResult>();
-    result->media.id = mediaId;
-    result->media.path = stored;
-    result->media.filename = absolute.filename().string();
     const Document snapshot = self.state->document;
     const Ulid taskId = self.state->mediaTasks->Enqueue(
-        MediaTaskKind::Relink, "Relink " + existing->filename,
-        [absolute, mediaId, snapshot, result](MediaTaskContext& context,
-                                              std::string& taskError) {
+        MediaTaskKind::Relink, "Reconnexion " + existing->filename,
+        [absolute, stored, mediaId, snapshot, result](MediaTaskContext& context,
+                                                      std::string& taskError) {
             if (context.Cancelled()) {
                 taskError = "relink cancelled";
                 return false;
             }
             context.SetProgress(0.1, "Analyse du remplacement");
-            if (!ProbeMediaMetadata(absolute.string(), result->media,
-                                    taskError)) {
+            // DC3 -- MediaRelink.h, with the batch's.
+            if (!ReadRelinkReplacement(snapshot, mediaId, absolute, stored,
+                                       result->media, taskError)) {
                 result->error = taskError;
                 return false;
             }
-            // COLOR-T -- the file moves; how its picture is read does not.
-            if (const LibraryMedia* original =
-                    snapshot.FindLibraryMedia(mediaId))
-                KeepMediaReading(*original, result->media);
             if (context.Cancelled()) {
                 taskError = "relink cancelled";
                 return false;
@@ -133,98 +131,18 @@
     const std::filesystem::path base = projectPath.parent_path();
     auto result = std::make_shared<BatchRelinkResult>();
     const Ulid taskId = self.state->mediaTasks->Enqueue(
-        MediaTaskKind::Relink, "Relink dossier " + folder.filename().string(),
+        MediaTaskKind::Relink,
+        "Reconnexion du dossier " + folder.filename().string(),
         [folder, base, snapshot, offlineIds, result](MediaTaskContext& context,
                                                      std::string& taskError) {
-            const auto keyFor = [](std::string value) {
-                std::transform(
-                    value.begin(), value.end(), value.begin(),
-                    [](unsigned char character) {
-                        return static_cast<char>(std::tolower(character));
-                    });
-                return value;
-            };
-            std::map<std::string, std::vector<std::filesystem::path>> files;
-            std::error_code scanError;
-            std::filesystem::recursive_directory_iterator iterator(
-                folder,
-                std::filesystem::directory_options::skip_permission_denied,
-                scanError),
-                end;
-            while (!scanError && iterator != end) {
-                if (context.Cancelled()) {
-                    taskError = "batch relink cancelled";
-                    return false;
-                }
-                std::error_code fileError;
-                if (IsVolumeSystemDirectory(iterator->path()))
-                    iterator.disable_recursion_pending();
-                else if (iterator->is_regular_file(fileError) && !fileError &&
-                         !IsVolumeLitter(iterator->path()))
-                    files[keyFor(iterator->path().filename().string())]
-                        .push_back(iterator->path());
-                iterator.increment(scanError);
-            }
-            if (scanError) {
-                taskError =
-                    "unable to scan relink folder: " + scanError.message();
-                return false;
-            }
-            for (size_t index = 0; index < offlineIds.size(); ++index) {
-                if (context.Cancelled()) {
-                    taskError = "batch relink cancelled";
-                    return false;
-                }
-                const LibraryMedia* original =
-                    snapshot.FindLibraryMedia(offlineIds[index]);
-                if (!original) continue;
-                const auto found = files.find(keyFor(original->filename));
-                if (found == files.end()) {
-                    ++result->unmatched;
-                } else if (found->second.size() != 1) {
-                    ++result->ambiguous;
-                } else {
-                    std::error_code canonicalError;
-                    const std::filesystem::path absolute =
-                        std::filesystem::weakly_canonical(found->second.front(),
-                                                          canonicalError);
-                    if (canonicalError) {
-                        ++result->incompatible;
-                        result->last_error = canonicalError.message();
-                    } else {
-                        const std::string stored =
-                            StoredMediaPath(found->second.front(), base);
-                        LibraryMedia replacement;
-                        replacement.id = original->id;
-                        replacement.path = stored;
-                        replacement.filename = absolute.filename().string();
-                        std::string probeError;
-                        const bool probed = ProbeMediaMetadata(
-                            absolute.string(), replacement, probeError);
-                        // COLOR-T -- as the single relink does.
-                        if (probed) KeepMediaReading(*original, replacement);
-                        if (!probed ||
-                            !ValidateRelinkCandidate(snapshot, original->id,
-                                                     replacement, probeError)) {
-                            ++result->incompatible;
-                            result->last_error = probeError;
-                        } else {
-                            result->replacements.push_back(
-                                {original->id, std::move(replacement), stored});
-                        }
-                    }
-                }
-                context.SetProgress(
-                    static_cast<double>(index + 1) / offlineIds.size(),
-                    original->filename);
-            }
-            return true;
+            // DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The search is the
+            // engine's (MediaRelink.h), tested without the window.
+            return SearchRelinkFolder(snapshot, offlineIds, folder, base,
+                                      context, *result, taskError);
         });
     self.state->pendingBatchRelinks.emplace(taskId, PendingBatchRelink{result});
-    self.binSummaryLabel.stringValue =
-        [NSString stringWithFormat:@"Recherche de %lu média%@ offline…",
-                                   (unsigned long)offlineIds.size(),
-                                   offlineIds.size() == 1 ? @"" : @"s"];
+    self.binSummaryLabel.stringValue = CMStringFromUtf8(
+        ui::media_tasks::BatchRelinkSearchLine(offlineIds.size()));
     [self refreshMediaTaskStatus];
 }
 
@@ -256,9 +174,13 @@
     panel.allowedContentTypes = @[ [UTType typeWithFilenameExtension:@"srt"] ];
     if ([panel runModal] != NSModalResponseOK || !panel.URL) return;
 
-    std::vector<SubtitleCue> cues;
+    // DC3 -- the file read and its track above every other one
+    // (WindowCommands.h).
+    ui::window_commands::SubtitleImport plan;
     std::string message;
-    if (!LoadSrt(panel.URL.fileSystemRepresentation ?: "", cues, message)) {
+    if (!ui::window_commands::PlanSubtitleImport(
+            self.state->document, panel.URL.fileSystemRepresentation ?: "",
+            plan, message)) {
         NSAlert* alert = [NSAlert new];
         alert.alertStyle = NSAlertStyleCritical;
         alert.messageText = @"Import SRT impossible";
@@ -267,12 +189,9 @@
         [alert runModal];
         return;
     }
-    int32_t trackIndex = 0;
-    for (const DocumentTrack& track : self.state->document.sequence.tracks)
-        trackIndex = std::max(trackIndex, track.index + 1);
     EditError error = EditError::None;
-    AddTrackOperation operation = BuildSubtitleTrackEdit(cues, trackIndex);
-    if (![self applyAndPersistTimelineOperation:Operation{std::move(operation)}
+    if (![self applyAndPersistTimelineOperation:Operation{
+                                                    std::move(plan.operation)}
                                           error:error
                                         message:message]) {
         NSAlert* alert = [NSAlert new];
@@ -285,11 +204,8 @@
     }
     [self refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
     self.state->overlayDirty = true;
-    self.infoLabel.stringValue =
-        [NSString stringWithFormat:@"%lu sous-titre%@ importé%@",
-                                   (unsigned long)cues.size(),
-                                   cues.size() == 1 ? @"" : @"s",
-                                   cues.size() == 1 ? @"" : @"s"];
+    self.infoLabel.stringValue = CMStringFromUtf8(
+        ui::window_commands::SubtitlesImportedLine(plan.cues.size()));
 }
 
 - (BOOL)importMediaURLs:(NSArray<NSURL*>*)urls intoBin:(NSString*)binId {
@@ -418,35 +334,18 @@
     NSString* modelPath = [self transcriptionModelPath];
     if (!modelPath) return;
 
-    const bool hasSolo =
-        std::any_of(self.state->document.sequence.tracks.begin(),
-                    self.state->document.sequence.tracks.end(),
-                    [](const DocumentTrack& track) {
-                        return track.kind == "audio" && track.solo;
-                    });
-    std::set<Ulid> mediaIds;
-    for (const DocumentTrack& track : self.state->document.sequence.tracks) {
-        if (track.kind != "audio" || track.muted || (hasSolo && !track.solo))
-            continue;
-        for (const DocumentClip& clip : track.clips) {
-            // A disabled clip is not heard (ClipEnabled.h).
-            if (!ClipIsHeard(clip)) continue;
-            const LibraryMedia* media =
-                self.state->document.FindLibraryMedia(clip.source_id);
-            if (media && media->has_audio) mediaIds.insert(clip.source_id);
-        }
-    }
+    const std::set<Ulid> mediaIds =
+        transcription_tasks::HeardTimelineMedia(self.state->document);
     if (mediaIds.empty()) {
         self.binSummaryLabel.stringValue =
             @"La timeline ne contient aucune piste audio active.";
         return;
     }
-    for (const auto& pending : self.state->pendingTranscriptions) {
-        if (mediaIds.count(pending.second.media_id)) {
-            self.binSummaryLabel.stringValue =
-                @"Une source de cette timeline est déjà en transcription.";
-            return;
-        }
+    if (transcription_tasks::AnyTranscriptionOf(
+            self.state->pendingTranscriptions, mediaIds)) {
+        self.binSummaryLabel.stringValue =
+            @"Une source de cette timeline est déjà en transcription.";
+        return;
     }
 
     const Ulid batchId = GenerateUlid();
@@ -455,8 +354,6 @@
     batch.hesitations = frenchVerbatim;
     const std::filesystem::path projectPath = std::filesystem::absolute(
         std::filesystem::path(self.documentPath.UTF8String ?: ""));
-    const std::filesystem::path transcriptDirectory =
-        projectPath.parent_path() / ".cutmachine" / "transcripts";
     WhisperSettings requestedSettings;
     requestedSettings.whisper_model_path = modelPath.UTF8String ?: "";
     if (frenchVerbatim) {
@@ -481,14 +378,10 @@
         knownSettings.whisper_model_path = known->model_path;
     }
     for (const Ulid& mediaId : mediaIds) {
-        const std::filesystem::path cachedPath =
-            transcriptDirectory / (mediaId + ".json");
-        Transcript cached;
-        std::string cacheError;
-        if (known &&
-            LoadAudioTranscript(cachedPath.string(), cached, cacheError) &&
-            TranscriptCacheMatches(cached, mediaId, knownSettings)) {
-            batch.transcript_paths.emplace(mediaId, cachedPath);
+        if (const std::optional<std::filesystem::path> cachedPath =
+                transcription_tasks::MatchingCachedTranscript(
+                    projectPath, mediaId, known ? &knownSettings : nullptr)) {
+            batch.transcript_paths.emplace(mediaId, *cachedPath);
             continue;
         }
         NSString* identifier = [NSString stringWithUTF8String:mediaId.c_str()];
@@ -516,12 +409,10 @@
     self.state->pendingTimelineTranscriptions.emplace(batchId,
                                                       std::move(batch));
     self.binSummaryLabel.stringValue =
-        cachedOnly
-            ? @"Transcripts en cache · création de S1…"
-            : [NSString stringWithFormat:@"Transcription de la timeline · %lu "
-                                          "source%@…",
-                                         (unsigned long)mediaIds.size(),
-                                         mediaIds.size() == 1 ? @"" : @"s"];
+        cachedOnly ? @"Transcripts en cache · création de S1…"
+                   : CMStringFromUtf8(
+                         transcription_tasks::TimelineTranscriptionStartLine(
+                             mediaIds.size()));
 }
 
 - (Ulid)enqueueTranscriptionForMediaIdentifier:(NSString*)identifier
@@ -550,7 +441,7 @@
     if (input.is_relative()) input = base / input;
     input = input.lexically_normal();
     const std::filesystem::path output =
-        base / ".cutmachine" / "transcripts" / (mediaId + ".json");
+        transcription_tasks::TranscriptPath(projectPath, mediaId);
     const bool reuse = reuseCache;
     const bool euh = hesitations;
     const whisper_model_setting::HesitationsFacts facts =
@@ -626,11 +517,6 @@
     input = input.lexically_normal();
     const std::filesystem::path output =
         base / ".cutmachine" / "proxies" / (mediaId + ".mov");
-    std::error_code error;
-    std::string stored = std::filesystem::relative(output, base, error)
-                             .lexically_normal()
-                             .string();
-    if (error) stored = output.string();
     ProxySettings settings;
     const Ulid taskId = self.state->mediaTasks->Enqueue(
         MediaTaskKind::Proxy, "Proxy " + media->filename,
@@ -639,8 +525,7 @@
             return GenerateMediaProxy(input.string(), output.string(), duration,
                                       settings, context, taskError);
         });
-    self.state->pendingProxies.emplace(
-        taskId, PendingProxy{mediaId, output, std::move(stored)});
+    self.state->pendingProxies.emplace(taskId, PendingProxy{mediaId, output});
     self.binSummaryLabel.stringValue =
         [NSString stringWithFormat:@"Génération du proxy de %@…",
                                    CMStringFromUtf8(media->filename)];
@@ -652,39 +537,219 @@
     NSString* identifier = [self selectedMediaId];
     const Ulid mediaId(identifier.UTF8String ?: "");
     const LibraryMedia* media = self.state->document.FindLibraryMedia(mediaId);
-    if (!media || media->proxy_path.empty()) return;
+    if (!media) return;
     for (const auto& pending : self.state->pendingProxies)
         if (pending.second.media_id == mediaId)
             self.state->mediaTasks->Cancel(pending.first);
     const std::filesystem::path projectPath = std::filesystem::absolute(
         std::filesystem::path(self.documentPath.UTF8String ?: ""));
     const std::filesystem::path base = projectPath.parent_path();
-    const std::string previousProxyPath = media->proxy_path;
-    std::filesystem::path stored(previousProxyPath);
-    if (stored.is_relative()) stored = base / stored;
     const std::filesystem::path expected =
         base / ".cutmachine" / "proxies" / (mediaId + ".mov");
-    // Detaching is an edit (SetMediaProxyOperation), undone like any other;
-    // `media` is not read past this point, the document being replaced.
-    std::string message;
-    EditError editError = EditError::None;
-    if (![self applyAndPersistTimelineOperation:Operation {
-            SetMediaProxyOperation { mediaId, std::string() }
-        }
-                                          error:editError
-                                        message:message]) {
-        self.binSummaryLabel.stringValue =
-            [NSString stringWithFormat:@"Suppression du proxy impossible : %@",
-                                       CMStringFromUtf8(message)];
+    // #338 -- deleting a derived cache never enters the edit history.
+    std::error_code error;
+    std::filesystem::remove(expected, error);
+    if (error) {
+        self.binSummaryLabel.stringValue = @"Suppression du proxy impossible.";
         return;
-    }
-    if (stored.lexically_normal() == expected.lexically_normal()) {
-        std::error_code ignored;
-        std::filesystem::remove(expected, ignored);
     }
     [self reloadDecodeWorkers];
     [self rebuildMediaList];
     self.binSummaryLabel.stringValue = @"Proxy supprimé · original actif";
+}
+
+// IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. « Détourage » and
+// « Stabilisation » read the rush before their edit exists: the matte of the
+// people (PersonMatte.h, computed once per media and kept in the package,
+// as analyze_person_matte does), or the movement between every frame of
+// the clip (SampleClipMotion, as stabilize_clip does). The reading runs as
+// a task of the bar, which says it and can cancel it; the edit is built
+// when it ends, on the document as it is then (EffectsLibrary.h,
+// EditAfterAnalysis). A matte already computed is not read again.
+- (BOOL)startEffectAnalysis:(const ui::effects::DropEdit&)edit
+                     effect:(const ui::effects::Effect&)effect
+                     onClip:(const Ulid&)clipId {
+    const DocumentClip* clip = self.state->document.FindClip(clipId);
+    if (clip == nullptr || !self.state->mediaTasks) return NO;
+    const std::filesystem::path package =
+        std::filesystem::absolute(
+            std::filesystem::path(self.documentPath.UTF8String ?: ""))
+            .parent_path();
+    // The matte is computed for the whole rush, into one file: a second
+    // computation of the same rush would write that file at the same time
+    // (two workers), so it waits for the first, after which the drop lays
+    // the mask at once.
+    const bool matte = edit.analysis == ui::effects::DropAnalysis::PersonMatte;
+    for (const auto& pending : self.state->pendingEffectAnalyses) {
+        if (pending.second.effect_id != effect.id) continue;
+        if (pending.second.clip_id == clipId) {
+            self.infoLabel.stringValue =
+                [NSString stringWithFormat:@"%@ : déjà en cours sur ce plan",
+                                           CMStringFromUtf8(effect.title)];
+            return NO;
+        }
+        if (matte && pending.second.source.source_id == clip->source_id) {
+            self.infoLabel.stringValue =
+                [NSString stringWithFormat:@"%@ : déjà en cours sur ce rush, "
+                                           @"redéposez-le quand il sera fini",
+                                           CMStringFromUtf8(effect.title)];
+            return NO;
+        }
+    }
+    PendingEffectAnalysis pending;
+    pending.effect_id = effect.id;
+    pending.timeline_id = self.state->activeTimelineId;
+    pending.clip_id = clipId;
+    pending.source = ui::effects::AnalysedSourceOf(*clip);
+    const Document snapshot = self.state->document;
+    const LibraryMedia* media = snapshot.FindLibraryMedia(clip->source_id);
+    const std::string name =
+        media != nullptr ? media->filename : std::string("plan");
+    Ulid taskId;
+    if (edit.analysis == ui::effects::DropAnalysis::PersonMatte) {
+        if (person_matte::CurrentSegmenter() == nullptr) {
+            self.infoLabel.stringValue =
+                @"Détourage impossible : Vision n’est pas disponible";
+            return NO;
+        }
+        std::string path;
+        person_matte::Info info;
+        std::string missing;
+        if (person_matte::MatteForMedia(snapshot, package.string(),
+                                        clip->source_id, path, info, missing)) {
+            // Computed already: the mask is laid now, as any drop.
+            if (!edit.operation) return NO;
+            EditError error = EditError::None;
+            std::string message;
+            Operation operation = *edit.operation;
+            if (![self applyAndPersistTimelineOperation:std::move(operation)
+                                                  error:error
+                                                message:message]) {
+                self.infoLabel.stringValue =
+                    [NSString stringWithFormat:@"Détourage refusé : %@",
+                                               CMStringFromUtf8(message)];
+                return NO;
+            }
+            self.state->interaction->SelectClip(clipId);
+            [self updateSelectionInfo];
+            [self requestResolvedPosition:self.state->requestedPosition];
+            self.infoLabel.stringValue = CMStringFromUtf8(edit.summary);
+            self.state->overlayDirty = true;
+            return YES;
+        }
+        const Ulid mediaId = clip->source_id;
+        taskId = self.state->mediaTasks->Enqueue(
+            MediaTaskKind::PersonMatte, "Détourage " + name,
+            [snapshot, package, mediaId](MediaTaskContext& context,
+                                         std::string& taskError) {
+                person_matte::ComputeResult computed;
+                return person_matte::Compute(
+                    snapshot, package.string(), mediaId,
+                    person_matte::kQualityAccurate, std::string(),
+                    [&context](int64_t done, int64_t announced) {
+                        if (announced > 0)
+                            context.SetProgress(
+                                std::min(1.0,
+                                         static_cast<double>(done) / announced),
+                                std::to_string(done) + "/" +
+                                    std::to_string(announced));
+                        return !context.Cancelled();
+                    },
+                    computed, taskError);
+            });
+    } else if (edit.analysis == ui::effects::DropAnalysis::Stabilization) {
+        auto motion = std::make_shared<std::vector<StabilizationSample>>();
+        pending.motion = motion;
+        taskId = self.state->mediaTasks->Enqueue(
+            MediaTaskKind::Stabilization, "Stabilisation " + name,
+            [snapshot, package, clipId, motion](MediaTaskContext& context,
+                                                std::string& taskError) {
+                context.SetProgress(0.0, "Lecture du mouvement");
+                const bool read = SampleClipMotion(
+                    snapshot, package.string(), clipId, "", *motion, taskError);
+                if (read && context.Cancelled()) {
+                    taskError = "stabilisation cancelled";
+                    return false;
+                }
+                return read;
+            });
+    } else {
+        return NO;
+    }
+    self.state->pendingEffectAnalyses.emplace(taskId, std::move(pending));
+    self.infoLabel.stringValue = CMStringFromUtf8(edit.summary + "…");
+    [self refreshMediaTaskStatus];
+    return YES;
+}
+
+- (void)processCompletedEffectAnalyses {
+    if (!self.state || self.state->pendingEffectAnalyses.empty()) return;
+    std::map<Ulid, MediaTaskSnapshot> byId;
+    for (const MediaTaskSnapshot& task : self.state->mediaTasks->Snapshot())
+        byId[task.id] = task;
+    for (auto item = self.state->pendingEffectAnalyses.begin();
+         item != self.state->pendingEffectAnalyses.end();) {
+        const auto task = byId.find(item->first);
+        if (task != byId.end() &&
+            (task->second.state == MediaTaskState::Queued ||
+             task->second.state == MediaTaskState::Running)) {
+            ++item;
+            continue;
+        }
+        const PendingEffectAnalysis pending = item->second;
+        item = self.state->pendingEffectAnalyses.erase(item);
+        const ui::effects::Effect* effect =
+            ui::effects::FindEffect(pending.effect_id);
+        if (effect == nullptr) continue;
+        NSString* title = CMStringFromUtf8(effect->title);
+        if (task == byId.end() ||
+            task->second.state != MediaTaskState::Succeeded) {
+            self.infoLabel.stringValue =
+                task != byId.end() &&
+                        task->second.state == MediaTaskState::Cancelled
+                    ? [NSString stringWithFormat:@"%@ annulé", title]
+                    : [NSString
+                          stringWithFormat:@"%@ impossible : %@", title,
+                                           CMStringFromUtf8(
+                                               task != byId.end()
+                                                   ? task->second.error
+                                                   : std::string("tâche "
+                                                                 "perdue"))];
+            continue;
+        }
+        // The edit goes to the timeline it was asked on, and only while it
+        // is the one the window shows: another one's document is not here.
+        if (pending.timeline_id != self.state->activeTimelineId) {
+            self.infoLabel.stringValue = [NSString
+                stringWithFormat:@"%@ lu, mais sa timeline n’est plus "
+                                 @"ouverte : redéposez l’effet",
+                                 title];
+            continue;
+        }
+        const std::vector<StabilizationSample> none;
+        ui::effects::DropEdit edit = ui::effects::EditAfterAnalysis(
+            self.state->document, *effect, pending.clip_id, pending.source,
+            pending.motion ? *pending.motion : none);
+        if (!edit.operation) {
+            self.infoLabel.stringValue = CMStringFromUtf8(edit.refusal);
+            continue;
+        }
+        EditError error = EditError::None;
+        std::string message;
+        if (![self applyAndPersistTimelineOperation:std::move(*edit.operation)
+                                              error:error
+                                            message:message]) {
+            self.infoLabel.stringValue =
+                [NSString stringWithFormat:@"%@ refusé : %@", title,
+                                           CMStringFromUtf8(message)];
+            continue;
+        }
+        [self
+            refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
+        [self updateSelectionInfo];
+        self.infoLabel.stringValue = CMStringFromUtf8(edit.summary);
+        self.state->overlayDirty = true;
+    }
 }
 
 - (void)refreshMediaTaskStatus {
@@ -761,30 +826,11 @@
             const LibraryMedia* media =
                 self.state->document.FindLibraryMedia(item->second.media_id);
             if (media) {
-                // Attaching is an edit (SetMediaProxyOperation): the
-                // filename is read first, the document being replaced.
-                const std::string filename = media->filename;
-                std::string message;
-                EditError editError = EditError::None;
-                if ([self applyAndPersistTimelineOperation:Operation {
-                        SetMediaProxyOperation {
-                            item->second.media_id, item->second.stored_path
-                        }
-                    }
-                                                     error:editError
-                                                   message:message]) {
-                    self.binSummaryLabel.stringValue =
-                        [NSString stringWithFormat:@"Proxy prêt · %@",
-                                                   CMStringFromUtf8(filename)];
-                    reload = true;
-                } else {
-                    std::error_code ignored;
-                    std::filesystem::remove(item->second.absolute_path,
-                                            ignored);
-                    self.binSummaryLabel.stringValue = [NSString
-                        stringWithFormat:@"Proxy créé mais non attaché : %@",
-                                         CMStringFromUtf8(message)];
-                }
+                // #338 -- generation already published the cache atomically.
+                self.binSummaryLabel.stringValue = [NSString
+                    stringWithFormat:@"Proxy prêt · %@",
+                                     CMStringFromUtf8(media->filename)];
+                reload = true;
             }
         } else if (task->second.state == MediaTaskState::Cancelled) {
             self.binSummaryLabel.stringValue = @"Génération proxy annulée.";
@@ -836,7 +882,7 @@
     const std::filesystem::path output =
         base / ".cutmachine" / "waveforms" / (mediaId + ".waveform");
     const std::string label =
-        "Waveform " + (media ? media->filename : input.filename().string());
+        "Forme d'onde " + (media ? media->filename : input.filename().string());
     WaveformSettings settings;
     const Ulid taskId = self.state->mediaTasks->Enqueue(
         MediaTaskKind::Waveform, label,
@@ -907,18 +953,10 @@
         }
         const PendingTranscription pending = item->second;
         item = self.state->pendingTranscriptions.erase(item);
-        if (!pending.batch_id.empty()) {
-            auto batch = self.state->pendingTimelineTranscriptions.find(
-                pending.batch_id);
-            if (batch != self.state->pendingTimelineTranscriptions.end()) {
-                batch->second.task_ids.erase(task->first);
-                if (task->second.state == MediaTaskState::Cancelled)
-                    batch->second.error = "timeline transcription cancelled";
-                else if (task->second.state != MediaTaskState::Succeeded)
-                    batch->second.error = task->second.error;
-            }
+        if (transcription_tasks::SettleBatchTask(
+                self.state->pendingTimelineTranscriptions, pending, task->first,
+                task->second.state, task->second.error))
             continue;
-        }
         if (task->second.state == MediaTaskState::Cancelled) {
             self.binSummaryLabel.stringValue = @"Transcription annulée.";
             continue;
@@ -951,67 +989,25 @@
             continue;
         }
 
-        std::vector<SubtitleCue> cues;
-        for (const DocumentTrack& track :
-             self.state->document.sequence.tracks) {
-            if (track.kind != "video") continue;
-            for (const DocumentClip& clip : track.clips) {
-                if (clip.source_id != pending.media_id) continue;
-                std::vector<SubtitleCue> clipCues;
-                std::string ignored;
-                if (SubtitleCuesForClip(transcript, clip, clipCues, ignored))
-                    cues.insert(cues.end(), clipCues.begin(), clipCues.end());
-            }
-        }
-        std::stable_sort(cues.begin(), cues.end(),
-                         [](const SubtitleCue& left, const SubtitleCue& right) {
-                             return left.timeline_in < right.timeline_in;
-                         });
-        if (cues.empty()) {
+        transcription_tasks::SubtitleTrackPlan plan =
+            transcription_tasks::SubtitleTrackOfMedia(
+                self.state->document, transcript, pending.media_id);
+        if (plan.refusal == transcription_tasks::SubtitleTrackRefusal::NoCue) {
             self.binSummaryLabel.stringValue =
                 @"Transcript prêt · ce rush n’est pas présent sur la "
                  "timeline active.";
             continue;
         }
-        bool overlaps = false;
-        for (size_t index = 1; index < cues.size(); ++index) {
-            if (cues[index].timeline_in <
-                cues[index - 1].timeline_in.add(cues[index - 1].duration)) {
-                overlaps = true;
-                break;
-            }
-        }
-        if (overlaps) {
+        if (plan.refusal ==
+            transcription_tasks::SubtitleTrackRefusal::Overlap) {
             self.binSummaryLabel.stringValue =
                 @"Transcript prêt · les occurrences du rush se chevauchent; "
                  "impossible de créer une seule piste S1.";
             continue;
         }
-
-        int32_t trackIndex = 0;
-        for (const DocumentTrack& track : self.state->document.sequence.tracks)
-            trackIndex = std::max(trackIndex, track.index + 1);
-        EditError editError = EditError::None;
-        AddTrackOperation operation = BuildSubtitleTrackEdit(cues, trackIndex);
-        if (![self
-                applyAndPersistTimelineOperation:Operation{std::move(operation)}
-                                           error:editError
-                                         message:message]) {
-            self.binSummaryLabel.stringValue = [NSString
-                stringWithFormat:@"Sous-titres non créés (%@) : %@",
-                                 CMStringFromUtf8(EditErrorName(editError)),
-                                 CMStringFromUtf8(message)];
-            continue;
-        }
-        [self
-            refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
-        self.state->overlayDirty = true;
-        self.binSummaryLabel.stringValue = [NSString
-            stringWithFormat:@"Transcript prêt · %lu sous-titre%@ ajouté%@ "
-                              "sur S1",
-                             (unsigned long)cues.size(),
-                             cues.size() == 1 ? @"" : @"s",
-                             cues.size() == 1 ? @"" : @"s"];
+        [self applySubtitleTrackPlan:plan
+                                line:transcription_tasks::MediaSubtitlesLine(
+                                         plan.cues.size())];
     }
 
     for (auto item = self.state->pendingTimelineTranscriptions.begin();
@@ -1058,77 +1054,48 @@
             continue;
         }
 
-        const bool hasSolo =
-            std::any_of(self.state->document.sequence.tracks.begin(),
-                        self.state->document.sequence.tracks.end(),
-                        [](const DocumentTrack& track) {
-                            return track.kind == "audio" && track.solo;
-                        });
-        std::vector<SubtitleCue> cues;
-        for (const DocumentTrack& track :
-             self.state->document.sequence.tracks) {
-            if (track.kind != "audio" || track.muted ||
-                (hasSolo && !track.solo))
-                continue;
-            for (const DocumentClip& clip : track.clips) {
-                if (!ClipIsHeard(clip)) continue;
-                const auto transcript = transcripts.find(clip.source_id);
-                if (transcript == transcripts.end()) continue;
-                std::vector<SubtitleCue> clipCues;
-                std::string ignored;
-                if (SubtitleCuesForClip(transcript->second, clip, clipCues,
-                                        ignored))
-                    cues.insert(cues.end(), clipCues.begin(), clipCues.end());
-            }
-        }
-        std::stable_sort(cues.begin(), cues.end(),
-                         [](const SubtitleCue& left, const SubtitleCue& right) {
-                             return left.timeline_in < right.timeline_in;
-                         });
-        if (cues.empty()) {
+        transcription_tasks::SubtitleTrackPlan plan =
+            transcription_tasks::SubtitleTrackOfTimeline(self.state->document,
+                                                         transcripts);
+        if (plan.refusal == transcription_tasks::SubtitleTrackRefusal::NoCue) {
             self.binSummaryLabel.stringValue =
                 @"Transcription terminée, mais aucun mot ne correspond aux "
                  "coupes de la timeline.";
             continue;
         }
-        bool overlaps = false;
-        for (size_t index = 1; index < cues.size(); ++index) {
-            if (cues[index].timeline_in <
-                cues[index - 1].timeline_in.add(cues[index - 1].duration)) {
-                overlaps = true;
-                break;
-            }
-        }
-        if (overlaps) {
+        if (plan.refusal ==
+            transcription_tasks::SubtitleTrackRefusal::Overlap) {
             self.binSummaryLabel.stringValue =
                 @"Transcripts prêts · plusieurs pistes audio parlées se "
                  "chevauchent; impossible de créer une seule piste S1.";
             continue;
         }
-
-        int32_t trackIndex = 0;
-        for (const DocumentTrack& track : self.state->document.sequence.tracks)
-            trackIndex = std::max(trackIndex, track.index + 1);
-        EditError editError = EditError::None;
-        AddTrackOperation operation = BuildSubtitleTrackEdit(cues, trackIndex);
-        if (![self
-                applyAndPersistTimelineOperation:Operation{std::move(operation)}
-                                           error:editError
-                                         message:message]) {
-            self.binSummaryLabel.stringValue = [NSString
-                stringWithFormat:@"Sous-titres non créés (%@) : %@",
-                                 CMStringFromUtf8(EditErrorName(editError)),
-                                 CMStringFromUtf8(message)];
-            continue;
-        }
-        [self
-            refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
-        self.state->overlayDirty = true;
-        self.binSummaryLabel.stringValue = [NSString
-            stringWithFormat:@"Timeline transcrite · %lu sous-titre%@ sur S1",
-                             (unsigned long)cues.size(),
-                             cues.size() == 1 ? @"" : @"s"];
+        [self applySubtitleTrackPlan:plan
+                                line:transcription_tasks::TimelineSubtitlesLine(
+                                         plan.cues.size())];
     }
+}
+
+// DC3 -- the track S1 of a transcription applied as one edit of the
+// timeline, and the media panel's line: `line` once it is in, the refusal
+// otherwise.
+- (void)applySubtitleTrackPlan:(ui::transcription_tasks::SubtitleTrackPlan&)plan
+                          line:(const std::string&)line {
+    EditError editError = EditError::None;
+    std::string message;
+    if (![self applyAndPersistTimelineOperation:Operation{
+                                                    std::move(*plan.operation)}
+                                          error:editError
+                                        message:message]) {
+        self.binSummaryLabel.stringValue = [NSString
+            stringWithFormat:@"Sous-titres non créés (%@) : %@",
+                             CMStringFromUtf8(EditErrorName(editError)),
+                             CMStringFromUtf8(message)];
+        return;
+    }
+    [self refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
+    self.state->overlayDirty = true;
+    self.binSummaryLabel.stringValue = CMStringFromUtf8(line);
 }
 
 - (void)loadOrEnqueueThumbnailForMediaIdentifier:(NSString*)identifier {
@@ -1183,7 +1150,7 @@
     const std::filesystem::path output =
         base / ".cutmachine" / "thumbnails" / (mediaId + ".png");
     const std::string label =
-        "Thumbnail " + (media ? media->filename : input.filename().string());
+        "Vignettes " + (media ? media->filename : input.filename().string());
     ThumbnailSettings settings;
     const Ulid taskId = self.state->mediaTasks->Enqueue(
         MediaTaskKind::Thumbnail, label,
@@ -1238,6 +1205,97 @@
     if (reload) [self.mediaCollection reloadData];
 }
 
+// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. A relink, single or in batch,
+// is one transaction of the project's history; the document shown is then
+// rebuilt from the project.
+- (BOOL)commitRelink:(std::vector<ProjectRelinkItem>)items
+               error:(EditError&)error
+             message:(std::string&)message {
+    Project stagedProject = self.state->project;
+    ProjectEditLog stagedProjectLog = self.state->projectEditLog;
+    ProjectOperation relink =
+        RelinkProjectMediaOperation{std::move(items), std::nullopt};
+    if (!stagedProjectLog.Apply(stagedProject, std::move(relink), error,
+                                message) ||
+        ![self commitProjectCandidate:stagedProject
+                              editLog:self.state->editLog
+                           projectLog:stagedProjectLog
+                              message:message])
+        return NO;
+    self.state->project = std::move(stagedProject);
+    self.state->projectEditLog = std::move(stagedProjectLog);
+    self.state->lastHistoryDomain = HistoryDomain::Project;
+    self.state->document =
+        self.state->project.MakeDocument(self.state->activeTimelineId);
+    return YES;
+}
+
+// DC3 -- what follows a committed relink of `relinked`, single or in batch.
+// The tasks and caches derived from the old files go (PendingMediaTasks.h,
+// StaleRelinkCaches), the decoders and the sound reopen once for all of
+// them, and each rush's thumbnail, waveform and, when asked for, proxy are
+// made again from its new file. False, with `audioError`, when the sound
+// could not be reopened.
+- (BOOL)followRelinkOfMedia:(const std::set<Ulid>&)relinked
+                 audioError:(std::string&)audioError {
+    MediaTaskManager& tasks = *self.state->mediaTasks;
+    for (const Ulid& task : ui::media_tasks::ForgetTasksOfMedia(
+             self.state->pendingProxies, relinked))
+        tasks.Cancel(task);
+    for (const Ulid& task : ui::media_tasks::ForgetTasksOfMedia(
+             self.state->pendingWaveforms, relinked))
+        tasks.Cancel(task);
+    for (const Ulid& task : ui::media_tasks::ForgetTasksOfMedia(
+             self.state->pendingThumbnails, relinked))
+        tasks.Cancel(task);
+    for (const Ulid& task : ui::media_tasks::ForgetTranscriptionsOfMedia(
+             self.state->pendingTranscriptions,
+             self.state->pendingTimelineTranscriptions, relinked))
+        tasks.Cancel(task);
+
+    const std::filesystem::path projectPath = std::filesystem::absolute(
+        std::filesystem::path(self.documentPath.UTF8String ?: ""));
+    const std::filesystem::path base = projectPath.parent_path();
+    for (const Ulid& mediaId : relinked) {
+        std::error_code ignored;
+        for (const std::filesystem::path& stale :
+             StaleRelinkCaches(base, mediaId))
+            std::filesystem::remove_all(stale, ignored);
+        self.state->waveforms.erase(mediaId);
+        [self.mediaThumbnails
+            removeObjectForKey:[NSString stringWithUTF8String:mediaId.c_str()]];
+        if (const LibraryMedia* media =
+                self.state->document.FindLibraryMedia(mediaId))
+            self.state->mediaMetadata[mediaId] = *media;
+    }
+
+    [self reloadDecodeWorkers];
+    auto audio = std::make_unique<AudioPlayback>();
+    const bool audioReady =
+        audio->Open(self.state->document, base.string(), audioError);
+    self.state->audioPlayback = std::move(audio);
+    [self rebuildMediaList];
+    for (const Ulid& mediaId : relinked) {
+        NSString* identifier = [NSString stringWithUTF8String:mediaId.c_str()];
+        [self loadOrEnqueueThumbnailForMediaIdentifier:identifier];
+        const LibraryMedia* media =
+            self.state->document.FindLibraryMedia(mediaId);
+        if (!media) continue;
+        if (media->has_audio)
+            [self loadOrEnqueueWaveformForMediaIdentifier:identifier];
+        if (self.state->automaticProxiesEnabled && WantsAutomaticProxy(*media))
+            [self enqueueProxyForMediaIdentifier:identifier];
+        if (self.state->sourceMonitorId == mediaId) {
+            self.sourceMonitorTitleLabel.stringValue =
+                [NSString stringWithFormat:@"SOURCE — %@",
+                                           CMStringFromUtf8(media->filename)];
+            self.sourceOfflineMediaLabel.hidden =
+                self.state->offlineSourceIds.count(mediaId) == 0;
+        }
+    }
+    return audioReady;
+}
+
 - (void)processCompletedMediaRelinks {
     if (!self.state || self.state->pendingRelinks.empty()) return;
     const std::vector<MediaTaskSnapshot> snapshots =
@@ -1263,146 +1321,24 @@
             continue;
         }
 
-        const LibraryMedia* previousMedia =
-            self.state->document.FindLibraryMedia(pending.media_id);
-        if (!previousMedia) continue;
-        const LibraryMedia previous = *previousMedia;
-        Project stagedProject = self.state->project;
-        ProjectEditLog stagedProjectLog = self.state->projectEditLog;
+        if (!self.state->document.FindLibraryMedia(pending.media_id)) continue;
         std::string message;
         EditError editError = EditError::None;
-        ProjectOperation relink = RelinkProjectMediaOperation{
-            {{pending.media_id, pending.result->media, pending.stored_path}},
-            std::nullopt};
-        if (!stagedProjectLog.Apply(stagedProject, std::move(relink), editError,
-                                    message) ||
-            ![self commitProjectCandidate:stagedProject
-                                  editLog:self.state->editLog
-                               projectLog:stagedProjectLog
-                                  message:message]) {
+        if (![self commitRelink:std::vector<ProjectRelinkItem> {
+                { pending.media_id, pending.result->media, pending.stored_path }
+            }
+                          error:editError
+                        message:message]) {
             self.binSummaryLabel.stringValue = [NSString
                 stringWithFormat:@"Reconnexion impossible (%@) : %@",
                                  CMStringFromUtf8(EditErrorName(editError)),
                                  CMStringFromUtf8(message)];
             continue;
         }
-        self.state->project = std::move(stagedProject);
-        self.state->projectEditLog = std::move(stagedProjectLog);
-        self.state->lastHistoryDomain = HistoryDomain::Project;
-        self.state->document =
-            self.state->project.MakeDocument(self.state->activeTimelineId);
-
-        for (auto pendingTask = self.state->pendingProxies.begin();
-             pendingTask != self.state->pendingProxies.end();) {
-            if (pendingTask->second.media_id == pending.media_id) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                pendingTask = self.state->pendingProxies.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-        for (auto pendingTask = self.state->pendingWaveforms.begin();
-             pendingTask != self.state->pendingWaveforms.end();) {
-            if (pendingTask->second.media_id == pending.media_id) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                pendingTask = self.state->pendingWaveforms.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-        for (auto pendingTask = self.state->pendingThumbnails.begin();
-             pendingTask != self.state->pendingThumbnails.end();) {
-            if (pendingTask->second.media_id == pending.media_id) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                pendingTask = self.state->pendingThumbnails.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-        for (auto pendingTask = self.state->pendingTranscriptions.begin();
-             pendingTask != self.state->pendingTranscriptions.end();) {
-            if (pendingTask->second.media_id == pending.media_id) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                const Ulid batchId = pendingTask->second.batch_id;
-                if (!batchId.empty()) {
-                    auto batch =
-                        self.state->pendingTimelineTranscriptions.find(batchId);
-                    if (batch !=
-                        self.state->pendingTimelineTranscriptions.end()) {
-                        batch->second.task_ids.erase(pendingTask->first);
-                        batch->second.error =
-                            "source relinked during timeline transcription";
-                    }
-                }
-                pendingTask =
-                    self.state->pendingTranscriptions.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-
-        const std::filesystem::path projectPath = std::filesystem::absolute(
-            std::filesystem::path(self.documentPath.UTF8String ?: ""));
-        const std::filesystem::path base = projectPath.parent_path();
-        const std::filesystem::path expectedProxy =
-            base / ".cutmachine" / "proxies" / (pending.media_id + ".mov");
-        std::filesystem::path oldProxy(previous.proxy_path);
-        if (oldProxy.is_relative()) oldProxy = base / oldProxy;
-        std::error_code ignored;
-        if (!previous.proxy_path.empty() &&
-            oldProxy.lexically_normal() == expectedProxy.lexically_normal())
-            std::filesystem::remove(expectedProxy, ignored);
-        std::filesystem::remove(base / ".cutmachine" / "waveforms" /
-                                    (pending.media_id + ".waveform"),
-                                ignored);
-        std::filesystem::remove(
-            base / ".cutmachine" / "thumbnails" / (pending.media_id + ".png"),
-            ignored);
-        std::filesystem::remove(
-            base / ".cutmachine" / "transcripts" / (pending.media_id + ".json"),
-            ignored);
-        self.state->waveforms.erase(pending.media_id);
-        NSString* identifier =
-            [NSString stringWithUTF8String:pending.media_id.c_str()];
-        [self.mediaThumbnails removeObjectForKey:identifier];
-        if (const LibraryMedia* media =
-                self.state->document.FindLibraryMedia(pending.media_id))
-            self.state->mediaMetadata[pending.media_id] = *media;
-
-        [self reloadDecodeWorkers];
-        auto audio = std::make_unique<AudioPlayback>();
         std::string audioError;
-        const bool audioReady =
-            audio->Open(self.state->document, base.string(), audioError);
-        self.state->audioPlayback = std::move(audio);
-        [self rebuildMediaList];
-        if (self.state->sourceMonitorId == pending.media_id) {
-            const LibraryMedia* media =
-                self.state->document.FindLibraryMedia(pending.media_id);
-            if (media)
-                self.sourceMonitorTitleLabel.stringValue = [NSString
-                    stringWithFormat:@"SOURCE — %@",
-                                     CMStringFromUtf8(media->filename)];
-            self.sourceOfflineMediaLabel.hidden =
-                self.state->offlineSourceIds.count(pending.media_id) == 0;
-        }
-        [self loadOrEnqueueThumbnailForMediaIdentifier:identifier];
-        const LibraryMedia* replacement =
-            self.state->document.FindLibraryMedia(pending.media_id);
-        if (replacement && replacement->has_audio)
-            [self loadOrEnqueueWaveformForMediaIdentifier:identifier];
-        if (replacement) {
-            std::string codec = replacement->codec;
-            std::transform(
-                codec.begin(), codec.end(), codec.begin(),
-                [](unsigned char character) {
-                    return static_cast<char>(std::tolower(character));
-                });
-            if (self.state->automaticProxiesEnabled &&
-                (replacement->width > 1920 || codec == "hevc" ||
-                 codec == "h265" || codec == "av1"))
-                [self enqueueProxyForMediaIdentifier:identifier];
-        }
+        const BOOL audioReady =
+            [self followRelinkOfMedia:std::set<Ulid>{pending.media_id}
+                           audioError:audioError];
         self.binSummaryLabel.stringValue =
             audioReady
                 ? @"Média reconnecté · caches en cours de régénération"
@@ -1432,193 +1368,41 @@
         if (task->second.state != MediaTaskState::Succeeded) {
             if (task->second.state == MediaTaskState::Failed)
                 self.binSummaryLabel.stringValue = [NSString
-                    stringWithFormat:@"Relink en lot échoué : %@",
+                    stringWithFormat:@"Reconnexion en lot échouée : %@",
                                      CMStringFromUtf8(task->second.error)];
             continue;
         }
         if (result->replacements.empty()) {
-            self.binSummaryLabel.stringValue = [NSString
-                stringWithFormat:@"Aucun média reconnecté · %lu introuvable%@ "
-                                 @"· %lu ambigu%@ · %lu incompatible%@",
-                                 (unsigned long)result->unmatched,
-                                 result->unmatched == 1 ? @"" : @"s",
-                                 (unsigned long)result->ambiguous,
-                                 result->ambiguous == 1 ? @"" : @"s",
-                                 (unsigned long)result->incompatible,
-                                 result->incompatible == 1 ? @"" : @"s"];
+            self.binSummaryLabel.stringValue = CMStringFromUtf8(
+                ui::media_tasks::BatchRelinkSummary(0, *result, true));
             continue;
         }
 
-        std::map<Ulid, LibraryMedia> previousMedia;
+        std::set<Ulid> relinkedIds;
+        std::vector<ProjectRelinkItem> items;
+        items.reserve(result->replacements.size());
         for (const RelinkReplacement& replacement : result->replacements) {
-            const LibraryMedia* previous =
-                self.state->document.FindLibraryMedia(replacement.media_id);
-            if (previous) previousMedia[replacement.media_id] = *previous;
+            relinkedIds.insert(replacement.media_id);
+            items.push_back({replacement.media_id, replacement.media,
+                             replacement.stored_path});
         }
-        Project stagedProject = self.state->project;
-        ProjectEditLog stagedProjectLog = self.state->projectEditLog;
         std::string message;
-        std::vector<ProjectRelinkItem> projectReplacements;
-        projectReplacements.reserve(result->replacements.size());
-        for (const RelinkReplacement& replacement : result->replacements)
-            projectReplacements.push_back({replacement.media_id,
-                                           replacement.media,
-                                           replacement.stored_path});
         EditError editError = EditError::None;
-        ProjectOperation relink = RelinkProjectMediaOperation{
-            std::move(projectReplacements), std::nullopt};
-        if (!stagedProjectLog.Apply(stagedProject, std::move(relink), editError,
-                                    message) ||
-            ![self commitProjectCandidate:stagedProject
-                                  editLog:self.state->editLog
-                               projectLog:stagedProjectLog
-                                  message:message]) {
+        if (![self commitRelink:std::move(items)
+                          error:editError
+                        message:message]) {
             self.binSummaryLabel.stringValue = [NSString
-                stringWithFormat:@"Relink en lot annulé (%@) : %@",
+                stringWithFormat:@"Reconnexion en lot annulée (%@) : %@",
                                  CMStringFromUtf8(EditErrorName(editError)),
                                  CMStringFromUtf8(message)];
             continue;
         }
-        self.state->project = std::move(stagedProject);
-        self.state->projectEditLog = std::move(stagedProjectLog);
-        self.state->lastHistoryDomain = HistoryDomain::Project;
-        self.state->document =
-            self.state->project.MakeDocument(self.state->activeTimelineId);
-        std::set<Ulid> relinkedIds;
-        for (const RelinkReplacement& replacement : result->replacements)
-            relinkedIds.insert(replacement.media_id);
-
-        for (auto pendingTask = self.state->pendingProxies.begin();
-             pendingTask != self.state->pendingProxies.end();) {
-            if (relinkedIds.count(pendingTask->second.media_id)) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                pendingTask = self.state->pendingProxies.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-        for (auto pendingTask = self.state->pendingWaveforms.begin();
-             pendingTask != self.state->pendingWaveforms.end();) {
-            if (relinkedIds.count(pendingTask->second.media_id)) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                pendingTask = self.state->pendingWaveforms.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-        for (auto pendingTask = self.state->pendingThumbnails.begin();
-             pendingTask != self.state->pendingThumbnails.end();) {
-            if (relinkedIds.count(pendingTask->second.media_id)) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                pendingTask = self.state->pendingThumbnails.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-        for (auto pendingTask = self.state->pendingTranscriptions.begin();
-             pendingTask != self.state->pendingTranscriptions.end();) {
-            if (relinkedIds.count(pendingTask->second.media_id)) {
-                self.state->mediaTasks->Cancel(pendingTask->first);
-                const Ulid batchId = pendingTask->second.batch_id;
-                if (!batchId.empty()) {
-                    auto batch =
-                        self.state->pendingTimelineTranscriptions.find(batchId);
-                    if (batch !=
-                        self.state->pendingTimelineTranscriptions.end()) {
-                        batch->second.task_ids.erase(pendingTask->first);
-                        batch->second.error =
-                            "source relinked during timeline transcription";
-                    }
-                }
-                pendingTask =
-                    self.state->pendingTranscriptions.erase(pendingTask);
-            } else {
-                ++pendingTask;
-            }
-        }
-
-        const std::filesystem::path projectPath = std::filesystem::absolute(
-            std::filesystem::path(self.documentPath.UTF8String ?: ""));
-        const std::filesystem::path base = projectPath.parent_path();
-        for (const Ulid& mediaId : relinkedIds) {
-            const std::filesystem::path expectedProxy =
-                base / ".cutmachine" / "proxies" / (mediaId + ".mov");
-            const auto previous = previousMedia.find(mediaId);
-            if (previous != previousMedia.end() &&
-                !previous->second.proxy_path.empty()) {
-                std::filesystem::path oldProxy(previous->second.proxy_path);
-                if (oldProxy.is_relative()) oldProxy = base / oldProxy;
-                std::error_code ignored;
-                if (oldProxy.lexically_normal() ==
-                    expectedProxy.lexically_normal())
-                    std::filesystem::remove(expectedProxy, ignored);
-            }
-            std::error_code ignored;
-            std::filesystem::remove(
-                base / ".cutmachine" / "waveforms" / (mediaId + ".waveform"),
-                ignored);
-            std::filesystem::remove(
-                base / ".cutmachine" / "thumbnails" / (mediaId + ".png"),
-                ignored);
-            std::filesystem::remove(
-                base / ".cutmachine" / "transcripts" / (mediaId + ".json"),
-                ignored);
-            self.state->waveforms.erase(mediaId);
-            NSString* identifier =
-                [NSString stringWithUTF8String:mediaId.c_str()];
-            [self.mediaThumbnails removeObjectForKey:identifier];
-            if (const LibraryMedia* media =
-                    self.state->document.FindLibraryMedia(mediaId))
-                self.state->mediaMetadata[mediaId] = *media;
-        }
-
-        [self reloadDecodeWorkers];
-        auto audio = std::make_unique<AudioPlayback>();
         std::string audioError;
-        const bool audioReady =
-            audio->Open(self.state->document, base.string(), audioError);
-        self.state->audioPlayback = std::move(audio);
-        [self rebuildMediaList];
-        for (const Ulid& mediaId : relinkedIds) {
-            NSString* identifier =
-                [NSString stringWithUTF8String:mediaId.c_str()];
-            [self loadOrEnqueueThumbnailForMediaIdentifier:identifier];
-            const LibraryMedia* media =
-                self.state->document.FindLibraryMedia(mediaId);
-            if (!media) continue;
-            if (media->has_audio)
-                [self loadOrEnqueueWaveformForMediaIdentifier:identifier];
-            std::string codec = media->codec;
-            std::transform(
-                codec.begin(), codec.end(), codec.begin(),
-                [](unsigned char character) {
-                    return static_cast<char>(std::tolower(character));
-                });
-            if (self.state->automaticProxiesEnabled &&
-                (media->width > 1920 || codec == "hevc" || codec == "h265" ||
-                 codec == "av1"))
-                [self enqueueProxyForMediaIdentifier:identifier];
-            if (self.state->sourceMonitorId == mediaId) {
-                self.sourceMonitorTitleLabel.stringValue = [NSString
-                    stringWithFormat:@"SOURCE — %@",
-                                     CMStringFromUtf8(media->filename)];
-                self.sourceOfflineMediaLabel.hidden =
-                    self.state->offlineSourceIds.count(mediaId) == 0;
-            }
-        }
-        self.binSummaryLabel.stringValue = [NSString
-            stringWithFormat:@"%lu média%@ reconnecté%@ · %lu introuvable%@ · "
-                             @"%lu ambigu%@ · %lu incompatible%@%@",
-                             (unsigned long)relinkedIds.size(),
-                             relinkedIds.size() == 1 ? @"" : @"s",
-                             relinkedIds.size() == 1 ? @"" : @"s",
-                             (unsigned long)result->unmatched,
-                             result->unmatched == 1 ? @"" : @"s",
-                             (unsigned long)result->ambiguous,
-                             result->ambiguous == 1 ? @"" : @"s",
-                             (unsigned long)result->incompatible,
-                             result->incompatible == 1 ? @"" : @"s",
-                             audioReady ? @"" : @" · audio indisponible"];
+        const BOOL audioReady = [self followRelinkOfMedia:relinkedIds
+                                               audioError:audioError];
+        self.binSummaryLabel.stringValue =
+            CMStringFromUtf8(ui::media_tasks::BatchRelinkSummary(
+                relinkedIds.size(), *result, audioReady));
     }
 }
 
@@ -1724,14 +1508,7 @@
         const LibraryMedia* media =
             self.state->document.FindLibraryMedia(mediaId);
         if (!media) continue;
-        std::string codec = media->codec;
-        std::transform(codec.begin(), codec.end(), codec.begin(),
-                       [](unsigned char character) {
-                           return static_cast<char>(std::tolower(character));
-                       });
-        if (self.state->automaticProxiesEnabled &&
-            (media->width > 1920 || codec == "hevc" || codec == "h265" ||
-             codec == "av1"))
+        if (self.state->automaticProxiesEnabled && WantsAutomaticProxy(*media))
             [self enqueueProxyForMediaIdentifier:
                       [NSString stringWithUTF8String:mediaId.c_str()]];
         if (media->has_audio)

@@ -39,27 +39,158 @@ bool DispatchCheckTimeline(McpBackend& backend, const IdResolver&,
         }
         policy.kit = std::move(kit);
     }
+    // #423 -- each measure's time in the engine log, as a step of the call:
+    // a check that ran for minutes said only its total.
+    engine_log::Clock::time_point stepStarted = engine_log::Clock::now();
+    const auto step = [&stepStarted, &tool](const char* name) {
+        engine_log::RecordToolStep(tool, name, stepStarted);
+        stepStarted = engine_log::Clock::now();
+    };
     Document document;
     if (!backend.SnapshotDocument(document, message)) {
         errorName = "IoError";
         return false;
     }
-    TimelineFileMeasures measures;
+    step("snapshot");
     if (!path.empty()) {
         int64_t window = 0;
         if (!FinalWindowFrames(document.sequence, policy, window, message))
             return Fail(errorName, message, message);
-        // PRD1 -- no path of its own: the binary FfmpegBinary.h resolves.
-        if (!MeasureDeliveredFile(document, policy, path, std::string(),
-                                  measures, message)) {
-            errorName = "IoError";
-            return false;
+    }
+    // #423 -- in the background (async: true), each measure is the task's
+    // progress, the cartons' frames most of it, and cancel_task stops the
+    // check between two measures or inside the cartons' render.
+    TimelineFileMeasures measures;
+    TimelineContentMeasures content;
+    const auto measure = [&](const CheckFollow& follow,
+                             std::string& workErrorName,
+                             std::string& workMessage) {
+        const auto stopped = [&] {
+            if (!follow.Cancelled()) return false;
+            workErrorName = "Cancelled";
+            workMessage = kCheckCancelled;
+            return true;
+        };
+        if (!path.empty()) {
+            follow.Report(0.0, "the delivered file");
+            // PRD1 -- no path of its own: the binary FfmpegBinary.h resolves.
+            if (!MeasureDeliveredFile(document, policy, path, std::string(),
+                                      measures, workMessage,
+                                      backend.PackageDirectory())) {
+                workErrorName = "IoError";
+                return false;
+            }
+            step("file");
+            if (stopped()) return false;
         }
+        // GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. The words the
+        // montage plays and the look of its shots, read only when the policy
+        // names a check that needs them.
+        if (PolicyReadsWords(policy)) {
+            follow.Report(0.05, "words");
+            std::map<Ulid, TimelineWordSource> sources;
+            std::map<Ulid, std::string> unreadable;
+            if (!LoadTimelineWordSources(backend, document, sources, unreadable,
+                                         workMessage) ||
+                !ResolveTimelineWords(document, sources, content.words,
+                                      workMessage))
+                return Fail(workErrorName, workMessage, workMessage);
+            content.words_measured = true;
+            content.unreadable_word_sources.assign(unreadable.begin(),
+                                                   unreadable.end());
+            step("words");
+            // RT5 -- docs/roadmap/RETOURS-2026-12.md. The film's last word,
+            // its window rendered as review_cuts renders one. A window that
+            // does not render leaves the check not run, with why.
+            if (PolicyReadsSentenceEnd(policy)) {
+                if (stopped()) return false;
+                follow.Report(0.08, "the sentence the film ends on");
+                CutReviewWords words;
+                words.measured = true;
+                words.sources = sources;
+                words.clips = content.words;
+                const CutInspectionRenderer render =
+                    [&backend](const CutInspectionPlan& plan,
+                               const CutInspectionRenderSettings& settings,
+                               CutInspectionResult& result,
+                               std::string& error) {
+                        return backend.InspectCut(plan, settings, result,
+                                                  error);
+                    };
+                content.sentence_end_measured = MeasureFilmSentenceEnd(
+                    document, words, render, SentenceEndThresholds{},
+                    content.sentence_end, content.sentence_end_error);
+                step("sentence_end");
+            }
+        }
+        if (PolicyReadsShots(policy)) {
+            if (stopped()) return false;
+            follow.Report(0.12, "shots");
+            // The frame read_frame would show: the clip as the sequence
+            // frames it, in its media's declared colour.
+            const ShotFrameRenderer render =
+                [&backend](const TimelineVisibleShot& shot,
+                           std::string& encoded, std::string& detail) {
+                    return backend.CaptureSourceFrame(
+                        shot.source_id, shot.clip_id, shot.middle_source_time,
+                        encoded, detail);
+                };
+            if (!MeasureTimelineShots(document, render, content, workMessage))
+                return Fail(workErrorName, workMessage, workMessage);
+            step("shots");
+        }
+        // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without a file, the
+        // cartons are measured on the timeline, each frame rendered as the
+        // export renders it; with one, the file is judged, encoding
+        // included.
+        if (path.empty()) {
+            if (stopped()) return false;
+            follow.Report(0.2, "cartons");
+            TimelineFramesFollow frames;
+            frames.cancel = follow.cancel;
+            frames.progress = [&follow](size_t done, size_t total) {
+                follow.Report(0.2 + (0.75 * static_cast<double>(done) /
+                                     static_cast<double>(total)),
+                              "cartons: frames " + std::to_string(done) + "/" +
+                                  std::to_string(total) + " rendered");
+            };
+            MeasureTimelineCaptions(document, backend.PackageDirectory(),
+                                    std::string(), content, frames);
+            step("captions");
+            if (stopped()) return false;
+        }
+        // RT2 -- docs/roadmap/RETOURS-2026-12.md. The caches the cutaways'
+        // steadiness is judged on, as list_stable_windows reads them.
+        if (PolicyReadsShotQuality(policy)) {
+            ReadTimelineShotQuality(
+                document,
+                [&backend](const Ulid& sourceId, ShotQualityReport& report) {
+                    return backend.ReadSourceShotQuality(sourceId, report);
+                },
+                content);
+            step("shot_quality");
+        }
+        // MOTION-WEB-2026-10 MW8 -- the texts of the motion clips drawn at
+        // another weight than asked, file or not: the file's pixels do not
+        // say which weight a face stands at. Sources resolve in the
+        // package, as the export resolves them (the window's backend gives
+        // no MotionMediaDirectory).
+        follow.Report(0.96, "motion texts");
+        MeasureTimelineMotionWeights(document, backend.PackageDirectory(),
+                                     content);
+        step("motion_weights");
+        return true;
+    };
+    if (!RunCheckMeasures(backend, "Contrôle de la timeline", measure,
+                          errorName, message)) {
+        return false;
     }
     TimelineCheckReport report;
     if (!CheckTimeline(document, policy, path.empty() ? nullptr : &measures,
-                       report, message))
+                       report, message, &content)) {
         return Fail(errorName, message, message);
+    }
+    step("checks");
     resultJson = SerializeTimelineCheck(report);
     return true;
 }
@@ -364,7 +495,16 @@ ExportSettings ChooseExportSettings(const Document& timeline,
 // the mix is delivered as it stands.
 bool ReadLoudnessTarget(const Value& args, const std::string& tool,
                         ExportLoudnessTarget& loudness, std::string& message) {
-    if (args.Find("loudness_target") == nullptr) return true;
+    if (args.Find("loudness_target") == nullptr) {
+        if (args.Find("loudness_strict") == nullptr) return true;
+        message = "'" + tool + ".loudness_strict' goes with loudness_target";
+        return false;
+    }
+    // Issue #399 -- refuse a delivery that misses its target rather than
+    // deliver it with a warning.
+    if (!ReadBool(args, "loudness_strict", tool, false, loudness.strict,
+                  message))
+        return false;
     int64_t lufs = 0;
     if (!ReadInt64(args, "loudness_target", tool, true, 0, lufs, message))
         return false;
@@ -386,7 +526,7 @@ bool DispatchExportTimelines(McpBackend& backend, const IdResolver&,
     const std::string tool = "export_timelines";
     if (!CheckKnownKeys(args,
                         {"outputs", "codec", "software", "overwrite", "preview",
-                         "sdr_tag", "loudness_target"},
+                         "sdr_tag", "loudness_target", "loudness_strict"},
                         tool, message)) {
         return Fail(errorName, message, message);
     }
@@ -468,11 +608,11 @@ bool DispatchExportTimelines(McpBackend& backend, const IdResolver&,
 bool DispatchExportTimeline(McpBackend& backend, const IdResolver&,
                             const Value& args, std::string& resultJson,
                             std::string& errorName, std::string& message) {
-    if (!CheckKnownKeys(
-            args,
-            {"timeline_id", "output_path", "codec", "preset", "software",
-             "overwrite", "sdr_tag", "verify", "loudness_target"},
-            "export_timeline", message)) {
+    if (!CheckKnownKeys(args,
+                        {"timeline_id", "output_path", "codec", "preset",
+                         "software", "overwrite", "sdr_tag", "verify",
+                         "loudness_target", "loudness_strict"},
+                        "export_timeline", message)) {
         return Fail(errorName, message, message);
     }
     ExportLoudnessTarget loudness;
@@ -596,26 +736,38 @@ bool DispatchVerifyExport(McpBackend& backend, const IdResolver&,
 
 void RegisterDeliveryTools(const McpToolAdder& add) {
     add("check_timeline",
-        "Check a timeline against a delivery policy, without editing it. Seven "
-        "checks, each passed, failed or not_run with its reason: links "
+        "Check a timeline against a delivery policy, without editing it. Use "
+        "verdict (passed/failed/incomplete); passed alone means no failure. "
+        "Seven checks, each passed, failed or not_run with its reason: links "
         "(picture and sound of one source playing together are linked), sync "
-        "(every linked pair reads its source at one offset), duration (inside "
-        "the policy's bounds; not run without any), final_black (the last "
-        "second; with path, the file's frames too), caption_contrast (on the "
-        "file only, as check_caption_legibility), charter (with policy.kit: "
-        "every caption or motion font and colour the charter does not allow, "
-        "named where it is set) and jump_cuts (a cut inside one rush shown as "
-        "it is, judged only with policy.jump_cuts \"forbidden\"). Run it "
-        "before exporting, and again with path on the final file. Beside the "
-        "checks, judged by none, `generated` lists every clip whose media a "
-        "generation service made (clip, track, media, range, service, model): "
-        "name each one in your report to the person; and `jump_cuts` lists "
-        "every jump cut (frame, track, the two clips, the rush), whatever the "
-        "policy. Two more checks are listed only when the policy asks for "
-        "them: loudness (policy.loudness_target, on the file only: its "
-        "integrated loudness within one LU of the target and its true peak "
-        "under policy.true_peak_max) and format (policy.aspect_ratio against "
-        "the sequence's size).",
+        "(every linked pair reads its source at one offset), duration "
+        "(inside the policy's bounds; not run without any), final_black (the "
+        "last second; with path, the file's frames too), caption_contrast "
+        "(each carton as check_caption_legibility measures it: in the file "
+        "with path, else on the timeline as the export draws it; measured_on "
+        "says which), charter (with policy.kit: every caption or motion font "
+        "and colour the charter does not allow, named where it is set) and "
+        "jump_cuts (a cut inside one rush shown as it is, judged only with "
+        "policy.jump_cuts \"forbidden\"). Run it before exporting, and again "
+        "with path on the final file; minutes on a long film: pass async. "
+        "With path, delivery_format also checks the file's dimensions, frame "
+        "count, timestamps and required audio against the timeline, not its "
+        "samples. Beside "
+        "the checks, judged by none, `generated` lists every clip whose "
+        "media a generation service made (clip, track, media, range, "
+        "service, model): name each one in your report to the person; "
+        "`jump_cuts` every jump cut (frame, track, the two clips, the rush), "
+        "whatever the policy; `motion_weights_substituted` the motion texts "
+        "drawn at another weight than asked. Listed only when the policy "
+        "names their key: loudness (policy.loudness_target, file only: "
+        "integrated loudness within one LU of the target, true peak under "
+        "policy.true_peak_max) and format (policy.aspect_ratio against the "
+        "sequence's size); an edit's own defects, cuts_in_words, ending_air, "
+        "final_speech, suspended_ending, short_shots, repeated_shots, "
+        "uncovered_edges (the first four read the transcripts, "
+        "repeated_shots the shots' pictures (macOS), uncovered_edges every "
+        "frame's framing); and the cutaways, short_cutaways (cutaway_min), "
+        "unsteady_cutaways (the shot quality caches) and opening_cutaway.",
         SchemaBuilder()
             .Field("policy",
                    std::string("{\"type\":\"object\",\"description\":\"") +
@@ -655,12 +807,80 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
                        ",\"aspect_ratio\":" +
                        StringSchema("The frame's shape, as \"9:16\": adds "
                                     "the format check.") +
+                       ",\"cuts_in_words\":" +
+                       EnumSchema({"forbidden", "allowed"},
+                                  "Adds cuts_in_words: a clip edge inside a "
+                                  "word whose voice the dropped frames "
+                                  "carry. forbidden judges, allowed lists; "
+                                  "forbidden for an interview.") +
+                       ",\"ending_air_min\":" +
+                       TimeSchema("Adds ending_air: the least time from the "
+                                  "last word heard to the end of the film; "
+                                  "12/25 for an interview.") +
+                       ",\"final_speech_min\":" +
+                       TimeSchema("Adds final_speech: the least the last "
+                                  "clip that plays a word may last; 1/1 for "
+                                  "an interview.") +
+                       ",\"suspended_ending\":" +
+                       EnumSchema({"forbidden", "allowed"},
+                                  "Adds suspended_ending: the film's last "
+                                  "word heard, its pitch and what follows it "
+                                  "in the rush (review_cuts' sentence_end); "
+                                  "suspended fails, unknown is not run (to "
+                                  "listen to). Renders one window. forbidden "
+                                  "judges, allowed lists; forbidden for an "
+                                  "interview.") +
+                       ",\"shot_min\":" +
+                       TimeSchema("Adds short_shots: the least a picture "
+                                  "alone on screen may last, such as the "
+                                  "interview between two cutaways; 1/3 for "
+                                  "an interview.") +
+                       ",\"repeated_shots\":" +
+                       EnumSchema({"forbidden", "allowed"},
+                                  "Adds repeated_shots: two shots, one a "
+                                  "cutaway, from one rush or alike by their "
+                                  "image feature prints (macOS). forbidden "
+                                  "judges, allowed lists; forbidden for an "
+                                  "interview.") +
+                       ",\"uncovered_edges\":" +
+                       EnumSchema({"forbidden", "allowed"},
+                                  "Adds uncovered_edges: every stretch where "
+                                  "a picture is on screen and the pictures "
+                                  "drawn opaque leave part of the frame "
+                                  "black (a framing past the picture's "
+                                  "reach, a fit that leaves bands), under "
+                                  "the lowest picture on screen, with the "
+                                  "bands in pixels. forbidden judges, "
+                                  "allowed lists; forbidden for a reel or "
+                                  "a declined format.") +
+                       ",\"cutaway_min\":" +
+                       TimeSchema("Adds short_cutaways: the least a "
+                                  "cutaway (a picture without its own "
+                                  "sound) alone on screen may last.") +
+                       ",\"unsteady_cutaways\":" +
+                       EnumSchema({"forbidden", "allowed"},
+                                  "Adds unsteady_cutaways: the first and "
+                                  "last half second of each cutaway inside "
+                                  "a stable window (list_stable_windows' "
+                                  "defaults), from the shot quality "
+                                  "caches; a cutaway not measured makes it "
+                                  "not run, with the ranges to analyse "
+                                  "under to_analyze. forbidden judges, "
+                                  "allowed lists; forbidden for an "
+                                  "interview.") +
+                       ",\"opening_cutaway\":" +
+                       EnumSchema({"forbidden", "allowed"},
+                                  "Adds opening_cutaway: the film's first "
+                                  "shot is a cutaway. forbidden judges, "
+                                  "allowed lists; forbidden for an "
+                                  "interview.") +
                        "},\"additionalProperties\":false}",
                    false)
             .Field("path",
                    StringSchema("The file exported from this timeline, .mp4 "
-                                "or .mov: adds its last frames and its "
-                                "cartons to the checks."),
+                                "or .mov: adds its last frames to the checks, "
+                                "and its cartons are measured in it rather "
+                                "than on the timeline."),
                    false)
             .Build("check_timeline arguments"),
         DispatchCheckTimeline);
@@ -730,8 +950,17 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
                              "broadcast meter does, one gain brings it there "
                              "under the mix's limiter, and `loudness` in the "
                              "answer says what was measured before and "
-                             "after. Left out, the mix is delivered as it "
-                             "stands."),
+                             "after, what the limiter held back "
+                             "(`limited_db`) and, more than 1 LU off the "
+                             "target, a `warning`. Left out, the mix is "
+                             "delivered as it stands."),
+                   false)
+            .Field("loudness_strict",
+                   BoolSchema("With loudness_target: refuse a delivery more "
+                              "than 1 LU off its target -- the limiter held "
+                              "back the gain and changed the mix -- rather "
+                              "than deliver it with `loudness.warning`; "
+                              "default false."),
                    false)
             .Field("verify",
                    BoolSchema("true: compare the file with the timeline "
@@ -819,8 +1048,17 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
                              "broadcast meter does, one gain brings it there "
                              "under the mix's limiter, and `loudness` in the "
                              "answer says what was measured before and "
-                             "after. Every entry's; left out, each mix is "
-                             "delivered as it stands."),
+                             "after, what the limiter held back and, more "
+                             "than 1 LU off the target, a `warning`. Every "
+                             "entry's; left out, each mix is delivered as "
+                             "it stands."),
+                   false)
+            .Field("loudness_strict",
+                   BoolSchema("With loudness_target: refuse a delivery more "
+                              "than 1 LU off its target -- the limiter held "
+                              "back the gain and changed the mix -- rather "
+                              "than deliver it with `loudness.warning`; "
+                              "default false."),
                    false)
             .Build("export_timelines arguments"),
         DispatchExportTimelines);

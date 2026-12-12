@@ -208,6 +208,71 @@ int main() {
     Check(!ResolveTimelineWords(unrated, sources, clips, error),
           "a sequence without a frame rate is refused");
 
+    Test("GF1: the words follow the audible mix", [&] {
+        Document audible = document;
+        audible.sequence.tracks[0].muted = true;
+        Check(ResolveTimelineWords(audible, sources, clips, error) &&
+                  clips.size() == 3 &&
+                  TimelineWordsText(clips).find("[?]") == std::string::npos,
+              "a muted, untranscribed source is not an unchecked voice");
+        audible.sequence.tracks[2].clips[0].enabled = false;
+        Check(ResolveTimelineWords(audible, sources, clips, error) &&
+                  clips.size() == 2 &&
+                  TimelineWordsText(clips) == "w1 w2 w3 | w4 w5",
+              "a disabled clip contributes no words");
+        audible = document;
+        audible.sequence.tracks[2].solo = true;
+        Check(ResolveTimelineWords(audible, sources, clips, error) &&
+                  clips.size() == 3,
+              "a solo audio track excludes the other audio tracks");
+        audible.sequence.tracks[2].muted = true;
+        Check(ResolveTimelineWords(audible, sources, clips, error) &&
+                  clips.empty(),
+              "muting the only solo track leaves no audible words");
+        audible = document;
+        audible.sequence.tracks[1].solo = true;
+        Check(ResolveTimelineWords(audible, sources, clips, error) &&
+                  clips.size() == 4,
+              "a video track's solo does not solo the audio mix");
+    });
+
+    Test("GF1: constant speed maps source words to sequence time", [&] {
+        Document retimed;
+        retimed.sequence.frame_rate = {25, 1};
+        DocumentTrack track;
+        track.id = speech.id;
+        track.kind = "audio";
+        DocumentClip clip = Clip(speech.clips[0].id, kSource, 100, 25, 50);
+        clip.speed = {2, 1};
+        track.clips = {clip};
+        retimed.sequence.tracks = {track};
+        Check(ResolveTimelineWords(retimed, sources, clips, error) &&
+                  clips.size() == 1,
+              "the accelerated clip resolves: " + error);
+        if (clips.size() != 1) {
+            return;
+        }
+        Check(clips[0].source_end_frame == 150 && clips[0].words.size() == 3 &&
+                  clips[0].words[1].timeline_frame == 55 &&
+                  clips[0].words[2].timeline_frame == 70 && clips[0].tail_cut,
+              "2x reads fifty source frames and halves each word's offset");
+        retimed.sequence.tracks[0].clips[0].speed = {1, 2};
+        Check(ResolveTimelineWords(retimed, sources, clips, error) &&
+                  clips.size() == 1 && clips[0].source_end_frame == 113 &&
+                  clips[0].words.size() == 2 &&
+                  clips[0].words[1].timeline_frame == 70 && clips[0].tail_cut,
+              "half speed reads thirteen covered source frames, doubles "
+              "the offset and retains the cut into the last word");
+        TimelineWordSource fractional = source;
+        fractional.has_envelope = false;
+        fractional.boundaries[1].end_frame = 113;
+        Check(ResolveTimelineWords(retimed, {{kSource, fractional}}, clips,
+                                   error) &&
+                  clips.size() == 1 && clips[0].tail_cut &&
+                  !clips[0].words.back().whole,
+              "a source out at 112.5 still cuts a word ending at frame 113");
+    });
+
     if (failures == 0) std::cout << "timeline_words: all checks passed\n";
     return failures == 0 ? 0 : 1;
 }

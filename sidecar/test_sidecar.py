@@ -125,6 +125,18 @@ class RecordingOpener:
         return json.loads(self.request.data)
 
 
+def anthropic_reply(value: dict[str, Any]) -> dict[str, Any]:
+    # A structured-output reply as Claude Sonnet 5.5 sends it: a thinking
+    # block (empty under the default display) before the JSON text.
+    return {
+        "content": [
+            {"type": "thinking", "thinking": "", "signature": "sig"},
+            {"type": "text", "text": json.dumps(value)},
+        ],
+        "stop_reason": "end_turn",
+    }
+
+
 def remove_plan() -> dict[str, Any]:
     return {
         "operation": {
@@ -199,25 +211,45 @@ class PlannerProtocolTests(unittest.TestCase):
         self.assertNotIn('"anyOf"', encoded)
         self.assertNotIn('"allOf"', encoded)
 
-    def test_anthropic_receives_same_schema_as_tool_input(self) -> None:
-        opener = RecordingOpener({
-            "content": [{
-                "type": "tool_use",
-                "name": AnthropicPlanner.TOOL_NAME,
-                "input": remove_plan(),
-            }],
-        })
+    def test_anthropic_receives_same_schema_as_output_format(self) -> None:
+        opener = RecordingOpener(anthropic_reply(remove_plan()))
         planner = AnthropicPlanner(
             model="test-model", api_key="test-key", opener=opener)
         plan = planner.plan(self.timeline, "Supprime A1")
         self.assertEqual(plan.operation, remove_plan()["operation"])
-        tool = opener.body["tools"][0]
-        self.assertEqual(tool["input_schema"], PLANNER_RESPONSE_SCHEMA)
-        self.assertTrue(tool["strict"])
+        output_config = opener.body["output_config"]
         self.assertEqual(
-            opener.body["tool_choice"],
-            {"type": "tool", "name": AnthropicPlanner.TOOL_NAME})
+            output_config["format"],
+            {"type": "json_schema", "schema": PLANNER_RESPONSE_SCHEMA})
+        self.assertEqual(output_config["effort"], "medium")
+        # Claude Sonnet 5.5 answers a forced tool_choice with a 400.
+        self.assertNotIn("tool_choice", opener.body)
+        self.assertNotIn("tools", opener.body)
+        self.assertEqual(opener.body["fallbacks"], "default")
+        self.assertEqual(
+            opener.request.get_header("Anthropic-beta"),
+            AnthropicPlanner.FALLBACK_BETA)
         self.assertTrue(opener.request.full_url.endswith("/v1/messages"))
+
+    def test_anthropic_default_model_is_sonnet_5_5(self) -> None:
+        with mock.patch.dict("os.environ", {}, clear=True), \
+                mock.patch("sidecar.planner._load_project_env"):
+            planner = AnthropicPlanner(api_key="x")
+        self.assertEqual(planner.model, "claude-sonnet-5-5")
+
+    def test_anthropic_classifier_refusal_is_a_planner_error(self) -> None:
+        planner = AnthropicPlanner(api_key="x", opener=RecordingOpener({
+            "content": [], "stop_reason": "refusal",
+            "stop_details": {"type": "refusal", "category": "cyber"}}))
+        with self.assertRaisesRegex(PlannerError, "refused.*cyber"):
+            planner.plan(self.timeline, "Supprime A1")
+
+    def test_anthropic_cut_off_reply_is_a_planner_error(self) -> None:
+        reply = anthropic_reply(remove_plan())
+        reply["stop_reason"] = "max_tokens"
+        planner = AnthropicPlanner(api_key="x", opener=RecordingOpener(reply))
+        with self.assertRaisesRegex(PlannerError, "max_tokens"):
+            planner.plan(self.timeline, "Supprime A1")
 
     def test_refusal_is_supported_by_both_response_shapes(self) -> None:
         refusal = {
@@ -226,9 +258,8 @@ class PlannerProtocolTests(unittest.TestCase):
         }
         ollama = OllamaPlanner(opener=RecordingOpener({
             "message": {"content": json.dumps(refusal)}}))
-        anthropic = AnthropicPlanner(api_key="x", opener=RecordingOpener({
-            "content": [{"type": "tool_use", "name": AnthropicPlanner.TOOL_NAME,
-                         "input": refusal}]}))
+        anthropic = AnthropicPlanner(api_key="x", opener=RecordingOpener(
+            anthropic_reply(refusal)))
         self.assertEqual(
             ollama.plan(self.timeline, "demande composée").refusal,
             refusal["refusal"]["reason"])
@@ -260,10 +291,9 @@ class PlannerProtocolTests(unittest.TestCase):
             "trim_amount": {"value": 99, "unit": "Frames"},
             "track_id": "irrelevant",
         }
-        planner = AnthropicPlanner(api_key="x", opener=RecordingOpener({
-            "content": [{"type": "tool_use", "name": AnthropicPlanner.TOOL_NAME,
-                         "input": {"operation": operation,
-                                   "refusal": {"reason": "irrelevant"}}}]}))
+        planner = AnthropicPlanner(api_key="x", opener=RecordingOpener(
+            anthropic_reply({"operation": operation,
+                             "refusal": {"reason": "irrelevant"}})))
         self.assertEqual(
             planner.plan(self.timeline, "Supprime A1").operation,
             remove_plan()["operation"],

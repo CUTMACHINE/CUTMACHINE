@@ -34,6 +34,37 @@ bool McpBackend::Revision(std::string& revision, std::string& message) {
     return true;
 }
 
+bool McpBackend::RunRevisionCheckedWrite(McpBackend& state,
+                                         const std::function<bool()>& write,
+                                         std::string& errorName,
+                                         std::string& message) {
+    if (!write_revision_) {
+        return write();
+    }
+    std::string current;
+    if (!state.Revision(current, message)) {
+        errorName = "IoError";
+        return false;
+    }
+    if (current != *write_revision_) {
+        errorName = "StaleRevision";
+        message = "the project changed before the write (expected " +
+                  *write_revision_ + ", current " + current +
+                  "); read it again before editing";
+        return false;
+    }
+    if (!write()) {
+        return false;
+    }
+    // A committed edit stays successful if a later observation fails. In
+    // that case poison this scope rather than permitting another write.
+    std::string ignored;
+    write_revision_ = state.Revision(current, ignored)
+                          ? current
+                          : "revision unavailable after the preceding write";
+    return true;
+}
+
 namespace {
 
 // What a task read, named so that "the same inputs" is a string comparison.
@@ -52,6 +83,18 @@ struct TaskInputs {
 bool IsExportTask(const std::string& tool) {
     return tool == "export_timeline" || tool == "export_timelines" ||
            tool == "render_motion_video";
+}
+
+// #423 -- the checks that render a montage's frames for minutes. In the
+// background they read the project pinned when they were asked for, as an
+// export does, and judge the timeline as it stood then.
+bool IsCheckTask(const std::string& tool) {
+    return tool == "check_timeline" || tool == "check_caption_legibility";
+}
+
+// The tasks that work on a pinned project (StartTask).
+bool IsPinnedTask(const std::string& tool) {
+    return IsExportTask(tool) || IsCheckTask(tool);
 }
 
 // PRD17 -- ROADMAP.md. What the export of one timeline reads of its
@@ -139,7 +182,7 @@ TaskIdentity Identify(McpBackend& backend, const TaskInputs& inputs) {
     }
     Project project;
     const bool hasProject = backend.SnapshotProject(project, message);
-    if (IsExportTask(inputs.tool)) {
+    if (IsPinnedTask(inputs.tool)) {
         identity.inputs = hasProject ? ExportReadIdentity(project, inputs)
                                      : "unavailable: " + message;
         return identity;
@@ -158,9 +201,11 @@ TaskIdentity Identify(McpBackend& backend, const TaskInputs& inputs) {
             return identity;
         }
         TimelineAudioPlan plan;
+        const auto projectPath =
+            std::filesystem::path(backend.PackageDirectory()) /
+            "project.cutmachine.json";
         identity.inputs =
-            BuildTimelineAudioPlan(document, "project.cutmachine.json", plan,
-                                   message)
+            BuildTimelineAudioPlan(document, projectPath, plan, message)
                 ? plan.cache_identity
                 : "no audible audio: " + message;
         return identity;
@@ -196,6 +241,12 @@ std::string StaleReason(const TaskInputs& inputs) {
                ", or a composition or a media it shows, changed while it was "
                "rendered: the files are of the composition as it stood when "
                "the render was asked for";
+    }
+    if (IsCheckTask(inputs.tool)) {
+        return "timeline " + inputs.timeline_ids.front() +
+               ", or a rush, a setting or a composition it reads, changed "
+               "while the check ran: the report is of the montage as it stood "
+               "when the check was asked for";
     }
     if (IsExportTask(inputs.tool)) {
         std::string timelines;
@@ -348,6 +399,9 @@ MediaTaskKind KindOf(const std::string& tool) {
     if (tool == "analyze_person_matte") {
         return MediaTaskKind::PersonMatte;
     }
+    if (tool == "measure_cuts") {
+        return MediaTaskKind::CutMeasure;
+    }
     if (tool == "measure_audio_offset") {
         return MediaTaskKind::AudioOffset;
     }
@@ -356,6 +410,9 @@ MediaTaskKind KindOf(const std::string& tool) {
     }
     if (IsExportTask(tool)) {
         return MediaTaskKind::Export;
+    }
+    if (IsCheckTask(tool)) {
+        return MediaTaskKind::Check;
     }
     return MediaTaskKind::Transcription;
 }
@@ -501,6 +558,41 @@ bool ResolveExportInputs(const Project& project, const McpTool& tool,
     return true;
 }
 
+// #423 -- what a check task reads, resolved on the project pinned for it:
+// the timeline it names, or the active one when it names none
+// (check_timeline), so that `stale` judges that timeline alone. Refused by
+// name before anything is queued, as the tools refuse: a
+// check_caption_legibility naming no timeline, an id no timeline has.
+bool ResolveCheckInputs(const Project& project, const McpTool& tool,
+                        const Value& arguments, TaskInputs& inputs,
+                        std::string& errorName, std::string& message) {
+    const Value* requested = arguments.Find("timeline_id");
+    if (requested == nullptr) {
+        if (tool.name == "check_caption_legibility") {
+            errorName = "ValidationFailed";
+            message = "'check_caption_legibility.timeline_id' is required -- " +
+                      Exporter::DescribeTimelines(project);
+            return false;
+        }
+        inputs.timeline_ids.push_back(project.active_timeline_id);
+        return true;
+    }
+    if (!requested->IsString() || requested->AsString().empty()) {
+        errorName = "ValidationFailed";
+        message = "'" + tool.name + ".timeline_id' must be a non-empty string";
+        return false;
+    }
+    if (project.FindTimeline(requested->AsString()) == nullptr) {
+        errorName = "UnknownSequence";
+        message = "unknown timeline_id '" + requested->AsString() +
+                  "'; the project's timelines: " +
+                  Exporter::DescribeTimelines(project);
+        return false;
+    }
+    inputs.timeline_ids.push_back(requested->AsString());
+    return true;
+}
+
 // Resolves what the task will read against the caller's snapshot, and
 // rewrites the arguments with full identifiers: the task works on these
 // rushes, or on this timeline, even if the active one changes meanwhile.
@@ -511,6 +603,10 @@ bool ResolveTaskInputs(McpBackend& backend, const McpTool& tool,
                        std::string& errorName, std::string& message) {
     inputs.tool = tool.name;
     workerArguments = arguments;
+    if (pinned != nullptr && IsCheckTask(tool.name)) {
+        return ResolveCheckInputs(*pinned, tool, arguments, inputs, errorName,
+                                  message);
+    }
     if (pinned != nullptr) {
         return ResolveExportInputs(*pinned, tool, arguments, inputs,
                                    workerArguments, errorName, message);
@@ -588,6 +684,51 @@ bool ResolveTaskInputs(McpBackend& backend, const McpTool& tool,
             full.Push(Value::MakeString(id));
         }
         workerArguments.Set("media_ids", full);
+    }
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. An analysis of parts reads the
+    // rushes its ranges name, passed on as full IDs, and those the named
+    // timeline's pictures read when it is asked for.
+    const auto note = [&](const Ulid& id) {
+        if (std::find(inputs.media_ids.begin(), inputs.media_ids.end(), id) ==
+            inputs.media_ids.end())
+            inputs.media_ids.push_back(id);
+    };
+    if (const Value* ranges = arguments.Find("ranges");
+        ranges != nullptr && ranges->IsArray()) {
+        Value full = Value::MakeArray();
+        for (size_t index = 0; index < ranges->AsArray().size(); ++index) {
+            Value item = ranges->AsArray()[index];
+            const Value* named =
+                item.IsObject() ? item.Find("media_id") : nullptr;
+            if (named != nullptr) {
+                Ulid id;
+                if (!resolve(*named,
+                             tool.name + ".ranges[" + std::to_string(index) +
+                                 "].media_id",
+                             id)) {
+                    return false;
+                }
+                note(id);
+                item.Set("media_id", Value::MakeString(id));
+            }
+            full.Push(std::move(item));
+        }
+        workerArguments.Set("ranges", full);
+    }
+    const Value* timeline = arguments.Find("timeline_id");
+    if (tool.name == "analyze_shot_quality" && timeline != nullptr &&
+        timeline->IsString()) {
+        Project project;
+        std::string ignored;
+        std::vector<ShotQualityMediaRanges> plan;
+        if (backend.SnapshotProject(project, ignored) &&
+            project.FindTimeline(timeline->AsString()) != nullptr &&
+            PlanTimelineShotQualityRanges(
+                project.MakeDocument(timeline->AsString()),
+                kTimelineShotQualityMargin, plan, ignored)) {
+            for (const ShotQualityMediaRanges& media : plan)
+                note(media.media_id);
+        }
     }
     return true;
 }
@@ -766,9 +907,10 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
     // PRD16 -- ROADMAP.md. An export works on the project as it is now, on
     // this thread -- the window's own, through the app's relay -- while the
     // montage goes on: the task's fork holds this copy (PinTaskProject).
-    const bool exporting = IsExportTask(tool.name);
+    // #423 -- so does a check.
+    const bool pinning = IsPinnedTask(tool.name);
     std::shared_ptr<Project> pinned;
-    if (exporting) {
+    if (pinning) {
         pinned = std::make_shared<Project>();
         if (!backend.SnapshotProject(*pinned, message)) {
             outcome = Refusal("IoError", message);
@@ -791,9 +933,9 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
     auto slot = std::make_shared<RunnerSlot>();
     // The command's media work runs inline, on the task's own context: the
     // progress it reports is the task's, and cancel_task reaches it.
-    MediaTaskRunner runner = [slot, decorator](MediaTaskKind kind,
-                                               const std::string& label,
-                                               MediaTaskManager::Work work) {
+    MediaTaskRunner runner = [this, slot, decorator](
+                                 MediaTaskKind kind, const std::string& label,
+                                 MediaTaskManager::Work work) {
         MediaTaskSnapshot result;
         result.kind = kind;
         result.label = label;
@@ -802,6 +944,17 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
             result.state = MediaTaskState::Failed;
             result.error = "media work ran outside its task";
             return result;
+        }
+        // RT3 -- docs/roadmap/RETOURS-2026-12.md. A picture analysis of N
+        // media calls this runner once per medium, after the previous one's
+        // cache is installed: the speech tasks asked for meanwhile run here,
+        // before the next medium, instead of after the N.
+        if (MediaTaskKindYieldsToSpeech(kind)) {
+            TaskManager().RunQueuedSpeechTasks(*context);
+            if (context->Cancelled()) {
+                result.state = MediaTaskState::Cancelled;
+                return result;
+            }
         }
         if (decorator) {
             work = decorator(kind, label, std::move(work));
@@ -829,7 +982,7 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
         outcome = Refusal("UnsupportedOperation", message);
         return false;
     }
-    if (exporting && !forked->PinTaskProject(pinned.get(), message)) {
+    if (pinning && !forked->PinTaskProject(pinned.get(), message)) {
         outcome = Refusal("UnsupportedOperation", message);
         return false;
     }
@@ -852,7 +1005,7 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
         }
         const McpToolCallOutcome result =
             registry.Call(worker, toolName, workerArguments);
-        if (IsExportTask(toolName)) {
+        if (IsPinnedTask(toolName)) {
             // The package as it is now, against what the file was made of.
             std::string ignored;
             worker.PinTaskProject(nullptr, ignored);
@@ -899,8 +1052,20 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
     return true;
 }
 
+void McpSession::InterruptTaskWaits() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    waits_interrupted_ = true;
+    finished_.notify_all();
+}
+
+void McpSession::ResumeTaskWaits() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    waits_interrupted_ = false;
+}
+
 McpToolCallOutcome McpSession::CallTaskTool(const std::string& toolName,
-                                            const Value& arguments) {
+                                            const Value& arguments,
+                                            const McpTaskWaiter& waiter) {
     static const Value kEmptyObject = Value::MakeObject();
     const Value& args = arguments.IsNull() ? kEmptyObject : arguments;
     if (!args.IsObject()) {
@@ -958,7 +1123,8 @@ McpToolCallOutcome McpSession::CallTaskTool(const std::string& toolName,
             waitSeconds > kMaximumWaitSeconds) {
             return Refusal("ValidationFailed",
                            "'get_task.wait_seconds' must be an integer from 0 "
-                           "to 30");
+                           "to " +
+                               std::to_string(kMaximumWaitSeconds));
         }
     }
     int64_t waitMilliseconds = waitSeconds * 1000;
@@ -967,10 +1133,16 @@ McpToolCallOutcome McpSession::CallTaskTool(const std::string& toolName,
         cancelRequested = TaskManager().Cancel(task->id);
         waitMilliseconds = kCancelWaitMilliseconds;
     }
-    {
+    const auto wait = [&] {
         std::unique_lock<std::mutex> lock(mutex_);
-        finished_.wait_for(lock, std::chrono::milliseconds(waitMilliseconds),
-                           [&] { return task->finished; });
+        finished_.wait_for(
+            lock, std::chrono::milliseconds(waitMilliseconds),
+            [&] { return task->finished || waits_interrupted_; });
+    };
+    if (waiter && waitMilliseconds > 0) {
+        waiter(wait);
+    } else {
+        wait();
     }
     std::string view = TaskView(*task, true);
     bool finished = false;
@@ -987,7 +1159,8 @@ McpToolCallOutcome McpSession::CallTaskTool(const std::string& toolName,
 McpToolCallOutcome McpSession::Call(const McpToolRegistry& registry,
                                     McpBackend& backend,
                                     const std::string& toolName,
-                                    const Value& rawArguments) {
+                                    const Value& rawArguments,
+                                    const McpTaskWaiter& waiter) {
     static const Value kEmptyObject = Value::MakeObject();
     const Value& arguments =
         rawArguments.IsNull() ? kEmptyObject : rawArguments;
@@ -999,7 +1172,7 @@ McpToolCallOutcome McpSession::Call(const McpToolRegistry& registry,
     }
     if (toolName == "get_task" || toolName == "cancel_task" ||
         toolName == "list_tasks") {
-        return CallTaskTool(toolName, arguments);
+        return CallTaskTool(toolName, arguments, waiter);
     }
 
     // Split what this session consumes from what the tool reads.
@@ -1275,6 +1448,10 @@ McpToolCallOutcome McpSession::Call(const McpToolRegistry& registry,
         }
         StartTask(registry, backend, *tool, toolArguments, outcome, taskId);
     } else {
+        McpWriteRevisionScope writeScope(
+            backend, expectedRevision.empty()
+                         ? backend.WriteRevision()
+                         : std::optional<std::string>(expectedRevision));
         outcome = registry.Call(backend, toolName, toolArguments);
     }
     if (!outcome.ok) {

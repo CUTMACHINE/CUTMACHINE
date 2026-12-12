@@ -453,6 +453,16 @@ struct EnumNames<TrimEdge> {
     };
 };
 
+// Issue #398 -- the document's spellings (DocumentFormat.h).
+template <>
+struct EnumNames<AudioFadeCurve> {
+    static constexpr std::string_view kWhat = "fade curve";
+    static constexpr std::pair<AudioFadeCurve, std::string_view> kNames[] = {
+        {AudioFadeCurve::Linear, "linear"},
+        {AudioFadeCurve::EqualPower, "equal_power"},
+    };
+};
+
 // R1 -- docs/roadmap/REEL-2026-09.md.
 template <>
 struct EnumNames<FramingMode> {
@@ -704,6 +714,12 @@ struct FieldTable<DocumentClip> {
             .OmittedWhenDefault(),
         Field("audio_fade_out", &DocumentClip::audio_fade_out)
             .OmittedWhenDefault(),
+        // Issue #398 -- spelled only on a fade that is not linear: every
+        // snapshot of another clip keeps its bytes.
+        Field("audio_fade_in_curve", &DocumentClip::audio_fade_in_curve)
+            .OmittedWhenDefault(),
+        Field("audio_fade_out_curve", &DocumentClip::audio_fade_out_curve)
+            .OmittedWhenDefault(),
         // MOTION-2026-09 M4 -- spelled only on a motion clip: every snapshot
         // of a media clip keeps its bytes.
         Field("composition_id", &DocumentClip::composition_id)
@@ -758,7 +774,10 @@ struct FieldTable<PastedClip> {
         Field("copied_sync_anchor_clip_id",
               &PastedClip::copied_sync_anchor_clip_id),
         Field("sync_anchor_clip_id", &PastedClip::sync_anchor_clip_id),
-        Field("sync_reference_delta", &PastedClip::sync_reference_delta));
+        Field("sync_reference_delta", &PastedClip::sync_reference_delta),
+        // Out of lot -- the author, 7 December 2026. Spelled only on a copy of
+        // a clip: every paste of a bare range keeps its bytes.
+        Field("copied_clip", &PastedClip::copied_clip).OmittedWhenDefault());
 };
 
 template <>
@@ -986,7 +1005,6 @@ struct FieldTable<LibraryMedia> {
             .Custom(&WriteMeasuredAudioLevel, &ReadMeasuredAudioLevel),
         CarriedBy("audio_level", &LibraryMedia::audio_level_measured),
         Field("bin_id", &LibraryMedia::bin_id),
-        Field("proxy_path", &LibraryMedia::proxy_path),
         Field("metadata_complete", &LibraryMedia::metadata_complete)
             .AsInteger(),
         // PL1 -- only a described media, so journals keep their bytes.
@@ -1625,11 +1643,17 @@ struct FieldTable<SetClipEnabledOperation> {
 template <>
 struct FieldTable<SetClipAudioOperation> {
     static constexpr std::string_view kType = "SetClipAudio";
-    static constexpr auto kFields =
-        std::make_tuple(Field("clip_id", &SetClipAudioOperation::clip_id),
-                        Field("gain_db", &SetClipAudioOperation::gain_db),
-                        Field("fade_in", &SetClipAudioOperation::fade_in),
-                        Field("fade_out", &SetClipAudioOperation::fade_out));
+    static constexpr auto kFields = std::make_tuple(
+        Field("clip_id", &SetClipAudioOperation::clip_id),
+        Field("gain_db", &SetClipAudioOperation::gain_db),
+        Field("fade_in", &SetClipAudioOperation::fade_in),
+        Field("fade_out", &SetClipAudioOperation::fade_out),
+        // Issue #398 -- spelled only when the operation sets
+        // a curve: every journal before it keeps its bytes.
+        Field("fade_in_curve", &SetClipAudioOperation::fade_in_curve)
+            .OmittedWhenDefault(),
+        Field("fade_out_curve", &SetClipAudioOperation::fade_out_curve)
+            .OmittedWhenDefault());
 };
 
 template <>

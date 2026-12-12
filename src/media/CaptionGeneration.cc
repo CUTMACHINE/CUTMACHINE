@@ -4,6 +4,7 @@
 #include "CaptionRenderer.h"
 #include "ClipEnabled.h"
 #include "ClipSpeed.h"
+#include "CutInspectionRender.h"
 
 #include "FfmpegPipe.h"
 
@@ -871,44 +872,31 @@ struct CartonMask {
     std::vector<uint8_t> ring;
 };
 
-}  // namespace
+// RT4 -- docs/roadmap/RETOURS-2026-12.md. One carton as the legibility
+// measure reads it, whether its frame comes from the delivered file or
+// from the timeline rendered as the export renders it.
+struct LegibilityCarton {
+    const DocumentClip* clip = nullptr;
+    CaptionStyle style;
+    int64_t frame = 0;
+    std::array<uint8_t, 3> color{};
+    bool highlighted = false;
+    std::array<uint8_t, 3> highlight{};
+};
 
-bool CheckCaptionLegibility(const Document& document,
-                            const std::string& exportPath,
-                            const std::string& ffmpegPath,
-                            std::vector<CaptionLegibility>& results,
-                            std::string& error) {
-    results.clear();
-    error.clear();
+// RT4 -- where the frames come from: `frames` ascending and distinct, each
+// handed to `sink` in that order as packed RGB of `width` x `height`. A
+// reader that cannot give every one returns false.
+using LegibilityFrameReader = std::function<bool(
+    const std::vector<int64_t>& frames, int32_t width, int32_t height,
+    const std::function<void(const uint8_t*)>& sink, std::string& error)>;
+
+// The visible cartons, each with the frame it is read on and its colours.
+bool CollectLegibilityCartons(const Document& document,
+                              std::vector<LegibilityCarton>& cartons,
+                              std::string& error) {
+    cartons.clear();
     const MediaRate rate = document.sequence.frame_rate;
-    if (rate.num <= 0 || rate.den <= 0 || document.sequence.width <= 0) {
-        error = "invalid sequence format";
-        return false;
-    }
-    int32_t width = 0;
-    int32_t height = 0;
-    {
-        AVFormatContext* format = nullptr;
-        if (avformat_open_input(&format, exportPath.c_str(), nullptr, nullptr) <
-            0) {
-            error = "exported file cannot be opened: " + exportPath;
-            return false;
-        }
-        if (avformat_find_stream_info(format, nullptr) >= 0) {
-            const int stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO,
-                                                   -1, -1, nullptr, 0);
-            if (stream >= 0) {
-                width = format->streams[stream]->codecpar->width;
-                height = format->streams[stream]->codecpar->height;
-            }
-        }
-        avformat_close_input(&format);
-    }
-    if (width <= 0 || height <= 0) {
-        error = "exported file has no video stream";
-        return false;
-    }
-
     // The first frame that begins at or after `time`: the export's own
     // rounding for where a carton starts and ends.
     const auto ceilFrames = [&](const RationalTime& time) {
@@ -917,15 +905,6 @@ bool CheckCaptionLegibility(const Document& document,
                    ? frame + 1
                    : frame;
     };
-    struct Carton {
-        const DocumentClip* clip = nullptr;
-        CaptionStyle style;
-        int64_t frame = 0;
-        std::array<uint8_t, 3> color{};
-        bool highlighted = false;
-        std::array<uint8_t, 3> highlight{};
-    };
-    std::vector<Carton> cartons;
     for (const DocumentTrack& track : document.sequence.tracks) {
         if (track.kind != "caption" || !track.visible) continue;
         for (const DocumentClip& clip : track.clips) {
@@ -933,7 +912,7 @@ bool CheckCaptionLegibility(const Document& document,
             if (clip.caption_text.empty() ||
                 !ClipIsSeen(document.sequence, clip))
                 continue;
-            Carton carton;
+            LegibilityCarton carton;
             carton.clip = &clip;
             if (const CaptionStyle* stored =
                     document.FindCaptionStyle(clip.caption_group_id))
@@ -980,17 +959,30 @@ bool CheckCaptionLegibility(const Document& document,
             cartons.push_back(std::move(carton));
         }
     }
-    if (cartons.empty()) return true;
-    std::stable_sort(cartons.begin(), cartons.end(),
-                     [](const Carton& left, const Carton& right) {
-                         return left.frame < right.frame;
-                     });
+    std::stable_sort(
+        cartons.begin(), cartons.end(),
+        [](const LegibilityCarton& left, const LegibilityCarton& right) {
+            return left.frame < right.frame;
+        });
+    return true;
+}
 
+// ITW4 -- the measure itself, on frames of `width` x `height` that `read`
+// gives: the letters located with the export's own drawing, then the text
+// colour against the ring of pixels around them. RT4 -- shared by the
+// delivered file and the timeline, so the two can only differ by their
+// frames.
+bool MeasureCaptionLegibility(const Document& document,
+                              const std::vector<LegibilityCarton>& cartons,
+                              int32_t width, int32_t height,
+                              const LegibilityFrameReader& read,
+                              std::vector<CaptionLegibility>& results,
+                              std::string& error) {
     // The letters of every carton, one mask frame each, drawn from the text
     // the export delivers: long lines broken as it breaks them.
     std::vector<CaptionStyle> styles;
     std::vector<std::string> delivered;
-    for (const Carton& carton : cartons) {
+    for (const LegibilityCarton& carton : cartons) {
         styles.push_back(carton.style);
         delivered.push_back(carton.clip->caption_text);
     }
@@ -1075,20 +1067,12 @@ bool CheckCaptionLegibility(const Document& document,
         error = "unable to locate caption letters: " + error;
         return false;
     }
-    const size_t grayBytes =
-        static_cast<size_t>(width) * static_cast<size_t>(height);
 
     std::vector<int64_t> frames;
-    for (const Carton& carton : cartons) {
+    for (const LegibilityCarton& carton : cartons) {
         if (frames.empty() || frames.back() != carton.frame)
             frames.push_back(carton.frame);
     }
-    std::string select = "select=";
-    for (size_t index = 0; index < frames.size(); ++index) {
-        if (index) select += '+';
-        select += "eq(n\\," + std::to_string(frames[index]) + ')';
-    }
-    select += ",format=rgb24";
     results.resize(cartons.size());
     for (size_t index = 0; index < cartons.size(); ++index) {
         results[index].clip_id = cartons[index].clip->id;
@@ -1096,12 +1080,8 @@ bool CheckCaptionLegibility(const Document& document,
         results[index].frame = cartons[index].frame;
     }
     size_t decoded = 0;
-    const bool read = ReadFfmpegRawFrames(
-        {ffmpegPath, "-hide_banner", "-loglevel", "error",     "-nostdin",
-         "-i",       exportPath,     "-map",      "0:v:0",     "-an",
-         "-sn",      "-vf",          select,      "-fps_mode", "passthrough",
-         "-f",       "rawvideo",     "-pix_fmt",  "rgb24",     "pipe:1"},
-        grayBytes * 3,
+    const bool readAll = read(
+        frames, width, height,
         [&](const uint8_t* pixels) {
             if (decoded >= frames.size()) return;
             const int64_t frame = frames[decoded];
@@ -1109,7 +1089,7 @@ bool CheckCaptionLegibility(const Document& document,
             for (size_t index = 0; index < cartons.size(); ++index) {
                 if (cartons[index].frame != frame) continue;
                 const CartonMask& mask = masks[index];
-                const Carton& carton = cartons[index];
+                const LegibilityCarton& carton = cartons[index];
                 const double text = RelativeLuminance(
                     carton.color[0], carton.color[1], carton.color[2]);
                 const double lit =
@@ -1151,15 +1131,145 @@ bool CheckCaptionLegibility(const Document& document,
             }
         },
         error);
-    if (!read) {
-        error = "unable to decode the exported file: " + error;
+    if (!readAll) {
+        results.clear();
         return false;
     }
     if (decoded != frames.size()) {
-        error = "the exported file is shorter than its captions";
+        results.clear();
+        error = "the cartons' frames were not all read";
         return false;
     }
     return true;
+}
+
+}  // namespace
+
+bool CheckCaptionLegibility(const Document& document,
+                            const std::string& exportPath,
+                            const std::string& ffmpegPath,
+                            std::vector<CaptionLegibility>& results,
+                            std::string& error) {
+    results.clear();
+    error.clear();
+    const MediaRate rate = document.sequence.frame_rate;
+    if (rate.num <= 0 || rate.den <= 0 || document.sequence.width <= 0) {
+        error = "invalid sequence format";
+        return false;
+    }
+    int32_t width = 0;
+    int32_t height = 0;
+    {
+        AVFormatContext* format = nullptr;
+        if (avformat_open_input(&format, exportPath.c_str(), nullptr, nullptr) <
+            0) {
+            error = "exported file cannot be opened: " + exportPath;
+            return false;
+        }
+        if (avformat_find_stream_info(format, nullptr) >= 0) {
+            const int stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO,
+                                                   -1, -1, nullptr, 0);
+            if (stream >= 0) {
+                width = format->streams[stream]->codecpar->width;
+                height = format->streams[stream]->codecpar->height;
+            }
+        }
+        avformat_close_input(&format);
+    }
+    if (width <= 0 || height <= 0) {
+        error = "exported file has no video stream";
+        return false;
+    }
+    std::vector<LegibilityCarton> cartons;
+    if (!CollectLegibilityCartons(document, cartons, error)) {
+        return false;
+    }
+    if (cartons.empty()) {
+        return true;
+    }
+    // The file's frames, decoded once in one pass: `select` keeps the
+    // cartons' frames, in order.
+    const LegibilityFrameReader decodeFile =
+        [&](const std::vector<int64_t>& frames, int32_t frameWidth,
+            int32_t frameHeight,
+            const std::function<void(const uint8_t*)>& sink,
+            std::string& readError) {
+            std::string select = "select=";
+            for (size_t index = 0; index < frames.size(); ++index) {
+                if (index > 0) {
+                    select += '+';
+                }
+                select += "eq(n\\," + std::to_string(frames[index]) + ')';
+            }
+            select += ",format=rgb24";
+            size_t decoded = 0;
+            if (!ReadFfmpegRawFrames(
+                    {ffmpegPath, "-hide_banner", "-loglevel",   "error",
+                     "-nostdin", "-i",           exportPath,    "-map",
+                     "0:v:0",    "-an",          "-sn",         "-vf",
+                     select,     "-fps_mode",    "passthrough", "-f",
+                     "rawvideo", "-pix_fmt",     "rgb24",       "pipe:1"},
+                    static_cast<size_t>(frameWidth) *
+                        static_cast<size_t>(frameHeight) * 3,
+                    [&](const uint8_t* pixels) {
+                        ++decoded;
+                        sink(pixels);
+                    },
+                    readError)) {
+                readError = "unable to decode the exported file: " + readError;
+                return false;
+            }
+            if (decoded < frames.size()) {
+                readError = "the exported file is shorter than its captions";
+                return false;
+            }
+            return true;
+        };
+    return MeasureCaptionLegibility(document, cartons, width, height,
+                                    decodeFile, results, error);
+}
+
+bool CheckCaptionLegibilityOnTimeline(
+    const Document& document, const std::filesystem::path& projectDirectory,
+    const std::string& ffmpegPath, std::vector<CaptionLegibility>& results,
+    std::string& error, const TimelineFramesFollow& follow) {
+    results.clear();
+    error.clear();
+    const MediaRate rate = document.sequence.frame_rate;
+    if (rate.num <= 0 || rate.den <= 0 || document.sequence.width <= 0 ||
+        document.sequence.height <= 0) {
+        error = "invalid sequence format";
+        return false;
+    }
+    std::vector<LegibilityCarton> cartons;
+    if (!CollectLegibilityCartons(document, cartons, error)) {
+        return false;
+    }
+    if (cartons.empty()) {
+        return true;
+    }
+    // Each frame as the export composes it, captions burned in once by the
+    // export itself (RenderTimelineFramesRgb); nothing is drawn over it
+    // here, so the ring is read on the picture the file will hold.
+    const LegibilityFrameReader renderTimeline =
+        [&](const std::vector<int64_t>& frames, int32_t, int32_t,
+            const std::function<void(const uint8_t*)>& sink,
+            std::string& readError) {
+            if (projectDirectory.empty()) {
+                readError =
+                    "save the project before measuring its cartons on the "
+                    "timeline: its media resolve from the project's folder";
+                return false;
+            }
+            // Only the folder of the project file is read (Exporter::
+            // BuildPlan): relative media resolve there.
+            return RenderTimelineFramesRgb(
+                document, projectDirectory / "project.cutmachine.json", frames,
+                ffmpegPath, sink, readError, follow);
+        };
+    return MeasureCaptionLegibility(document, cartons, document.sequence.width,
+                                    document.sequence.height, renderTimeline,
+                                    results, error);
 }
 
 bool CaptionLegibilityBelowMinimum(const CaptionLegibility& result,

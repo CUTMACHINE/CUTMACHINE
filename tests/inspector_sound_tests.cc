@@ -7,6 +7,7 @@
 
 #include "EditLog.h"
 
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -223,6 +224,52 @@ int main() {
         sound.audio_fade_out = {0, 1};
         Check(FadeRoomFrames(sound, true, rate) == 50,
               "a clip off the frame grid gives its whole frames");
+    }
+
+    // --- CH9: the fields dragged across ---
+    {
+        const Document document = Fixture();
+        DocumentClip sound = *document.FindClip(kAlone);
+        sound.audio_gain_db = {-18, 1};
+        const ui::scrub::Spec gain = ClipGainScrubSpec();
+        Check(gain.min == -120.0 && gain.max == 48.0 && gain.step == 0.1,
+              "the gain drags by tenths, in the engine's range");
+        ui::scrub::State state =
+            ui::scrub::Begin(gain, CurrentClipGain(sound.audio_gain_db));
+        const EffectParamValue up =
+            QuantizeClipGain(static_cast<float>(ui::scrub::Move(
+                state, gain, 15 * ui::scrub::kPointsPerStep, false, false)));
+        Check(ClipGainText(up) == "-16.5 dB",
+              "fifteen tenths up from -18: " + ClipGainText(up));
+        std::string message;
+        Check(Applies(document, WithClipGain(sound, up), message),
+              "and its release is a gain the engine takes: " + message);
+        const EffectParamValue floor = QuantizeClipGain(static_cast<float>(
+            ui::scrub::Move(state, gain, -1e6, false, true)));
+        Check(Same(floor, {-120, 1}),
+              "far down, the engine's floor, past the slider's travel");
+
+        sound.audio_fade_out = {10, 25};
+        const ui::scrub::Spec fadeIn = FadeScrubSpec(sound, true, rate);
+        Check(fadeIn.min == 0.0 &&
+                  fadeIn.max ==
+                      static_cast<double>(FadeRoomFrames(sound, true, rate)) &&
+                  fadeIn.step == 1.0,
+              "a fade drags by frames, up to the room the other leaves");
+        ui::scrub::State fade = ui::scrub::Begin(
+            fadeIn,
+            static_cast<double>(FadeFramesOf(sound.audio_fade_in, rate, true)));
+        const double past = ui::scrub::Move(fade, fadeIn, 1e6, false, false);
+        std::string refusal;
+        const auto widest = WithClipFade(
+            sound, true, FadeOfFrames(std::llround(past), rate), rate, refusal);
+        Check(
+            past == fadeIn.max && widest && Applies(document, *widest, message),
+            "dragged past the room, the fade stops at it, and is taken: " +
+                refusal + message);
+        Check(FadeLengthText(FadeOfFrames(std::llround(past), rate), rate) ==
+                  FadeLengthText(widest->fade_in, rate),
+              "the field shows what the release writes");
     }
 
     if (failures == 0) std::cout << "inspector_sound_tests: all passed\n";

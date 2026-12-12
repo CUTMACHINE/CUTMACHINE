@@ -207,6 +207,131 @@ bool DispatchPasteClipGrade(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
+// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Some of one clip's
+// attributes pasted onto others, as the window's Paste Attributes does
+// (ClipAttributePaste.h). One undo step; what a clip cannot take is skipped
+// and said, attribute by attribute.
+bool DispatchPasteClipAttributes(McpBackend& backend,
+                                 const IdResolver& resolver, const Value& args,
+                                 std::string& resultJson,
+                                 std::string& errorName, std::string& message) {
+    const std::string tool = "paste_clip_attributes";
+    if (!CheckKnownKeys(
+            args,
+            {"source_clip_id", "clip_ids", "attributes", "stretch_keyframes"},
+            tool, message))
+        return Fail(errorName, message, message);
+    Ulid sourceClipId;
+    std::vector<Ulid> clipIds;
+    std::vector<std::string> names;
+    ClipAttributePasteOptions options;
+    if (!ReadId(args, "source_clip_id", tool, resolver, true, sourceClipId,
+                message) ||
+        !ReadIdArray(args, "clip_ids", tool, resolver, clipIds, message) ||
+        !ReadStringArray(args, "attributes", tool, names, message) ||
+        !ReadBool(args, "stretch_keyframes", tool, false,
+                  options.stretch_keyframes, message))
+        return Fail(errorName, message, message);
+    if (clipIds.empty() || clipIds.size() > kMaxBatchOperations)
+        return Fail(errorName, message,
+                    "'" + tool + ".clip_ids' names 1 to " +
+                        std::to_string(kMaxBatchOperations) + " clips");
+    if (names.empty())
+        return Fail(errorName, message,
+                    "'" + tool + ".attributes' names at least one attribute");
+    for (const std::string& name : names) {
+        ClipAttribute attribute;
+        if (!ParseClipAttributeName(name, attribute)) {
+            std::string known;
+            for (ClipAttribute each : AllClipAttributes())
+                known += std::string(known.empty() ? "" : ", ") +
+                         ClipAttributeName(each);
+            return Fail(errorName, message,
+                        "'" + tool + ".attributes': unknown attribute '" +
+                            name + "' (" + known + ")");
+        }
+        options.attributes.push_back(attribute);
+    }
+    Document document;
+    if (!backend.SnapshotDocument(document, message)) {
+        errorName = "IoError";
+        return false;
+    }
+    ClipAttributeSource source;
+    if (!ClipAttributeSourceOf(document, sourceClipId, source, message)) {
+        if (message.rfind("unknown clip_id", 0) == 0) {
+            errorName = EditErrorName(EditError::UnknownClip);
+            return false;
+        }
+        return Fail(errorName, message, message);
+    }
+    // PA15 -- a "person" mask follows a matte computed per media: skipped
+    // on a clip whose media has none, as set_clip_mask refuses it.
+    const std::string package = backend.PackageDirectory();
+    if (!package.empty()) {
+        options.media_has_person_matte = [&document,
+                                          package](const Ulid& mediaId) {
+            std::string path;
+            person_matte::Info info;
+            std::string matteError;
+            return person_matte::MatteForMedia(document, package, mediaId, path,
+                                               info, matteError);
+        };
+    }
+    ClipAttributePaste paste;
+    if (!BuildClipAttributePaste(document, source, clipIds, options, paste,
+                                 message)) {
+        if (message.rfind("unknown clip_id", 0) == 0) {
+            errorName = EditErrorName(EditError::UnknownClip);
+            return false;
+        }
+        return Fail(errorName, message, message);
+    }
+    const auto clipList =
+        [](const std::vector<ClipAttributePaste::Clip>& list) {
+            Value array = Value::MakeArray();
+            for (const ClipAttributePaste::Clip& clip : list) {
+                Value entry = Value::MakeObject();
+                entry.Set("clip_id", Value::MakeString(clip.clip_id));
+                Value attributes = Value::MakeArray();
+                for (ClipAttribute attribute : clip.attributes)
+                    attributes.Push(
+                        Value::MakeString(ClipAttributeName(attribute)));
+                entry.Set("attributes", std::move(attributes));
+                array.Push(std::move(entry));
+            }
+            return array;
+        };
+    Value reply = Value::MakeObject();
+    reply.Set("pasted", clipList(paste.pasted));
+    reply.Set("unchanged", clipList(paste.unchanged));
+    Value skipped = Value::MakeArray();
+    for (const ClipAttributePaste::Skipped& item : paste.skipped) {
+        Value entry = Value::MakeObject();
+        entry.Set("clip_id", Value::MakeString(item.clip_id));
+        entry.Set("attribute",
+                  Value::MakeString(ClipAttributeName(item.attribute)));
+        entry.Set("reason", Value::MakeString(item.reason));
+        skipped.Push(std::move(entry));
+    }
+    reply.Set("skipped", std::move(skipped));
+    if (!paste.operation) {
+        reply.Set("applied", Value::MakeBool(false));
+        resultJson = reply.Dump();
+        return true;
+    }
+    std::string applied;
+    if (!backend.ApplyOperation(*paste.operation, applied, errorName, message))
+        return false;
+    reply.Set("applied", Value::MakeBool(true));
+    Value result;
+    std::string parseError;
+    if (Value::Parse(applied, result, parseError))
+        reply.Set("result", std::move(result));
+    resultJson = reply.Dump();
+    return true;
+}
+
 bool DispatchSetClipOpacity(McpBackend& backend, const IdResolver& resolver,
                             const Value& args, std::string& resultJson,
                             std::string& errorName, std::string& message) {
@@ -372,7 +497,7 @@ bool DispatchAnalyzePersonMatte(McpBackend& backend, const IdResolver& resolver,
         message = "unknown media_id '" + mediaId + "'";
         return false;
     }
-    const std::string label = "Roto " + media->filename;
+    const std::string label = "Détourage " + media->filename;
     person_matte::ComputeResult computed;
     MediaTaskManager::Work work = [&](MediaTaskContext& context,
                                       std::string& error) {
@@ -1149,8 +1274,9 @@ bool DispatchListClipFraming(McpBackend& backend, const IdResolver& resolver,
 bool DispatchSetClipAudio(McpBackend& backend, const IdResolver& resolver,
                           const Value& args, std::string& resultJson,
                           std::string& errorName, std::string& message) {
-    static const std::vector<std::string> kAllowed = {"clip_id", "gain_db",
-                                                      "fade_in", "fade_out"};
+    static const std::vector<std::string> kAllowed = {
+        "clip_id",  "gain_db",       "fade_in",
+        "fade_out", "fade_in_curve", "fade_out_curve"};
     if (!CheckKnownKeys(args, kAllowed, "set_clip_audio", message))
         return Fail(errorName, message, message);
     SetClipAudioOperation op;
@@ -1167,6 +1293,28 @@ bool DispatchSetClipAudio(McpBackend& backend, const IdResolver& resolver,
                   message)) {
         return Fail(errorName, message, message);
     }
+    // Issue #398 -- a curve per fade; one left out keeps the clip's.
+    const auto readCurve = [&](const std::string& key,
+                               std::optional<AudioFadeCurve>& curve) {
+        std::string spelled;
+        if (!ReadString(args, key, "set_clip_audio", false, "", spelled,
+                        message))
+            return false;
+        if (spelled.empty()) return true;
+        if (spelled == "linear") {
+            curve = AudioFadeCurve::Linear;
+        } else if (spelled == "equal_power") {
+            curve = AudioFadeCurve::EqualPower;
+        } else {
+            message =
+                "'set_clip_audio." + key + "' is 'linear' or 'equal_power'";
+            return false;
+        }
+        return true;
+    };
+    if (!readCurve("fade_in_curve", op.fade_in_curve) ||
+        !readCurve("fade_out_curve", op.fade_out_curve))
+        return Fail(errorName, message, message);
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
@@ -1275,6 +1423,47 @@ void RegisterClipTools(const McpToolAdder& add) {
                    true)
             .Build("paste_clip_grade arguments"),
         DispatchPasteClipGrade);
+
+    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384.
+    {
+        std::vector<std::string> names;
+        for (ClipAttribute attribute : AllClipAttributes())
+            names.push_back(ClipAttributeName(attribute));
+        add("paste_clip_attributes",
+            "Paste some of one clip's attributes onto others, as Paste "
+            "Attributes does in Resolve and Premiere; paste_clip_grade is the "
+            "grade alone. Each attribute is the state of its own tool: "
+            "framing (set_clip_framing), opacity, blur, mask, animation (the "
+            "keys of set_clip_animation), grade (the color.* stack), gain and "
+            "fades (set_clip_audio), speed (set_clip_speed: the clip keeps "
+            "its duration and reads more or less of its media). A clip and "
+            "the clips linked to it at its place are one target: picture "
+            "attributes go to its video clip, gain and fades to each of its "
+            "sounds, from the source's sound on the same audio track (A2 "
+            "from A2; any track when both hold one). Keys keep their "
+            "distance from the "
+            "clip's head unless stretch_keyframes. What a clip cannot take "
+            "is skipped, per attribute, with why. One undo step.",
+            SchemaBuilder()
+                .Field("source_clip_id",
+                       IdSchema("Clip whose attributes are copied."), true)
+                .Field("clip_ids",
+                       IdArraySchema("Clips that take them, 1 to 256."), true)
+                .Field("attributes",
+                       ArraySchema(EnumSchema(names, ""),
+                                   "Attributes pasted; speed changes what a "
+                                   "clip shows, so ask for it only when "
+                                   "meant."),
+                       true)
+                .Field("stretch_keyframes",
+                       BoolSchema("true: the keys of animation and of a "
+                                  "speed ramp are stretched to each clip, "
+                                  "first frame on first and last on last, "
+                                  "on whole frames; default false."),
+                       false)
+                .Build("paste_clip_attributes arguments"),
+            DispatchPasteClipAttributes);
+    }
 
     add("set_clip_opacity",
         "Set a video clip's compositing opacity as an exact fraction.",
@@ -1655,12 +1844,24 @@ void RegisterClipTools(const McpToolAdder& add) {
         DispatchListClipFraming);
 
     add("set_clip_audio",
-        "Set an audio clip's exact gain in dB and its fade envelope.",
+        "Set an audio clip's exact gain in dB and its fade envelope. Each "
+        "fade is linear (-6 dB halfway) or equal_power (a quarter sine, "
+        "-3 dB halfway: the default fade of Premiere and Resolve); a curve "
+        "left out keeps the clip's, and a fade set to zero goes back to "
+        "linear. describe shows a curve that is not linear.",
         SchemaBuilder()
             .Field("clip_id", IdSchema("Audio clip to update."), true)
             .Field("gain_db", kFractionSchemaText, true)
             .Field("fade_in", kTimeSchemaText, true)
             .Field("fade_out", kTimeSchemaText, true)
+            .Field("fade_in_curve",
+                   EnumSchema({"linear", "equal_power"},
+                              "The fade in's curve; left out, the clip's."),
+                   false)
+            .Field("fade_out_curve",
+                   EnumSchema({"linear", "equal_power"},
+                              "The fade out's curve; left out, the clip's."),
+                   false)
             .Build("set_clip_audio arguments"),
         DispatchSetClipAudio);
 }

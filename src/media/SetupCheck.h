@@ -55,6 +55,11 @@
 
 namespace setup {
 
+// ST3 -- optional integrations install their presence probe at startup.
+// The setup report does not include an agent's integration implementation.
+using ConnectionProbe = bool (*)() noexcept;
+void SetOptionalConnectionProbe(ConnectionProbe probe);
+
 // The stable identifiers of the items, in the order a report lists them.
 // The first is ffmpeg::kDiagnosisKey, "ffmpeg", the key PRD2's diagnosis
 // already goes by.

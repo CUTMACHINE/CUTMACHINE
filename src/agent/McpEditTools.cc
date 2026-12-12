@@ -1366,11 +1366,16 @@ bool DispatchPasteClips(McpBackend& backend, const IdResolver& resolver,
         RationalTime timeline_in;
         std::string link_group;
         bool anchor = false;
+        std::optional<DocumentClip> copied_clip;
     };
     std::vector<Item> items;
     static const std::vector<std::string> kItemKeys = {
-        "label",    "track_id",    "source_id",  "source_in",
-        "duration", "timeline_in", "link_group", "anchor"};
+        "label",       "track_id",   "source_id", "source_in", "duration",
+        "timeline_in", "link_group", "anchor",    "copy_of"};
+    // Out of lot -- the author, 7 December 2026. `copy_of` pastes a copy of a
+    // clip of the timeline, its settings with it, as the window's Copy and
+    // Paste do (PastedClip::copied_clip); read once, only if one asks.
+    std::optional<Document> document;
     for (size_t index = 0; index < clips->AsArray().size(); ++index) {
         const Value& raw = clips->AsArray()[index];
         const std::string path =
@@ -1378,13 +1383,42 @@ bool DispatchPasteClips(McpBackend& backend, const IdResolver& resolver,
         if (!CheckKnownKeys(raw, kItemKeys, path, message))
             return Fail(errorName, message, message);
         Item item;
+        Ulid copyOf;
+        if (!ReadId(raw, "copy_of", path, resolver, false, copyOf, message)) {
+            return Fail(errorName, message, message);
+        }
+        const DocumentClip* copied = nullptr;
+        if (!copyOf.empty()) {
+            if (!document) {
+                document.emplace();
+                if (!backend.SnapshotDocument(*document, message)) {
+                    return Fail(errorName, message, message);
+                }
+            }
+            copied = document->FindClip(copyOf);
+            if (copied == nullptr) {
+                std::string refusal = "'";
+                refusal += path;
+                refusal += ".copy_of' names no clip of the timeline: '";
+                refusal += copyOf;
+                refusal += "'";
+                return Fail(errorName, message, refusal);
+            }
+            item.copied_clip = *copied;
+            item.source_id = copied->source_id;
+            item.source_in = copied->source_in;
+            item.duration = copied->duration;
+        }
+        const bool rangeRequired = copied == nullptr;
         if (!ReadString(raw, "label", path, true, "", item.label, message) ||
             !ReadId(raw, "track_id", path, resolver, true, item.track_id,
                     message) ||
-            !ReadId(raw, "source_id", path, resolver, true, item.source_id,
-                    message) ||
-            !ReadTime(raw, "source_in", path, true, item.source_in, message) ||
-            !ReadTime(raw, "duration", path, true, item.duration, message) ||
+            !ReadId(raw, "source_id", path, resolver, rangeRequired,
+                    item.source_id, message) ||
+            !ReadTime(raw, "source_in", path, rangeRequired, item.source_in,
+                      message) ||
+            !ReadTime(raw, "duration", path, rangeRequired, item.duration,
+                      message) ||
             !ReadTime(raw, "timeline_in", path, true, item.timeline_in,
                       message) ||
             !ReadString(raw, "link_group", path, false, "", item.link_group,
@@ -1422,6 +1456,7 @@ bool DispatchPasteClips(McpBackend& backend, const IdResolver& resolver,
         clip.source_in = item.source_in;
         clip.duration = item.duration;
         clip.timeline_in = item.timeline_in;
+        clip.copied_clip = item.copied_clip;
         if (!item.link_group.empty()) {
             clip.copied_link_group_id = linkGroupUlid[item.link_group];
             clip.copied_sync_anchor_clip_id =
@@ -1739,7 +1774,7 @@ void RegisterEditTools(const McpToolAdder& add) {
 
     add("remove_clip",
         "Remove a clip and ripple later clips on its track backward to close "
-        "the gap.",
+        "the gap. A timeline ends where its last clip does: it gets shorter.",
         SchemaBuilder()
             .Field("clip_id", IdSchema("Clip to remove."), true)
             .Field("sync_track_ids",
@@ -1751,7 +1786,8 @@ void RegisterEditTools(const McpToolAdder& add) {
 
     add("clear_clip",
         "Remove a clip in place, leaving a gap instead of rippling later "
-        "clips.",
+        "clips. A timeline ends where its last clip does: clearing that one "
+        "shortens it.",
         SchemaBuilder()
             .Field("clip_id", IdSchema("Clip to clear."), true)
             .Build("clear_clip arguments"),
@@ -1759,7 +1795,8 @@ void RegisterEditTools(const McpToolAdder& add) {
 
     add("clear_clips",
         "Remove an arbitrary selection of clips atomically in place, leaving "
-        "gaps instead of rippling later clips.",
+        "gaps instead of rippling later clips. A timeline ends where its last "
+        "clip does: clearing that one shortens it.",
         SchemaBuilder()
             .Field("clip_ids", IdArraySchema("Clips to clear."), true)
             .Build("clear_clips arguments"),
@@ -2059,7 +2096,8 @@ void RegisterEditTools(const McpToolAdder& add) {
     add("paste_clips",
         "Paste a batch of clips (optionally A/V-linked to each other) onto one "
         "or more tracks at exact positions, either inserted or overwriting "
-        "what is underneath.",
+        "what is underneath. A clip is a bare range of a media, or with "
+        "'copy_of' a copy of a clip of the timeline, its settings with it.",
         SchemaBuilder()
             .Field(
                 "clips",
@@ -2068,8 +2106,18 @@ void RegisterEditTools(const McpToolAdder& add) {
                         StringSchema(
                             "Caller-chosen token unique within this call, "
                             "used only to correlate 'link_group' members.") +
-                        ",\"track_id\":" + IdSchema("") +
-                        ",\"source_id\":" + IdSchema("") +
+                        ",\"track_id\":" + IdSchema("") + ",\"copy_of\":" +
+                        IdSchema(
+                            "A clip of the timeline to paste a copy of: the "
+                            "pasted clip takes all its settings (effects and "
+                            "grade, opacity, blur, mask, speed, framing, "
+                            "keys, sound, enabled, a carton's text and "
+                            "style, a motion clip's composition and props), "
+                            "never its links. source_id, source_in and "
+                            "duration default to its own; a carton or a "
+                            "motion clip has no source_id.") +
+                        ",\"source_id\":" +
+                        IdSchema("Required without copy_of.") +
                         ",\"source_in\":" + std::string(kTimeSchemaText) +
                         ",\"duration\":" + std::string(kTimeSchemaText) +
                         ",\"timeline_in\":" + std::string(kTimeSchemaText) +
@@ -2080,10 +2128,11 @@ void RegisterEditTools(const McpToolAdder& add) {
                         ",\"anchor\":" +
                         BoolSchema("Marks this item as its link_group's sync "
                                    "anchor; defaults to the first member.") +
-                        "},\"required\":[\"label\",\"track_id\",\"source_id\","
-                        "\"source_in\",\"duration\",\"timeline_in\"],"
+                        "},\"required\":[\"label\",\"track_id\","
+                        "\"timeline_in\"],"
                         "\"additionalProperties\":false}",
-                    "Clips to paste."),
+                    "Clips to paste. Without copy_of, source_id, source_in "
+                    "and duration are required."),
                 true)
             .Field("overwrite",
                    BoolSchema("true: lay the clips over what is there, cut "

@@ -86,8 +86,8 @@ jobs:
             --timeout 300 \
             --parallel 4
 
-      - name: Upload test results on failure
-        if: failure()
+      - name: Upload test results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ctest-results-headless-linux
@@ -99,7 +99,9 @@ jobs:
   # dans les branch protection rules de GitHub.
   # Avantage : un seul check à surveiller, même si les jobs évoluent.
   # Un job que l'événement n'appelle pas sort « skipped » : il ne compte
-  # pas. Un job annulé ou refusé, si.
+  # pas. Un job annulé ou refusé, si. Chaque job du fichier y figure :
+  # repeat-concurrent (ThreadSanitizer) en manquait, et le récapitulatif
+  # restait vert quand il échouait (audit du 22 novembre 2026).
   # -----------------------------------------------------------------------
   all-tests-passed:
     name: All tests passed

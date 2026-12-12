@@ -44,7 +44,7 @@ bool SaveSrt(const Document& document, const std::string& path,
 // mutating the document to park them on a track it does not otherwise want.
 // `roundedTimestamps`, when given, receives how many cue boundaries had to be
 // rounded to SRT's millisecond (see SrtMilliseconds). Nothing is written to
-// `path` unless every cue is.
+// `path` unless every cue is; existing files and links are refused.
 bool WriteSrt(const std::vector<SubtitleCue>& cues, const std::string& path,
               std::string& error, size_t* roundedTimestamps = nullptr);
 
@@ -68,7 +68,8 @@ std::vector<SubtitleCue> CaptionTrackCues(const Document& document,
 // plain, as the document holds it: `&`, `<` and `>` are escaped, since WebVTT
 // reads them as markup (and `-->` may not appear in a cue). A text holding
 // an empty line is refused, since an empty line ends a WebVTT cue. Nothing
-// is written to `path` unless every cue is.
+// is written to `path` unless every cue is; existing files and links are
+// refused.
 bool FormatVtt(const std::vector<SubtitleCue>& cues, std::string& text,
                std::string& error, size_t* roundedTimestamps = nullptr);
 bool WriteVtt(const std::vector<SubtitleCue>& cues, const std::string& path,

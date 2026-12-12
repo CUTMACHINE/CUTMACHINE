@@ -188,6 +188,8 @@ bool HttpServer::Start(int port, Handler handler, std::string& error) {
 
     listen_fd_ = fd;
     running_.store(true);
+    for (size_t index = 0; index < kRequestWorkers; ++index)
+        workers_.emplace_back([this] { WorkerLoop(); });
     thread_ = std::thread([this] { AcceptLoop(); });
     return true;
 }
@@ -199,7 +201,15 @@ void HttpServer::Stop() {
         ::shutdown(fd, SHUT_RDWR);
         ::close(fd);
     }
+    {
+        std::lock_guard<std::mutex> lock(connections_mutex_);
+        for (int connection : connections_) ::shutdown(connection, SHUT_RDWR);
+    }
+    connections_ready_.notify_all();
     if (thread_.joinable()) thread_.join();
+    for (std::thread& worker : workers_)
+        if (worker.joinable()) worker.join();
+    workers_.clear();
 }
 
 void HttpServer::AcceptLoop() {
@@ -222,123 +232,149 @@ void HttpServer::AcceptLoop() {
             ::close(connection);
             continue;
         }
-        const int noDelay = 1;
-        ::setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &noDelay,
-                     sizeof(noDelay));
-        // IA5 -- a client that gave up on a long call and closed its end
-        // must not take the server down with it: writing the late answer to
-        // that socket raised SIGPIPE, whose default action ends the process.
-#ifdef SO_NOSIGPIPE
-        const int noSigPipe = 1;
-        ::setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe,
-                     sizeof(noSigPipe));
-#endif
-        timeval sendTimeout{};
-        sendTimeout.tv_sec = idle_timeout_milliseconds_ / 1000;
-        sendTimeout.tv_usec = (idle_timeout_milliseconds_ % 1000) * 1000;
-        ::setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout,
-                     sizeof(sendTimeout));
-        const Deadline deadline =
-            std::chrono::steady_clock::now() +
-            std::chrono::milliseconds(idle_timeout_milliseconds_);
-
-        std::string buffer;
-        if (!ReadHeaders(connection, buffer, deadline)) {
-            ::close(connection);
-            continue;
-        }
-        const size_t headerEnd = buffer.find("\r\n\r\n");
-        const std::string headerBlock = buffer.substr(0, headerEnd);
-        std::string body = buffer.substr(headerEnd + 4);
-
-        std::istringstream lines(headerBlock);
-        std::string requestLine;
-        std::getline(lines, requestLine);
-        if (!requestLine.empty() && requestLine.back() == '\r')
-            requestLine.pop_back();
-        std::istringstream requestLineStream(requestLine);
-        std::string method;
-        std::string path;
-        std::string httpVersion;
-        requestLineStream >> method >> path >> httpVersion;
-
-        // PRD13 -- every field line as it came, for the request policy: a
-        // map would keep one Host out of two, and the policy must see both.
-        // PRD13b -- and so must the body's framing: two Content-Length lines
-        // that disagree used to be read as the last one.
-        HttpHeaderFields fields;
-        std::string headerLine;
-        while (std::getline(lines, headerLine)) {
-            if (!headerLine.empty() && headerLine.back() == '\r')
-                headerLine.pop_back();
-            if (headerLine.empty()) continue;
-            const size_t colon = headerLine.find(':');
-            if (colon == std::string::npos) continue;
-            fields.push_back({Trim(headerLine.substr(0, colon)),
-                              Trim(headerLine.substr(colon + 1))});
-        }
-
-        int statusCode = 200;
-        std::string contentType = "application/json";
-        std::string responseBody;
-
-        if (method.empty() || path.empty()) {
-            statusCode = 400;
-            responseBody = "{\"error\":\"malformed request line\"}";
-        } else {
-            constexpr size_t kMaxBodyBytes = size_t{32} * 1024 * 1024;
-            // PRD13b -- ROADMAP.md. How long the body is, read by the same
-            // pure rule as who may send it (HttpRequestPolicy.h): a
-            // Content-Length that is not one number of bytes is a 400, a
-            // chunked body a 411, and neither is read.
-            const HttpBodyFraming framing =
-                ReadBodyFraming(fields, kMaxBodyBytes);
-            // PRD13 -- who is talking is settled before anything else is
-            // looked at: a request the policy refuses never reaches the
-            // handler, whatever its path, its method or its body.
-            const HttpRequestVerdict verdict =
-                CheckLocalRequest(method, fields, request_config_);
-            if (!verdict.Accepted()) {
-                if (framing.Readable() && framing.length > body.size()) {
-                    DiscardBytes(connection, framing.length - body.size(),
-                                 deadline);
-                }
-                statusCode = verdict.status;
-                responseBody = HttpRefusalBodyJson(verdict);
-            } else if (!framing.Readable()) {
-                statusCode = framing.status;
-                responseBody = HttpRefusalBodyJson(
-                    HttpRequestVerdict{framing.status, framing.reason});
-            } else if (!ReadExact(connection, body, framing.length, deadline)) {
-                statusCode = 400;
-                responseBody = "{\"error\":\"truncated request body\"}";
-            } else {
-                if (body.size() > framing.length) body.resize(framing.length);
-                handler_(method, path, body, statusCode, contentType,
-                         responseBody);
+        {
+            std::lock_guard<std::mutex> lock(connections_mutex_);
+            if (!running_.load() ||
+                connections_.size() >= kMaximumConnections) {
+                ::close(connection);
+                continue;
             }
+            connections_.insert(connection);
+            pending_.push_back(connection);
         }
+        connections_ready_.notify_one();
+    }
+}
 
-        std::ostringstream response;
-        response << "HTTP/1.1 " << statusCode << " " << ReasonPhrase(statusCode)
-                 << "\r\n"
-                 << "Content-Type: " << contentType << "\r\n"
-                 << "Content-Length: " << responseBody.size() << "\r\n";
-        // PRD13 -- a 401 names the scheme it expects (RFC 9110 11.6.1), and
-        // nothing more: no realm, and certainly not the token.
-        if (statusCode == 401) {
-            response << "WWW-Authenticate: Bearer\r\n";
+void HttpServer::WorkerLoop() {
+    for (;;) {
+        int connection;
+        {
+            std::unique_lock<std::mutex> lock(connections_mutex_);
+            connections_ready_.wait(
+                lock, [&] { return !running_.load() || !pending_.empty(); });
+            if (pending_.empty()) return;
+            connection = pending_.front();
+            pending_.pop_front();
         }
-        // PRD13b -- a 405 lists the methods the resource does allow (RFC
-        // 9110 15.5.6, a MUST): POST is the only one this server answers. A
-        // GET is how a client of the protocol asks for an event stream, and
-        // 405 is how a server without one says no.
-        if (statusCode == 405) {
-            response << "Allow: POST\r\n";
-        }
-        response << "Connection: close\r\n\r\n" << responseBody;
-        SendAll(connection, response.str());
-        ::shutdown(connection, SHUT_WR);
+        ServeConnection(connection);
+        std::lock_guard<std::mutex> lock(connections_mutex_);
+        connections_.erase(connection);
         ::close(connection);
     }
+}
+
+void HttpServer::ServeConnection(int connection) {
+    const int noDelay = 1;
+    ::setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &noDelay,
+                 sizeof(noDelay));
+    // IA5 -- a client that gave up on a long call and closed its end
+    // must not take the server down with it: writing the late answer to
+    // that socket raised SIGPIPE, whose default action ends the process.
+#ifdef SO_NOSIGPIPE
+    const int noSigPipe = 1;
+    ::setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe,
+                 sizeof(noSigPipe));
+#endif
+    timeval sendTimeout{};
+    sendTimeout.tv_sec = idle_timeout_milliseconds_ / 1000;
+    sendTimeout.tv_usec = (idle_timeout_milliseconds_ % 1000) * 1000;
+    ::setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout,
+                 sizeof(sendTimeout));
+    const Deadline deadline =
+        std::chrono::steady_clock::now() +
+        std::chrono::milliseconds(idle_timeout_milliseconds_);
+
+    std::string buffer;
+    if (!ReadHeaders(connection, buffer, deadline)) return;
+    const size_t headerEnd = buffer.find("\r\n\r\n");
+    const std::string headerBlock = buffer.substr(0, headerEnd);
+    std::string body = buffer.substr(headerEnd + 4);
+
+    std::istringstream lines(headerBlock);
+    std::string requestLine;
+    std::getline(lines, requestLine);
+    if (!requestLine.empty() && requestLine.back() == '\r')
+        requestLine.pop_back();
+    std::istringstream requestLineStream(requestLine);
+    std::string method;
+    std::string path;
+    std::string httpVersion;
+    requestLineStream >> method >> path >> httpVersion;
+
+    // PRD13 -- every field line as it came, for the request policy: a
+    // map would keep one Host out of two, and the policy must see both.
+    // PRD13b -- and so must the body's framing: two Content-Length lines
+    // that disagree used to be read as the last one.
+    HttpHeaderFields fields;
+    std::string headerLine;
+    while (std::getline(lines, headerLine)) {
+        if (!headerLine.empty() && headerLine.back() == '\r')
+            headerLine.pop_back();
+        if (headerLine.empty()) continue;
+        const size_t colon = headerLine.find(':');
+        if (colon == std::string::npos) continue;
+        fields.push_back({Trim(headerLine.substr(0, colon)),
+                          Trim(headerLine.substr(colon + 1))});
+    }
+
+    int statusCode = 200;
+    std::string contentType = "application/json";
+    std::string responseBody;
+
+    if (method.empty() || path.empty()) {
+        statusCode = 400;
+        responseBody = "{\"error\":\"malformed request line\"}";
+    } else {
+        constexpr size_t kMaxBodyBytes = size_t{32} * 1024 * 1024;
+        // PRD13b -- ROADMAP.md. How long the body is, read by the same
+        // pure rule as who may send it (HttpRequestPolicy.h): a
+        // Content-Length that is not one number of bytes is a 400, a
+        // chunked body a 411, and neither is read.
+        const HttpBodyFraming framing = ReadBodyFraming(fields, kMaxBodyBytes);
+        // PRD13 -- who is talking is settled before anything else is
+        // looked at: a request the policy refuses never reaches the
+        // handler, whatever its path, its method or its body.
+        const HttpRequestVerdict verdict =
+            CheckLocalRequest(method, fields, request_config_);
+        if (!verdict.Accepted()) {
+            if (framing.Readable() && framing.length > body.size()) {
+                DiscardBytes(connection, framing.length - body.size(),
+                             deadline);
+            }
+            statusCode = verdict.status;
+            responseBody = HttpRefusalBodyJson(verdict);
+        } else if (!framing.Readable()) {
+            statusCode = framing.status;
+            responseBody = HttpRefusalBodyJson(
+                HttpRequestVerdict{framing.status, framing.reason});
+        } else if (!ReadExact(connection, body, framing.length, deadline)) {
+            statusCode = 400;
+            responseBody = "{\"error\":\"truncated request body\"}";
+        } else {
+            if (body.size() > framing.length) body.resize(framing.length);
+            handler_(method, path, body, statusCode, contentType, responseBody);
+        }
+    }
+
+    std::ostringstream response;
+    response << "HTTP/1.1 " << statusCode << " " << ReasonPhrase(statusCode)
+             << "\r\n"
+             << "Content-Type: " << contentType << "\r\n"
+             << "Content-Length: " << responseBody.size() << "\r\n";
+    // PRD13 -- a 401 names the scheme it expects (RFC 9110 11.6.1), and
+    // nothing more: no realm, and certainly not the token.
+    if (statusCode == 401) {
+        response << "WWW-Authenticate: Bearer\r\n";
+    }
+    // PRD13b -- a 405 lists the methods the resource does allow (RFC
+    // 9110 15.5.6, a MUST): POST is the only one this server answers. A
+    // GET is how a client of the protocol asks for an event stream, and
+    // 405 is how a server without one says no.
+    if (statusCode == 405) {
+        response << "Allow: POST\r\n";
+    }
+    response << "Connection: close\r\n\r\n" << responseBody;
+    SendAll(connection, response.str());
+    ::shutdown(connection, SHUT_WR);
 }

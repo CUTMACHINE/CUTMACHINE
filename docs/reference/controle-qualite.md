@@ -141,6 +141,60 @@ and a moving subject with a zoom: its median there was 54 ‰/s, and a limit
 under about 100 rules out any shoulder-mounted shot. 150 still stops a
 deliberate zoom.
 
+## Measuring part of a source clip
+
+`analyze_shot_quality` decodes the whole media when it is named by
+`media_id` or `media_ids`. Given `ranges` (a `media_id`, a `source_in` and a
+`duration` each), or a `timeline_id`, it decodes only those stretches: each is
+sought to and decoded on its own, from the grid sample before it, and lands on
+the samples a whole analysis takes (FFmpeg's input seeking, compared byte for
+byte at 25 and 29.97 frames per second). With `timeline_id`, the stretches are
+the source range of every clip on the timeline's video tracks, cutaways
+included, transition handles and speed included, widened by `margin` on each
+side (2 s by default) so that a cutaway can be slipped or lengthened without
+analysing again. A timeline, or ranges of several media, answer one line per
+media under `results`, as `media_ids` does. The CLI takes the same:
+`--shot-quality <project> <media-id> --range <source-in> <duration>`
+(repeatable, times as `value/rate`), or
+`--shot-quality <project> --timeline <id> [--margin <time>]`.
+
+Measured on a synthetic 4K media of three minutes (`testsrc2`, 3840x2160,
+25 frames per second, one key frame per second), through the CLI:
+
+| Media | One range of 3 s | Three ranges of 3 s | The whole media |
+|---|---|---|---|
+| H.264 8-bit, 18 Mbit/s | 0.3 s | 0.8 s | 6.6 s |
+| HEVC Main10, 60 Mbit/s | 0.9 s | 2.4 s | 26.3 s |
+
+The cost of a range does not grow with the length of the media; the whole
+analysis does.
+
+A partial analysis adds to what the cache holds: only what it lacks is
+decoded, and what an earlier analysis of ranges measured is kept. The cache
+(version 5) lists the stretches it measured; a whole analysis later replaces
+it and is written as version 4, which earlier builds read. The answer of an
+analysis of ranges carries `complete`, `decoded` (what this call decoded) and
+`measured` (what the cache now holds), each stretch from its first sample to
+its last. Nothing is measured outside those stretches, and nothing is
+inferred there: `list_shot_quality` says `complete: false` for such a source
+and lists `measured`, grades a clip on the samples it covers
+(`unmeasured_samples` counts the others), lists a clip outside every measured
+stretch under `unanalyzed`, and detects shots only inside the measured
+stretches; `list_stable_windows` looks for windows there alone and says the
+same (`complete`, `measured`). Outside a measured stretch is unknown, not
+unsteady.
+
+The background tasks of a session run one at a time, and an analysis of
+pictures is what can wait: speech work (a transcription, a word alignment,
+the speech onsets, the voices of a media) is what every edit of an interview
+waits for. A queued picture analysis (`analyze_shot_quality`,
+`analyze_isolated_frames`, `measure_cuts`, `analyze_person_matte`) starts once
+no other task is queued, and while it runs over several media it lets the
+speech tasks requested meanwhile run between two of its media, before its
+next one: it never pauses inside a media, so no cache is half written. It
+stays `running` meanwhile, its detail naming the task it waits for; cancelled
+meanwhile, it stops once that task ends.
+
 ## Isolated frames
 
 Four samples per second do not see a single frame. On a film shot during a

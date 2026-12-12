@@ -164,6 +164,12 @@ int main() {
              [](DocumentClip& c) { c.audio_fade_in = RationalTime{12, 25}; });
         with("audio_fade_out",
              [](DocumentClip& c) { c.audio_fade_out = RationalTime{12, 25}; });
+        with("audio_fade_in_curve", [](DocumentClip& c) {
+            c.audio_fade_in_curve = AudioFadeCurve::EqualPower;
+        });
+        with("audio_fade_out_curve", [](DocumentClip& c) {
+            c.audio_fade_out_curve = AudioFadeCurve::EqualPower;
+        });
         // MOTION-2026-09 M4.
         with("composition_id", [](DocumentClip& c) {
             c.composition_id = "01K3000000000000000000000C";

@@ -12,6 +12,7 @@
 #include "ColorManagement.h"
 #include "FfmpegCapabilities.h"
 #include "FfmpegPipe.h"
+#include "FileIdentity.h"
 #include "Ingest.h"
 #include "Json.h"
 #include "LookLutStorage.h"
@@ -20,6 +21,7 @@
 #include "MotionDocument.h"
 #include "MotionFrameRenderer.h"
 #include "MotionParallelRender.h"
+#include "MotionVideo.h"
 #include "PersonMatte.h"
 #include "SourceGrid.h"
 #include "Timeline.h"
@@ -48,6 +50,7 @@ extern "C" {
 #include <limits>
 #include <locale>
 #include <map>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <string_view>
@@ -663,6 +666,7 @@ std::string TemporaryOutputPath(const std::filesystem::path& destination) {
 // composition frame is rendered once; an output frame that shows it again
 // (another cadence than the composition's) is a hard link to it.
 bool RenderMotionAsset(const ExportMotionAsset& asset,
+                       const std::string& protectedOutput,
                        const std::atomic_bool* cancel, std::string& error) {
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
@@ -693,24 +697,17 @@ bool RenderMotionAsset(const ExportMotionAsset& asset,
     request.media_directory = asset.media_directory;
     request.reach = asset.reach;
     request.scale = asset.render_scale;
-    // REM2 -- the part of the composition's sound the clip shows.
-    if (asset.audio) {
-        MotionMediaMeasurer measurer(asset.media_directory,
-                                     asset.reach.media_paths);
-        MotionPcm mix;
-        if (!MixMotionAudio(composition, asset.props, asset.reach.Context(),
-                            measurer, asset.audio_first, asset.audio_count, mix,
-                            motionError)) {
-            error =
-                "composition '" + asset.composition.id +
-                "' sound: " + motionError.code +
-                (motionError.path.empty() ? "" : " at " + motionError.path) +
-                ": " + motionError.message;
-            return false;
-        }
-        if (!WriteMotionAudioWav(mix, asset.audio_path, error)) {
-            return false;
-        }
+    std::vector<MotionVideoItem> destinations(1);
+    destinations.front().output_path = protectedOutput;
+    MotionVideoSourceGuard sourceGuard(destinations, asset.media_directory,
+                                       asset.reach);
+    std::mutex sourceMutex;
+    const auto validate = [&](const MotionFrame& frame, MotionError& refusal) {
+        std::lock_guard<std::mutex> lock(sourceMutex);
+        return sourceGuard.Check(frame, refusal);
+    };
+    if (asset.audio && !Exporter::RenderMotionAudioAsset(asset, error)) {
+        return false;
     }
     // MOTION-DESIGN-2026-09 -- each distinct composition frame rendered
     // once, on every core (MotionParallelRender.h), then the clip's numbered
@@ -733,7 +730,7 @@ bool RenderMotionAsset(const ExportMotionAsset& asset,
     };
     std::string renderError;
     if (!RenderMotionFramesToFiles(request, distinct, renderedPath, cancel,
-                                   renderError)) {
+                                   renderError, validate)) {
         error = "composition '" + asset.composition.id + "' " + renderError;
         return false;
     }
@@ -898,6 +895,59 @@ bool RequireCapabilities(const ExportPlan& plan, std::string& error) {
 }
 
 }  // namespace
+
+bool Exporter::PlanMotionAudioAsset(ExportMotionAsset& asset,
+                                    RationalTime sourceIn,
+                                    RationalTime duration, std::string& error,
+                                    std::string* description) {
+    asset.audio = false;
+    MotionComposition composition;
+    MotionError failure;
+    MotionMediaMeasurer measurer(asset.media_directory,
+                                 asset.reach.media_paths);
+    std::string voices;
+    size_t audible = 0;
+    if (!ParseDocumentComposition(asset.composition, composition, failure) ||
+        !DescribeMotionAudio(composition, asset.props, asset.reach.Context(),
+                             measurer, voices, audible, failure)) {
+        error = "composition '" + asset.composition.id +
+                "' sound: " + failure.code +
+                (failure.path.empty() ? "" : " at " + failure.path) + ": " +
+                failure.message;
+        return false;
+    }
+    if (description != nullptr) *description = std::move(voices);
+    if (audible == 0) return true;
+    const auto sampleAt = [](const RationalTime& time) {
+        const __int128 numerator =
+            static_cast<__int128>(time.value) * kMotionAudioRate;
+        return static_cast<int64_t>((numerator + time.rate / 2) / time.rate);
+    };
+    asset.audio = true;
+    asset.audio_first = sampleAt(sourceIn);
+    asset.audio_count = sampleAt(duration);
+    return true;
+}
+
+bool Exporter::RenderMotionAudioAsset(const ExportMotionAsset& asset,
+                                      std::string& error) {
+    MotionComposition composition;
+    MotionError failure;
+    MotionPcm mix;
+    MotionMediaMeasurer measurer(asset.media_directory,
+                                 asset.reach.media_paths);
+    if (!ParseDocumentComposition(asset.composition, composition, failure) ||
+        !MixMotionAudio(composition, asset.props, asset.reach.Context(),
+                        measurer, asset.audio_first, asset.audio_count, mix,
+                        failure)) {
+        error = "composition '" + asset.composition.id +
+                "' sound: " + failure.code +
+                (failure.path.empty() ? "" : " at " + failure.path) + ": " +
+                failure.message;
+        return false;
+    }
+    return WriteMotionAudioWav(mix, asset.audio_path, error);
+}
 
 const std::vector<ExportPresetDescriptor>& Exporter::Presets() {
     static const std::vector<ExportPresetDescriptor> presets = {
@@ -1155,6 +1205,9 @@ std::string Exporter::ResultJson(const ExportPlan& plan) {
         loudness.Set("delivered_lufs", number(outcome.delivered_lufs));
         loudness.Set("delivered_true_peak_dbfs",
                      number(outcome.delivered_true_peak_dbfs));
+        loudness.Set("limited_db", number(outcome.limited_db));
+        if (!outcome.warning.empty())
+            loudness.Set("warning", Value::MakeString(outcome.warning));
         result.Set("loudness", std::move(loudness));
     }
     return result.Dump();
@@ -1466,8 +1519,14 @@ bool BuildSegments(const Document& document, const std::string& documentPath,
 // Renders the segments, then the pass that assembles them. Every segment
 // and the list are removed whatever happens; progress counts the segments
 // and the assembly as one run.
+bool RunExportPlan(const ExportPlan& plan,
+                   const ExportProgressCallback& callback,
+                   const std::atomic_bool* cancel, std::string& error,
+                   const std::string& protectedOutput);
+
 bool RunSegments(const ExportPlan& plan, const ExportProgressCallback& callback,
-                 const std::atomic_bool* cancel, std::string& error) {
+                 const std::atomic_bool* cancel, std::string& error,
+                 const std::string& protectedOutput) {
     std::vector<std::string> produced;
     const auto cleanup = [&]() {
         std::error_code ignored;
@@ -1503,7 +1562,7 @@ bool RunSegments(const ExportPlan& plan, const ExportProgressCallback& callback,
                std::to_string(plan.segments.size());
         passDone = done;
         produced.push_back(segment.settings.output_path);
-        if (!Exporter::Run(segment, forward, cancel, error)) {
+        if (!RunExportPlan(segment, forward, cancel, error, protectedOutput)) {
             cleanup();
             error = "segment " + std::to_string(index + 1) + " of " +
                     std::to_string(plan.segments.size()) + " (frames " +
@@ -1533,7 +1592,8 @@ bool RunSegments(const ExportPlan& plan, const ExportProgressCallback& callback,
     assembly.segments.clear();
     pass = "assembly";
     passDone = 0;
-    const bool assembled = Exporter::Run(assembly, forward, cancel, error);
+    const bool assembled =
+        RunExportPlan(assembly, forward, cancel, error, protectedOutput);
     cleanup();
     if (!assembled) {
         error = "assembling " + std::to_string(plan.segments.size()) +
@@ -1543,6 +1603,17 @@ bool RunSegments(const ExportPlan& plan, const ExportProgressCallback& callback,
 }
 
 }  // namespace
+
+size_t Exporter::InputsPerPass(const Document& document,
+                               const ExportSettings& settings) {
+    return settings.max_inputs_per_pass > 0
+               ? static_cast<size_t>(settings.max_inputs_per_pass)
+               : DefaultInputsPerPass(document);
+}
+
+size_t Exporter::InputCount(const ExportPlan& plan) {
+    return CountInputs(plan.arguments);
+}
 
 bool Exporter::BuildPlan(const Document& document,
                          const std::string& documentPath,
@@ -1707,9 +1778,8 @@ bool Exporter::BuildPlan(const Document& document,
     // FI2 -- ROADMAP.md. Even a source outside the rendered window remains
     // project media: overwriting it would damage a later export.
     for (const DocumentSource& source : document.sources) {
-        const std::filesystem::path path =
-            ResolveMediaPath(baseDirectory, source);
-        if (path == destination) {
+        if (file_identity::SameFile(ResolveMediaPath(baseDirectory, source),
+                                    destination)) {
             error = "export destination cannot replace source media";
             return false;
         }
@@ -2274,36 +2344,10 @@ bool Exporter::BuildPlan(const Document& document,
                         "': " + motionError.code + ": " + motionError.message;
                 return false;
             }
-            {
-                MotionMediaMeasurer measurer(asset.media_directory,
-                                             asset.reach.media_paths);
-                std::string voices;
-                size_t audible = 0;
-                if (!DescribeMotionAudio(parsed->second, asset.props,
-                                         asset.reach.Context(), measurer,
-                                         voices, audible, motionError)) {
-                    error =
-                        "composition '" + stored->id +
-                        "' sound: " + motionError.code +
-                        (motionError.path.empty() ? ""
-                                                  : " at " + motionError.path) +
-                        ": " + motionError.message;
-                    return false;
-                }
-                if (audible > 0) {
-                    const auto sampleAt = [](const RationalTime& time) {
-                        const __int128 numerator =
-                            static_cast<__int128>(time.value) *
-                            kMotionAudioRate;
-                        return static_cast<int64_t>(
-                            (numerator + time.rate / 2) / time.rate);
-                    };
-                    asset.audio = true;
-                    asset.audio_first = sampleAt(input.source_in);
-                    asset.audio_count = sampleAt(input.duration);
-                    asset.audio_path = asset.directory + "/sound.wav";
-                }
-            }
+            asset.audio_path = asset.directory + "/sound.wav";
+            if (!PlanMotionAudioAsset(asset, input.source_in, input.duration,
+                                      error))
+                return false;
             arguments.insert(arguments.end(), {"-f", "image2", "-framerate",
                                                rate, "-start_number", "0", "-i",
                                                asset.directory + "/%06d.png"});
@@ -2723,13 +2767,11 @@ bool Exporter::BuildPlan(const Document& document,
         // DEC31 -- under colour management a graphic is placed as authored,
         // in the graphics view, where no grade of this engine acts: a grade
         // on it would be dropped without a word, so the export says so.
+        // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its neutral
+        // would drop nothing: only a grade that changes the picture is
+        // refused.
         if (managed && graphic &&
-            input.clip->effects.end() !=
-                std::find_if(input.clip->effects.begin(),
-                             input.clip->effects.end(),
-                             [](const ClipEffect& effect) {
-                                 return effect.type.rfind("color.", 0) == 0;
-                             })) {
+            ClipGradeChangesPicture(document, *input.clip)) {
             error = "clip '" + input.clip->id +
                     "' is a graphic (its media's colour input is graphics): "
                     "under colour management it is placed as authored and "
@@ -3484,10 +3526,7 @@ bool Exporter::BuildPlan(const Document& document,
     arguments.push_back(output.temporary_output_path);
     output.arguments = std::move(arguments);
     if (!windowed && settings.inspection_frames.empty()) {
-        const size_t limit =
-            settings.max_inputs_per_pass > 0
-                ? static_cast<size_t>(settings.max_inputs_per_pass)
-                : DefaultInputsPerPass(document);
+        const size_t limit = InputsPerPass(document, settings);
         if (CountInputs(output.arguments) > limit &&
             !BuildSegments(document, documentPath, settings, limit, output,
                            error)) {
@@ -3607,14 +3646,47 @@ bool ApplyLoudnessTarget(const ExportPlan& plan, const std::atomic_bool* cancel,
     outcome.delivered_lufs = delivered.integrated_lufs;
     outcome.delivered_true_peak_dbfs = delivered.true_peak_dbfs;
     outcome.applied = true;
+    // Issue #399 -- the export judges what it delivers. A gain that lifts
+    // short peaks into the limiter is held back there, and the file misses
+    // its target with another balance than the mix's: said in the answer,
+    // or refused when the target is strict.
+    if (outcome.mix_lufs && outcome.delivered_lufs) {
+        outcome.limited_db =
+            outcome.gain_db - (*outcome.delivered_lufs - *outcome.mix_lufs);
+        const double miss = *outcome.delivered_lufs - outcome.target_lufs;
+        if (std::fabs(miss) > kLoudnessToleranceLu + 1e-9) {
+            const auto tenth = [](double value) {
+                return LoudnessDecimal(std::round(value * 10.0) / 10.0);
+            };
+            outcome.warning = "delivered at " + tenth(*outcome.delivered_lufs) +
+                              " LUFS, " + tenth(std::fabs(miss)) + " LU " +
+                              (miss < 0 ? "under" : "over") + " the " +
+                              tenth(outcome.target_lufs) + " LUFS target";
+            if (miss < 0) {
+                outcome.warning +=
+                    ": the limiter held back " + tenth(*outcome.limited_db) +
+                    " dB of the " + tenth(outcome.gain_db) +
+                    " dB gain, and changed the mix's balance. Lower the "
+                    "mix's peaks before bringing it to a target, or export "
+                    "without loudness_target to deliver the mix as it stands";
+            }
+            if (settings.loudness.strict) {
+                error = "loudness_strict: " + outcome.warning;
+                return false;
+            }
+        }
+    }
     return true;
 }
 
 }  // namespace
 
-bool Exporter::Run(const ExportPlan& plan,
+namespace {
+
+bool RunExportPlan(const ExportPlan& plan,
                    const ExportProgressCallback& callback,
-                   const std::atomic_bool* cancel, std::string& error) {
+                   const std::atomic_bool* cancel, std::string& error,
+                   const std::string& protectedOutput) {
     error.clear();
     // PRD2 -- an encoder or a filter this FFmpeg lacks is refused before
     // anything is rendered: the launch would refuse it too, but only after
@@ -3623,7 +3695,7 @@ bool Exporter::Run(const ExportPlan& plan,
         return false;
     }
     if (!plan.segments.empty()) {
-        return RunSegments(plan, callback, cancel, error);
+        return RunSegments(plan, callback, cancel, error, protectedOutput);
     }
     const auto removeTemporaryFiles = [&]() {
         std::error_code ignored;
@@ -3660,7 +3732,7 @@ bool Exporter::Run(const ExportPlan& plan,
     // MOTION-2026-09 M4 -- the motion clips' frames, before FFmpeg reads
     // them. A missing font or image is the renderer's named refusal.
     for (const ExportMotionAsset& asset : plan.motion_assets) {
-        if (!RenderMotionAsset(asset, cancel, error)) {
+        if (!RenderMotionAsset(asset, protectedOutput, cancel, error)) {
             removeTemporaryFiles();
             return false;
         }
@@ -3839,6 +3911,15 @@ bool Exporter::Run(const ExportPlan& plan,
     current.fraction = 1.0;
     if (callback) callback(current);
     return true;
+}
+
+}  // namespace
+
+bool Exporter::Run(const ExportPlan& plan,
+                   const ExportProgressCallback& callback,
+                   const std::atomic_bool* cancel, std::string& error) {
+    return RunExportPlan(plan, callback, cancel, error,
+                         plan.settings.output_path);
 }
 
 double Exporter::TaskFraction(const ExportTaskStep& step, double fraction) {

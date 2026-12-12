@@ -16,6 +16,13 @@ its timelines appear in the bin; a double-click activates one and
 `Cmd+Option+N` creates a new one. An autosave of the complete project
 protects each atomic commit and can be recovered at launch.
 
+A save interrupted half-way is rolled back only by whoever holds the
+project's lock (`<project>.lock`), or by a process that can take it because
+its owner is gone. A command that only reads, such as `--describe` beside the
+open application, leaves another process's save to it: it waits up to two
+seconds for the save to end, then refuses. A command that writes without the
+lock while another process holds it is refused.
+
 `--describe` writes only the condensed JSON view to stdout, with the distinct
 `timeline` and `library` blocks. Library media have aliases `M1`, `M2`, etc.
 and remain available when they are edited in (`in_use:true`). `--ingest`
@@ -164,5 +171,5 @@ project. Complete canonical examples (the identifiers are ULIDs):
 {"type":"RenameProjectItem","item_id":"01K00000000000000000000002","name":"Montage vertical","exact_project_hex":null}
 {"type":"SetActiveProjectTimeline","timeline_id":"01K00000000000000000000002","exact_project_hex":null}
 {"type":"ChooseProjectTimeline","timeline_id":"01K00000000000000000000002","alternative_timeline_ids":["01K00000000000000000000004"],"make_active":false,"exact_project_hex":null}
-{"type":"RelinkProjectMedia","replacements":[{"media_id":"01K00000000000000000000001","replacement":{"id":"01K00000000000000000000001","path":"rushes/interview.mov","filename":"interview.mov","codec":"h264","width":1920,"height":1080,"pixel_format":"yuv420p","color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","rotation_degrees":0,"rate":{"num":25,"den":1},"duration":{"value":250,"rate":25},"orientation":"landscape","has_video":1,"has_audio":1,"audio_rate":48000,"audio_channels":2,"bin_id":"","proxy_path":"","metadata_complete":1},"stored_path":"rushes/interview.mov"}],"exact_project_hex":null}
+{"type":"RelinkProjectMedia","replacements":[{"media_id":"01K00000000000000000000001","replacement":{"id":"01K00000000000000000000001","path":"rushes/interview.mov","filename":"interview.mov","codec":"h264","width":1920,"height":1080,"pixel_format":"yuv420p","color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","rotation_degrees":0,"rate":{"num":25,"den":1},"duration":{"value":250,"rate":25},"orientation":"landscape","has_video":1,"has_audio":1,"audio_rate":48000,"audio_channels":2,"bin_id":"","metadata_complete":1},"stored_path":"rushes/interview.mov"}],"exact_project_hex":null}
 ```

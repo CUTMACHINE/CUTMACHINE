@@ -29,6 +29,7 @@
 #include "McpGenerationTools.h"
 #include "McpMotionClipTools.h"
 #include "McpMotionTools.h"
+#include "McpRequest.h"
 #include "MfaAlignment.h"
 #include "MotionLibraryBase.h"
 #include "Multicam.h"
@@ -224,7 +225,6 @@ bool IsTimelineEditingTool(const std::string& name) {
         "rename_bin",
         "move_bin",
         "set_media_bin",
-        "set_media_proxy",
         // G7 -- a media's as-shot white balance, a document edit like its
         // bin. G3 -- and the colour input it is read as.
         "set_media_white_balance",
@@ -258,6 +258,8 @@ bool IsTimelineEditingTool(const std::string& name) {
         "set_clip_effects",
         // GR11 -- one clip's grade pasted onto others.
         "paste_clip_grade",
+        // IE8 -- some of one clip's attributes pasted onto others (#384).
+        "paste_clip_attributes",
         // G4 -- a CDL in place of clips' primaries.
         "apply_cdl",
         "set_clip_opacity",
@@ -794,6 +796,59 @@ Value BeatTimeValue(const RationalTime& time) {
     return result;
 }
 
+bool RunCheckMeasures(
+    McpBackend& backend, const std::string& label,
+    const std::function<bool(const CheckFollow& follow, std::string& errorName,
+                             std::string& message)>& work,
+    std::string& errorName, std::string& message) {
+    const MediaTaskRunner runner = backend.BackgroundTaskRunner();
+    if (!runner) {
+        // Called directly: the client's request is followed instead, when
+        // its transport hears the client meanwhile (McpRequest.h). Its
+        // cancellation stops the measures, and its progressToken gets them.
+        CheckFollow follow;
+        if (McpRequest* request = CurrentMcpRequest()) {
+            follow.cancel = request->CancelFlag();
+            follow.progress = [request](double fraction,
+                                        const std::string& detail) {
+                request->Progress(fraction, detail);
+            };
+        }
+        if (work(follow, errorName, message)) {
+            return true;
+        }
+        if (follow.Cancelled()) {
+            errorName = "Cancelled";
+            message = kCheckCancelled;
+        }
+        return false;
+    }
+    std::string workErrorName;
+    const MediaTaskSnapshot finished =
+        runner(MediaTaskKind::Check, label,
+               [&work, &workErrorName](MediaTaskContext& context,
+                                       std::string& failure) {
+                   CheckFollow follow;
+                   follow.progress = [&context](double fraction,
+                                                const std::string& detail) {
+                       context.SetProgress(fraction, detail);
+                   };
+                   follow.cancel = context.CancelFlag();
+                   return work(follow, workErrorName, failure);
+               });
+    if (finished.state == MediaTaskState::Succeeded) {
+        return true;
+    }
+    if (finished.state == MediaTaskState::Cancelled) {
+        errorName = "Cancelled";
+        message = kCheckCancelled;
+        return false;
+    }
+    errorName = workErrorName.empty() ? "IoError" : workErrorName;
+    message = finished.error.empty() ? "the check failed" : finished.error;
+    return false;
+}
+
 }  // namespace mcp_tools
 
 using namespace mcp_tools;
@@ -849,9 +904,18 @@ bool ReadsTheProjectJournal(const std::string& name, const Value& args) {
            journal->AsString() == "project";
 }
 
+// docs/qa/2026-12-08-allers-retours.md -- apply_edit_plan given steps
+// prepares its plan as prepare_edit_plan does, on one timeline it must name
+// in strict mode; given a plan_id, the plan names it.
+bool PreparesAPlan(const std::string& name, const Value& args) {
+    return name == "apply_edit_plan" && args.IsObject() &&
+           args.Find("steps") != nullptr;
+}
+
 bool StrictModeNeedsTimeline(const std::string& name, const Value& args) {
-    return TargetsOneTimeline(name) && !NamesTimeline(args) &&
-           !ReadsOnlyARush(name, args) && !ReadsOnlyAComposition(name, args) &&
+    return (TargetsOneTimeline(name) || PreparesAPlan(name, args)) &&
+           !NamesTimeline(args) && !ReadsOnlyARush(name, args) &&
+           !ReadsOnlyAComposition(name, args) &&
            !ReadsTheProjectJournal(name, args);
 }
 
@@ -1363,9 +1427,216 @@ bool DispatchListMotifs(McpBackend& backend, const IdResolver&,
                                       message);
 }
 
-bool DispatchApplyEditPlan(McpBackend& backend, EditPlanStore& store,
-                           const Value& args, std::string& resultJson,
-                           std::string& errorName, std::string& message) {
+// docs/qa/2026-12-08-allers-retours.md -- what a plan's step reports give a
+// caller to look at before applying it, one sentence each: words a cut
+// carried beyond those asked for, a word at risk next to a cut, words the
+// engine could not check, a step that did nothing, skipped part of what it
+// was asked, or warned. A plan none of them names is applied in the same
+// call; one they name stays prepared, as before, for the caller to read.
+void CollectStepReservations(const Value& value, const std::string& step,
+                             std::vector<std::string>& reservations) {
+    const auto words = [](const Value& list) {
+        std::string text;
+        for (const Value& word : list.AsArray()) {
+            const Value* spelled = word.Find("text");
+            if (spelled == nullptr || !spelled->IsString()) continue;
+            text += (text.empty() ? "" : ", ") + spelled->AsString();
+        }
+        return text;
+    };
+    if (value.IsArray()) {
+        for (const Value& item : value.AsArray()) {
+            CollectStepReservations(item, step, reservations);
+        }
+        return;
+    }
+    if (!value.IsObject()) return;
+    for (const auto& [key, item] : value.AsObject()) {
+        if (key == "cut_words" && item.IsObject()) {
+            const Value* sources = item.Find("sources");
+            if (sources == nullptr || !sources->IsArray()) continue;
+            for (const Value& source : sources->AsArray()) {
+                const Value* id = source.Find("source_id");
+                const std::string name =
+                    id != nullptr && id->IsString() ? id->AsString() : "?";
+                const Value* checked = source.Find("checked");
+                if (checked != nullptr && checked->IsBool() &&
+                    !checked->AsBool()) {
+                    const Value* reason = source.Find("reason");
+                    reservations.push_back(
+                        step + ": the words of source " + name +
+                        " were not checked" +
+                        (reason != nullptr && reason->IsString()
+                             ? " (" + reason->AsString() + ")"
+                             : std::string()));
+                    continue;
+                }
+                const Value* carried = source.Find("carried");
+                if (carried != nullptr && carried->IsArray() &&
+                    !carried->AsArray().empty()) {
+                    reservations.push_back(step + ": carries words not asked " +
+                                           "for, from source " + name + ": " +
+                                           words(*carried));
+                }
+                const Value* atRisk = source.Find("at_risk");
+                if (atRisk != nullptr && atRisk->IsArray() &&
+                    !atRisk->AsArray().empty()) {
+                    reservations.push_back(step +
+                                           ": words at risk next to a cut, "
+                                           "from source " +
+                                           name + ": " + words(*atRisk));
+                }
+            }
+            continue;
+        }
+        if (key == "applied" && item.IsBool() && !item.AsBool()) {
+            reservations.push_back(step + ": applied nothing");
+        } else if (key == "warning" && item.IsString()) {
+            reservations.push_back(step + ": " + item.AsString());
+        } else if (key == "skipped" && item.IsArray() &&
+                   !item.AsArray().empty()) {
+            reservations.push_back(step + ": skipped " +
+                                   std::to_string(item.AsArray().size()) +
+                                   " of what it was asked");
+        } else {
+            CollectStepReservations(item, step, reservations);
+        }
+    }
+}
+
+std::vector<std::string> PlanReservations(const Value& preview) {
+    std::vector<std::string> reservations;
+    const Value* steps = preview.Find("steps");
+    if (steps == nullptr || !steps->IsArray()) return reservations;
+    for (const Value& report : steps->AsArray()) {
+        std::string step = "step";
+        int64_t number = 0;
+        if (const Value* index = report.Find("step");
+            index != nullptr && index->AsInt64(number)) {
+            step += " " + std::to_string(number);
+        }
+        if (const Value* name = report.Find("tool");
+            name != nullptr && name->IsString()) {
+            step += " (" + name->AsString() + ")";
+        }
+        for (const auto& [key, item] : report.AsObject()) {
+            if (key == "step" || key == "tool") continue;
+            Value one = Value::MakeObject();
+            one.Set(key, item);
+            CollectStepReservations(one, step, reservations);
+        }
+    }
+    return reservations;
+}
+
+bool ApplyKeptEditPlan(McpBackend& backend, EditPlanStore& store,
+                       const Ulid& planId, bool verbose,
+                       std::string& resultJson, std::string& errorName,
+                       std::string& message);
+
+// docs/qa/2026-12-08-allers-retours.md -- a plan prepared and applied in one
+// call when its reports name nothing to look at: apply_edit_plan given the
+// steps instead of a plan_id. Over the 26 September runs, every plan cost a
+// second turn whose only content was the plan_id the first had returned.
+// The timeline is selected as McpToolRegistry::Call selects prepare_edit_
+// plan's, and the plan is applied as a kept one is, through the same
+// checks: the call that writes stays apply_edit_plan, a journaled edit.
+bool ApplyEditPlanIfClean(McpBackend& backend,
+                          const std::vector<McpTool>& tools,
+                          const std::vector<McpDispatchFn>& dispatch,
+                          EditPlanStore& store, const Value& args,
+                          std::string& resultJson, std::string& errorName,
+                          std::string& message) {
+    const std::string tool = "apply_edit_plan";
+    std::string timelineId;
+    if (!CheckKnownKeys(args, {"timeline_id", "label", "steps"}, tool,
+                        message) ||
+        !ReadString(args, "timeline_id", tool, false, "", timelineId,
+                    message)) {
+        return Fail(errorName, message, message);
+    }
+    const bool selected =
+        timelineId.empty()
+            ? backend.SelectTimelineForEdit(timelineId, errorName, message)
+            : backend.SelectTimelineForRead(timelineId, errorName, message);
+    if (!selected) return false;
+    std::string prepared;
+    bool kept = false;
+    {
+        struct TimelineScope {
+            McpBackend& backend;
+            ~TimelineScope() { backend.EndTimelineEdit(); }
+        };
+        const TimelineScope scope{backend};
+        kept = DispatchPrepareEditPlan(backend, tools, dispatch, store, args,
+                                       prepared, errorName, message);
+    }
+    if (!kept) {
+        resultJson = std::move(prepared);
+        return false;
+    }
+    Value answer;
+    std::string parseError;
+    const Value* planIdValue = nullptr;
+    if (!Value::Parse(prepared, answer, parseError) || !answer.IsObject() ||
+        (planIdValue = answer.Find("plan_id")) == nullptr ||
+        !planIdValue->IsString()) {
+        errorName = "InvalidOperation";
+        message = "the plan was prepared but its answer could not be read";
+        return false;
+    }
+    const Ulid planId = planIdValue->AsString();
+    const std::vector<std::string> reservations = PlanReservations(answer);
+    if (!reservations.empty()) {
+        Value list = Value::MakeArray();
+        for (const std::string& reservation : reservations) {
+            list.Push(Value::MakeString(reservation));
+        }
+        answer.Set("applied", Value::MakeBool(false));
+        answer.Set("not_applied", std::move(list));
+        resultJson = answer.Dump();
+        return true;
+    }
+    std::string applied;
+    if (!ApplyKeptEditPlan(backend, store, planId, false, applied, errorName,
+                           message)) {
+        message += "; plan '" + planId + "' stays prepared";
+        resultJson = std::move(applied);
+        return false;
+    }
+    answer.Set("status", Value::MakeString("applied"));
+    answer.Set("applied", Value::MakeBool(true));
+    Value compact;
+    if (Value::Parse(applied, compact, parseError) && compact.IsObject()) {
+        if (const Value* hash = compact.Find("doc_hash")) {
+            answer.Set("doc_hash", *hash);
+        }
+    }
+    resultJson = answer.Dump();
+    return true;
+}
+
+bool DispatchApplyEditPlan(McpBackend& backend,
+                           const std::vector<McpTool>& tools,
+                           const std::vector<McpDispatchFn>& dispatch,
+                           EditPlanStore& store, const Value& args,
+                           std::string& resultJson, std::string& errorName,
+                           std::string& message) {
+    if (args.Find("steps") != nullptr) {
+        if (args.Find("plan_id") != nullptr ||
+            args.Find("verbose") != nullptr) {
+            return Fail(errorName, message,
+                        "'apply_edit_plan' takes a plan_id, or label and "
+                        "steps to prepare and apply in one call; not both");
+        }
+        return ApplyEditPlanIfClean(backend, tools, dispatch, store, args,
+                                    resultJson, errorName, message);
+    }
+    if (args.Find("plan_id") == nullptr) {
+        return Fail(errorName, message,
+                    "'apply_edit_plan' takes a plan_id, or label and steps to "
+                    "prepare and apply in one call");
+    }
     Ulid planId;
     bool verbose = false;
     if (!CheckKnownKeys(args, {"plan_id", "verbose"}, "apply_edit_plan",
@@ -1376,6 +1647,14 @@ bool DispatchApplyEditPlan(McpBackend& backend, EditPlanStore& store,
                   message)) {
         return Fail(errorName, message, message);
     }
+    return ApplyKeptEditPlan(backend, store, planId, verbose, resultJson,
+                             errorName, message);
+}
+
+bool ApplyKeptEditPlan(McpBackend& backend, EditPlanStore& store,
+                       const Ulid& planId, bool verbose,
+                       std::string& resultJson, std::string& errorName,
+                       std::string& message) {
     EditPlan plan;
     if (!store.Find(planId, plan)) {
         return RefuseUnknownPlan(planId, errorName, message);
@@ -1631,6 +1910,8 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"align_words", C::Analysis},
         {"analyze_speakers", C::Analysis},
         {"analyze_person_matte", C::Analysis},
+        // REFERENCE-2026-11 RF3: its own cache and the beats of the sound.
+        {"measure_cuts", C::Analysis},
         // The timeline's journal: ApplyOperation, ApplyPreparedOperation,
         // undo, redo, the regrouping of an intervention, and a Resolve
         // timeline read in as operations appended to that journal.
@@ -1673,7 +1954,6 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"rename_bin", C::JournaledEdit},
         {"move_bin", C::JournaledEdit},
         {"set_media_bin", C::JournaledEdit},
-        {"set_media_proxy", C::JournaledEdit},
         // DEC32 (PRD7) -- an ingest is one IngestMediaOperation.
         {"ingest_media", C::JournaledEdit},
         {"add_marker", C::JournaledEdit},
@@ -1689,6 +1969,7 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"render_sound", C::FileWrite},
         {"set_clip_effects", C::JournaledEdit},
         {"paste_clip_grade", C::JournaledEdit},
+        {"paste_clip_attributes", C::JournaledEdit},
         {"set_clip_opacity", C::JournaledEdit},
         {"set_clip_blur", C::JournaledEdit},
         {"set_clip_mask", C::JournaledEdit},
@@ -1764,6 +2045,7 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"archive_project", C::FileWrite},
         {"sync_project_archive", C::FileWrite},
         {"import_project_archive", C::FileWrite},
+        {"restore_project_archive", C::FileWrite},
         {"backup_project_archive", C::FileWrite},
         {"export_timelines", C::FileWrite},
         {"render_motion_video", C::FileWrite},
@@ -2198,21 +2480,40 @@ McpToolRegistry::McpToolRegistry(const McpToolProfile& profile)
         "apply its own plans. An applied plan is no longer kept. The answer is "
         "short, `delta_as_prepared: true`: the delta and step reports are "
         "exactly the ones prepare_edit_plan returned, so patch your model with "
-        "those.",
+        "those. Given label and steps instead of plan_id, it prepares the plan "
+        "and applies it in the same call unless a step report names something "
+        "to look at (words carried or at risk, words unchecked, a step that "
+        "applied nothing, skipped or warned): then `applied: false`, "
+        "`not_applied` says why, and the plan stays prepared under its "
+        "plan_id. The answer is the whole preview either way.",
         SchemaBuilder()
             .Field("plan_id",
                    StringSchema("The plan_id prepare_edit_plan returned."),
-                   true)
+                   false)
             .Field("verbose",
                    BoolSchema("true: answer with the whole preview again, "
                               "delta and step reports included, as measured "
                               "while applying; default false."),
                    false)
+            .Field("label",
+                   StringSchema("Instead of plan_id: the plan's name, as "
+                                "prepare_edit_plan takes it."),
+                   false)
+            .Field("steps",
+                   ArraySchema(planStepSchema,
+                               "Instead of plan_id: the steps, as "
+                               "prepare_edit_plan takes them."),
+                   false)
+            .Field("timeline_id",
+                   StringSchema("With steps: the timeline the plan edits, as "
+                                "prepare_edit_plan takes it."),
+                   false)
             .Build("apply_edit_plan arguments"),
         [this](McpBackend& backend, const IdResolver&, const Value& args,
                std::string& resultJson, std::string& errorName,
                std::string& message) {
-            return DispatchApplyEditPlan(backend, edit_plans_, args, resultJson,
+            return DispatchApplyEditPlan(backend, tools_, dispatch_,
+                                         edit_plans_, args, resultJson,
                                          errorName, message);
         });
 
@@ -2244,8 +2545,11 @@ McpToolRegistry::McpToolRegistry(const McpToolProfile& profile)
             .Field("task_id", StringSchema("The task_id async:true returned."),
                    true)
             .Field("wait_seconds",
-                   IntSchema("Wait up to this many seconds (0-30, default 0) "
-                             "for the task to finish before answering."),
+                   IntSchema("Wait up to this many seconds (0-" +
+                             std::to_string(kMcpTaskMaximumWaitSeconds) +
+                             ", default 0) for the task to finish before "
+                             "answering: one long wait costs one turn. Calls "
+                             "sent meanwhile are answered after it."),
                    false)
             .Build("get_task arguments"),
         DispatchTaskWithoutServer);
@@ -2348,20 +2652,22 @@ McpToolRegistry::McpToolRegistry(const McpToolProfile& profile)
     // FFmpeg, and an export task works on the project as it was asked on
     // (McpSession.h).
     static const std::vector<std::string> kBackgroundTools = {
-        "transcribe_media",     "transcribe_timeline",
-        "analyze_speech_onset", "analyze_shot_quality",
-        "analyze_audio_beats",  "analyze_isolated_frames",
-        "align_words",          "export_timeline",
-        "export_timelines",     "render_motion_video",
-        "measure_audio_offset", "propose_ducking",
-        "analyze_speakers",     "analyze_person_matte"};
+        "transcribe_media", "transcribe_timeline", "analyze_speech_onset",
+        "analyze_shot_quality", "analyze_audio_beats",
+        "analyze_isolated_frames", "align_words", "export_timeline",
+        "export_timelines", "render_motion_video", "measure_audio_offset",
+        "propose_ducking", "analyze_speakers", "analyze_person_matte",
+        "measure_cuts",
+        // #423 -- the checks that render frames for minutes: a client gave
+        // up on one after 30 min without a word from it.
+        "check_timeline", "check_caption_legibility"};
     static const std::vector<std::string> kCacheWritingAnalyses = {
         "transcribe_media",        "transcribe_timeline",
         "align_transcript",        "align_words",
         "analyze_speech_onset",    "analyze_shot_quality",
         "analyze_audio_beats",     "analyze_hesitations",
         "analyze_isolated_frames", "analyze_speakers",
-        "analyze_person_matte"};
+        "analyze_person_matte",    "measure_cuts"};
     static const std::vector<std::string> kProjectMutations = {
         "create_project",
         "ingest_media",
@@ -2719,7 +3025,7 @@ McpToolCallOutcome McpToolRegistry::CallTool(
             outcome.error_name = "UnsupportedOperation";
             outcome.message = "'" + toolName + "." + key +
                               "' needs a running MCP server (--mcp-serve); "
-                              "--call-tool and the chat panel run each call "
+                              "--call-tool runs each call "
                               "to its end";
             return FinalizeOutcome(std::move(outcome));
         }
@@ -2742,6 +3048,8 @@ McpToolCallOutcome McpToolRegistry::CallTool(
         toolName == "edit_motion_kit" || toolName == "restore_motion_kit" ||
         toolName == "query_project_archive" ||
         toolName == "import_project_archive" ||
+        // DB4 -- a capture becomes a package of its own.
+        toolName == "restore_project_archive" ||
         toolName == "backup_project_archive" ||
         ((toolName == "archive_project" ||
           toolName == "project_archive_status" ||
@@ -2761,6 +3069,21 @@ McpToolCallOutcome McpToolRegistry::CallTool(
             "no project is open in this server: call "
             "create_project or open_project first";
         return FinalizeOutcome(std::move(outcome));
+    }
+
+    // FIABILITE-2026-10 -- bind alias resolution and preparation to the
+    // state the writer will check, including calls without an explicit
+    // expected_revision (the panel and direct catalog callers).
+    std::optional<McpWriteRevisionScope> writeScope;
+    if ((tools_[toolIndex].tool_class == McpToolClass::JournaledEdit ||
+         tools_[toolIndex].tool_class == McpToolClass::ProjectEdit) &&
+        !backend.WriteRevision()) {
+        std::string revision;
+        if (!backend.Revision(revision, outcome.message)) {
+            outcome.error_name = "IoError";
+            return FinalizeOutcome(std::move(outcome));
+        }
+        writeScope.emplace(backend, std::move(revision));
     }
 
     // PRD17 -- ROADMAP.md. Strict mode: an edit or a read of "the active

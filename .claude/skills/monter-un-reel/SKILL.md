@@ -58,11 +58,35 @@ et les rushes ne tranchent pas ([brief.md](../monter-une-itw/brief.md)).
 
 Avec la personne qui signe : [brief.md](../monter-une-itw/brief.md).
 
+## Partir d'une référence
+
+Quand le brief montre un film à suivre (un reel, une pub, le film précédent
+de la série), mesure-le plutôt que de le regarder : ingère-le dans le projet
+comme un rush, puis `measure_cuts`. Il donne ses plans, la façon d'entrer
+dans chacun (coupe, jump cut, fondu au noir ou au blanc, fondu enchaîné,
+volet, flash), ses coupes par minute, ses durées de plan (quartiles,
+bandes), et, s'il a une musique, ses coupes sur les attaques et sur les
+temps contre le hasard (`chance_permille`) ; si sa grille est refusée,
+comme souvent sur un extrait court, relis le son par `list_tempo_grid` sur
+des fenêtres de 20 s (étape 3). Écris ces chiffres dans le
+brief, avec ce que `not_seen` dit que la mesure rate (jump cuts courts,
+filés et zooms, lumière qui change) : ce sont ceux d'une autre timeline,
+qu'on décrit, pas une grille à reproduire. Ce qu'on en reprend se décide
+avec la personne qui signe ; le relevé de ton montage
+(mesures.md) se lit ensuite à côté.
+
 ## L'ordre de travail
 
 Les outils sont ceux du serveur MCP du moteur
 ([pilotage.md](../monter-une-itw/pilotage.md)). Sur un reel, le `motif`
 d'une coupe est le plus souvent `rhythm`, `brief`, `format` ou `marker`.
+Donne-le à chaque modification, pas seulement aux coupes : sans lui,
+l'historique de la fenêtre écrit « Motif non précisé » sous chaque geste.
+Un retour de relecture porte le `marker_id` du marqueur qui le note
+(la procédure des retours : [retours.md](../monter-une-itw/retours.md)) ;
+une déclinaison, `format`. Deux essais montrés à la personne (deux musiques,
+deux rythmes) : son choix s'écrit par `choose_timeline_variant`, qui
+garde la timeline retenue et nomme les autres.
 
 1. **Créer le projet au format livré** : `create_project` avec `format`
    (`1080x1920@25`), puis `ingest_media`.
@@ -74,8 +98,8 @@ d'une coupe est le plus souvent `rhythm`, `brief`, `format` ou `marker`.
    puis `list_tempo_grid` sur une fenêtre de 20 s (sur un titre entier, la
    grille peut être refusée) ; `list_clip_tempo_beats` une fois le morceau
    posé.
-4. **Assembler** d'un bloc (`prepare_edit_plan`, un `insert_clip` par
-   plan, puis `apply_edit_plan`) ; déplace ensuite une coupe par
+4. **Assembler** d'un bloc (`apply_edit_plan` avec `label` et `steps`, un
+   `insert_clip` par plan) ; déplace ensuite une coupe par
    `roll_edit`, qui ne décale pas l'aval calé sur les temps.
 5. **Cadrer** : `set_clip_framing`. Suis le sujet (`track_subject_framing`)
    seulement s'il sort de la fenêtre 9:16 ; reste fixe sur deux personnes
@@ -101,8 +125,19 @@ d'une coupe est le plus souvent `rhythm`, `brief`, `format` ou `marker`.
     ou un texte, puis `review_cuts`. Sous une musique continue, attends-toi
     à `sound_cut_live` ; un jump cut voulu pour le rythme reste.
 13. **Livrer** : `export_timeline` avec `verify: true`. Pour un autre
-    format : `clone_timeline`, `update_sequence`, puis les étapes 5, 9 et
-    12 refaites dans le clone ; `export_timelines` rend le lot.
+    format : `clone_timeline` (sa réponse nomme le clone dans
+    `created_timeline_ids` ; passe cet ID en `timeline_id` ensuite),
+    `update_sequence`, puis les étapes 5, 9 et 12 refaites dans le clone ;
+    `export_timelines` rend le lot. Le clone garde les pistes verrouillées
+    de l'original : déverrouille (`set_track_lock`), cadre, reverrouille.
+    D'un 9:16 vers un 1:1, garde le sujet où le 9:16 l'avait mis. La
+    position est une fraction du cadre de la séquence, et le remplissage
+    n'a pas la même échelle dans les deux formats : elle se convertit,
+    elle ne se recopie pas. Pour un rush 16:9 rempli, `position_x` du 1:1
+    = `position_x` du 9:16 × 1920/3413 (soit × 0,5625), divisé par
+    l'`scale` du plan en 9:16, puis bornée par la portée de l'image : 7/18
+    dans un carré, pas 39/100, qui laisse une colonne noire. En 16:9, le
+    plein cadre. L'habillage se refait au format, il ne se recadre pas.
 
 **Générer coûte de l'argent** : seulement sur demande, par
 `propose_generation` puis le oui de la personne, et rien sur une personne
@@ -129,8 +164,10 @@ filmée sans son accord, que seule la personne qui signe peut affirmer ;
   composition qui montre des images compte aussi.
 - **Segments courts** : tout segment visible de moins de 12 images se
   regarde : un visage de 2 images passe sinon dans le fichier livré.
-- **Cadrage** : `list_clip_framing` sur chaque plan cadré, à l'image de
-  chaque clé ; `uncovered` à zéro partout.
+- **Cadrage** : `check_timeline` avec `policy.uncovered_edges`
+  `"forbidden"`, sur chaque timeline livrée : chaque image du film est
+  lue, clés comprises, et chaque bord découvert est nommé avec son plan.
+  `list_clip_framing` détaille ensuite un plan.
 - **Zone des réseaux** : hors du 9:16, aucune zone n'est définie : dis-le.
   Des sous-titres centrés à 74 % de la hauteur (le style maison) passent
   sous la limite basse de la zone des Reels, et rien ne dit qu'elle vaut

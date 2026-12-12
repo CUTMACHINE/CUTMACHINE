@@ -292,4 +292,21 @@ SetClipAudioOperation WithClipGain(const DocumentClip& clip,
                                  clip.audio_fade_out};
 }
 
+ui::scrub::Spec ClipGainScrubSpec() {
+    ui::scrub::Spec spec;
+    spec.min = static_cast<double>(kInspectorGainMinimumDb);
+    spec.max = static_cast<double>(kInspectorGainMaximumDb);
+    spec.step = 0.1;
+    return spec;
+}
+
+ui::scrub::Spec FadeScrubSpec(const DocumentClip& clip, bool fadeIn,
+                              const MediaRate& rate) {
+    ui::scrub::Spec spec;
+    spec.min = 0.0;
+    spec.max = static_cast<double>(FadeRoomFrames(clip, fadeIn, rate));
+    spec.step = 1.0;
+    return spec;
+}
+
 }  // namespace ui::inspector

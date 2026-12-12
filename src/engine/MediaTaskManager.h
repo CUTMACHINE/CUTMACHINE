@@ -45,7 +45,17 @@ enum class MediaTaskKind {
     VoiceOver,
     // PA15 -- PARITE-2026-11. Vision cutting out the people of a media,
     // frame by frame (PersonMatte.h).
-    PersonMatte
+    PersonMatte,
+    // IE5 -- INSPECTEUR-2026-11. The movement between every frame of a clip
+    // and the next, read for « Stabilisation » dropped from the Effets tab
+    // (Stabilization.h, SampleClipMotion).
+    Stabilization,
+    // REFERENCE-2026-11 RF3. Every picture of a film decoded small, to find
+    // where it cuts (CutMeasure.h).
+    CutMeasure,
+    // #423 -- a check of a montage that renders its frames for minutes
+    // (check_timeline, check_caption_legibility), run in the background.
+    Check
 };
 enum class MediaTaskState { Queued, Running, Succeeded, Failed, Cancelled };
 
@@ -61,6 +71,21 @@ struct MediaTaskSnapshot {
 
 const char* MediaTaskKindName(MediaTaskKind kind);
 const char* MediaTaskStateName(MediaTaskState state);
+
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. On a series of 210 rushes 4K, a
+// picture analysis of every rush held the word alignment and the
+// transcription queued behind it, and was cancelled twice. Speech work --
+// a transcription, a word alignment, the speech onsets, the voices of a
+// rush -- is what every edit of an interview waits for; a picture analysis
+// of many media is what can wait. So a queued picture analysis starts only
+// once no other kind of task is queued, and a running one lets the speech
+// tasks queued meanwhile run between two of its media
+// (RunQueuedSpeechTasks). Every other kind keeps the order it came in:
+// probes, thumbnails, exports and speech among themselves.
+bool MediaTaskKindIsSpeech(MediaTaskKind kind);
+// The picture analyses that make way between two media: shot quality,
+// isolated frames, cut measures, person mattes.
+bool MediaTaskKindYieldsToSpeech(MediaTaskKind kind);
 
 class MediaTaskContext {
 public:
@@ -90,9 +115,24 @@ public:
     MediaTaskManager(const MediaTaskManager&) = delete;
     MediaTaskManager& operator=(const MediaTaskManager&) = delete;
 
+    // RT3 -- a queued picture analysis (MediaTaskKindYieldsToSpeech) starts
+    // after every queued task of another kind; otherwise, the queue keeps
+    // the order tasks came in.
     Ulid Enqueue(MediaTaskKind kind, std::string label, Work work,
                  Completion completion = {});
     bool Cancel(const Ulid& id);
+
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. Runs, on the calling thread
+    // and before returning, the speech tasks queued at this moment, in their
+    // order, each to its end -- its completion included, as a worker runs
+    // it. Called by a task's own work between two of its media, never
+    // inside one: `current` is that work's context, whose task stays
+    // Running, its detail saying it waits, while the others run. Tasks still
+    // run one at a time on this thread -- the calling task is suspended,
+    // not run beside them -- so whatever they write stays serialized. Does
+    // nothing from a speech task's own work, once the manager is stopping,
+    // or from outside a task of this manager. Returns how many ran.
+    size_t RunQueuedSpeechTasks(const MediaTaskContext& current);
     void CancelAll();
     std::vector<MediaTaskSnapshot> Snapshot() const;
     bool WaitForIdle(int timeoutMilliseconds);
@@ -115,6 +155,14 @@ public:
 private:
     struct Task;
     void WorkerLoop();
+    // RT3 -- the next task to run, taken out of the queue: the first queued
+    // that is not a picture analysis, else the first queued; with
+    // `speechOnly`, the first speech task queued. Null when there is none.
+    std::shared_ptr<Task> TakeNextLocked(bool speechOnly);
+    // Runs one task taken out of the queue to its end; `lock` is held on
+    // entry and on return, released while the work and the completion run.
+    void RunTask(const std::shared_ptr<Task>& task,
+                 std::unique_lock<std::mutex>& lock);
     bool IdleLocked() const;
     void PruneFinishedLocked();
 

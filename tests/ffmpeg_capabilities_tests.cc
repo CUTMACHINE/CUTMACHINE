@@ -91,6 +91,13 @@ const std::vector<std::string> kEveryEncoder = {"h264_videotoolbox",
 
 // A script named ffmpeg that lists `filters` and `encoders`, logs every
 // call to `log`, and succeeds at whatever else it is asked.
+//
+// HEADLESS-2026-10 H8 -- written, it is launched once before anything is
+// asked of it, and that launch is not logged. On a Mac whose antivirus
+// scans each executable at its first launch, that launch can be held for
+// many seconds (16 to 18 measured, more under load); the probe gives each
+// listing 10, so a probe that came first would measure the scanner, fail,
+// and leave the launch to the script: the four failures of H8.
 void WriteFakeFfmpeg(const std::filesystem::path& path,
                      const std::filesystem::path& log,
                      const std::vector<std::string>& filters,
@@ -99,6 +106,7 @@ void WriteFakeFfmpeg(const std::filesystem::path& path,
     std::filesystem::create_directories(path.parent_path());
     std::ofstream script(path, std::ios::trunc);
     script << "#!/bin/sh\n"
+           << "[ \"$1\" = --prime ] && exit 0\n"
            << "echo \"$*\" >> '" << log.string() << "'\n"
            << "case \"$2\" in\n"
            << "-version) echo 'ffmpeg version 7.1-test Copyright (c) the "
@@ -113,6 +121,10 @@ void WriteFakeFfmpeg(const std::filesystem::path& path,
            << "exit 0\n";
     script.close();
     chmod(path.c_str(), 0755);
+    process::Request prime;
+    prime.arguments = {path.string(), "--prime"};
+    const process::Result primed = process::Run(prime);
+    Check(primed.Succeeded(), "the fake ffmpeg starts: " + path.string());
 }
 
 std::vector<std::string> Lines(const std::filesystem::path& path) {

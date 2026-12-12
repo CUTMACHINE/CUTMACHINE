@@ -88,6 +88,9 @@ const std::vector<std::pair<std::string, std::string>>& Resolve21() {
         // 2026).
         {"editSelectClipsSelectAllAfter", "Alt+Y"},
         {"clipEnableDisableClip", "D"},
+        // IE8 (#384) -- read in Resolve 21.1's binary on 4 December 2026;
+        // Alt+V is the key the author names for it in Resolve.
+        {"editPasteAttributes", "Alt+V"},
         {"viewZoomViewerToFit", "Z"},
         {"controlPlayToggle", "Space"},
         {"editNudgeTrimStepNudgeReverse", ","},
@@ -103,6 +106,10 @@ const std::vector<std::pair<std::string, std::string>>& Resolve21() {
         {"editRedo", "Cmd+Shift+Z"},
         {"editCopy", "Cmd+C"},
         {"editPaste", "Cmd+V"},
+        // Out of lot -- read in Resolve 21.1's binary on 7 December 2026;
+        // the keys are those of its manual (p. 953).
+        {"editCut", "Cmd+X"},
+        {"editRippleCut", "Cmd+Shift+X"},
         {"editLinkedSelection", "Cmd+Shift+L"},
         {"editAddTransition", "Cmd+T"},
         {"editInsertOverwriteActionInsert", "F9"},

@@ -301,7 +301,7 @@ CLI_HEADER_INCLUDERS = {
     "CliMain.cc",
     # Commands of their own, which apply an operation the way --apply-op
     # does (ApplyOperationCommand, ApplyProjectOperationCommand).
-    "Edl.cc",
+    "EdlCommands.cc",
     "MotionCli.cc",
     "MulticamCli.cc",
     # The MCP backends run the commands and read their answers back.
@@ -331,12 +331,8 @@ def cli_header_includers(root: Path) -> set[str]:
 # shrink, and an entry no longer true has to go. Headers are included by
 # their bare name from every module, so two files may not share one.
 MODULE_ORDER = ("engine", "media", "motion", "ui", "agent", "platform", "app")
-KNOWN_UPWARD_INCLUDES = {
-    ("Edl.cc", "Cli.h"),
-    ("Edl.cc", "TimelineView.h"),
-    ("TimelineCheck.h", "MotionTemplates.h"),
-    ("AgentJournal.h", "McpEndpoint.h"),
-}
+KNOWN_UPWARD_INCLUDES = set()
+
 PORTABLE_MODULES = {"engine", "media", "motion", "ui", "agent"}
 _MODULE_CODE = {".h", ".cc", ".mm", ".metal", ".in"}
 _QUOTED_INCLUDE = re.compile(r'^\s*#\s*(?:include|import)\s*"([^"]+)"', re.M)
@@ -354,6 +350,44 @@ _APPLE_FRAMEWORK = re.compile(
 def src_files(root: Path) -> list[Path]:
     """Every file of src/, in its module directory or not."""
     return sorted(path for path in (root / "src").rglob("*") if path.is_file())
+
+
+def ci_rollup(root: Path) -> None:
+    """Audit of 22 November 2026 (P2). "All tests passed" waits for every
+    job of ctest.yml and checks its result: repeat-concurrent
+    (ThreadSanitizer) was missing from both, and the summary stayed green
+    while it failed. Read as text: the build without a window has no YAML
+    library."""
+    workflow = read(root, ".github/workflows/ctest.yml")
+    jobs_block = workflow[workflow.index("\njobs:\n") :]
+    jobs = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs_block, re.MULTILINE)
+    rollup = "all-tests-passed"
+    check(rollup in jobs, "ctest.yml has no all-tests-passed job")
+    if rollup not in jobs:
+        return
+    body = jobs_block[jobs_block.index(f"\n  {rollup}:") :]
+    needs = re.search(r"^    needs: \[([^\]]*)\]", body, re.MULTILINE)
+    awaited = (
+        {name.strip() for name in needs.group(1).split(",")} if needs else set()
+    )
+    checked = set(
+        re.findall(
+            r'^\s+check ([A-Za-z0-9_-]+) "\$\{\{ needs\.\1\.result \}\}"',
+            body,
+            re.MULTILINE,
+        )
+    )
+    for job in jobs:
+        if job == rollup:
+            continue
+        check(
+            job in awaited,
+            f"all-tests-passed does not wait for the '{job}' job (needs)",
+        )
+        check(
+            job in checked,
+            f"all-tests-passed does not check the '{job}' job's result",
+        )
 
 
 def module_layering(root: Path) -> None:
@@ -412,6 +446,53 @@ def module_layering(root: Path) -> None:
                 f"{name} no longer includes {target}: take the pair out of "
                 "KNOWN_UPWARD_INCLUDES",
             )
+
+# JT3 -- docs/roadmap/JETONS-2026-11.md. The interface's colours come from
+# the design system's tokens (UiTokens.h, generated from design/tokens.json)
+# or from UiTheme.h, written by hand: no colour literal elsewhere in src/ui/,
+# nor a colour built from numbers in the app's Objective-C. In src/ui/ a
+# literal reads as three float literals in a row -- a colour's channels, as
+# TimelineDrawing.cc wrote `add(..., 0.0f, 0.0f, 0.0f, 0.40f)` and
+# VideoScopes.cc `{0.55f, 0.18f, 0.75f}` until JT3 -- or as a Color built
+# from a number. A file listed here says why its numbers are not a palette;
+# the list can only shrink.
+COLOUR_LITERAL_FILES = {
+    "UiTheme.h": "the palette, written by hand",
+    "UiTokens.h": "generated from design/tokens.json",
+    "GradeHueCurveModel.h": (
+        "the six hue vectors of the hue curves (GR8): the pure primaries and "
+        "secondaries a hue is measured from, not a palette"
+    ),
+}
+_COLOUR_LITERAL = re.compile(
+    r"(?<![\w.])\d+\.\d*f\s*,\s*\d+\.\d*f\s*,\s*\d+\.\d*f\b"
+    r"|\bColor\s*\{\s*-?\d"
+)
+_NSCOLOR_LITERAL = re.compile(r"\bcolorWith\w*(?:Red|White|Hue):\s*-?\.?\d")
+
+
+def colour_literals(root: Path) -> list[str]:
+    found: list[str] = []
+    for name in COLOUR_LITERAL_FILES:
+        check(
+            any((root / "src").rglob(name)),
+            f"{name} is listed as allowed colour literals but no longer exists",
+        )
+    for source in src_files(root):
+        if source.name in COLOUR_LITERAL_FILES:
+            continue
+        in_ui = source.parent.name == "ui"
+        if source.suffix not in ({".h", ".cc"} if in_ui else {".mm"}):
+            continue
+        # Comments out, line breaks kept: a literal in prose is no colour.
+        code = re.sub(r"//[^\n]*", "", source.read_text(encoding="utf-8"))
+        pattern = _COLOUR_LITERAL if in_ui else _NSCOLOR_LITERAL
+        for match in pattern.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            literal = " ".join(match.group(0).split())
+            found.append(f"{source.relative_to(root)}:{line}: {literal}")
+    return found
+
 
 def main() -> int:
     if len(sys.argv) != 2:
@@ -949,6 +1030,12 @@ def main() -> int:
     )
 
     module_layering(root)
+    ci_rollup(root)
+    for literal in colour_literals(root):
+        failures.append(
+            "a colour literal outside UiTheme.h and UiTokens.h (name it in "
+            f"UiTheme.h, or take it from the design system's tokens): {literal}"
+        )
 
     # PRD23 -- a fourth dependency added without its notice does not pass.
     third_party_count = third_party_dependencies(root)

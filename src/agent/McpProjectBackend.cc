@@ -85,6 +85,19 @@ bool McpProjectBackend::ImportProjectArchive(
     return true;
 }
 
+bool McpProjectBackend::RestoreProjectArchive(
+    const std::string& database, const std::string& snapshotId,
+    const std::string& destination, bool keepProjectId, std::string& resultJson,
+    std::string& errorName, std::string& message) {
+    RestoredProject restored;
+    if (!RestoreArchivedProject(database, snapshotId, destination,
+                                keepProjectId, restored, errorName, message)) {
+        return false;
+    }
+    resultJson = RestoredProjectJson(restored).Dump();
+    return true;
+}
+
 bool McpProjectBackend::CreateProject(const std::string& packagePath,
                                       const std::string& name,
                                       const std::string& format,
@@ -877,9 +890,9 @@ bool McpProjectBackend::AlignSourceWords(const std::vector<Ulid>& mediaIds,
                               message);
 }
 
-bool McpProjectBackend::AnalyzeSourceShotQuality(const Ulid& sourceId,
-                                                 std::string& resultJson,
-                                                 std::string& message) {
+bool McpProjectBackend::AnalyzeSourceShotQuality(
+    const Ulid& sourceId, const std::vector<ShotQualityRange>& ranges,
+    std::string& resultJson, std::string& message) {
     Project project;
     if (!LoadProject(project, message)) {
         return false;
@@ -888,7 +901,7 @@ bool McpProjectBackend::AnalyzeSourceShotQuality(const Ulid& sourceId,
     // reuses ApplyOperationCommand: one analysis path, not two.
     std::string output;
     const int result = AnalyzeShotQualityCommand(
-        project_path_, sourceId, output, media_task_runner_, &project);
+        project_path_, sourceId, output, media_task_runner_, &project, ranges);
     std::string errorName;
     return ParseCommandResult(output, result == 0, resultJson, errorName,
                               message);
@@ -908,6 +921,22 @@ bool McpProjectBackend::ScanIsolatedFrames(bool analyze,
     const int result =
         IsolatedFramesCommand(project_path_, selected_timeline_id_, analyze,
                               output, media_task_runner_, mediaIds, &project);
+    std::string errorName;
+    return ParseCommandResult(output, result == 0, resultJson, errorName,
+                              message);
+}
+
+// REFERENCE-2026-11 RF3. Same command `--measure-cuts` runs.
+bool McpProjectBackend::MeasureCuts(const Ulid& mediaId,
+                                    std::string& resultJson,
+                                    std::string& message) {
+    Project project;
+    if (!LoadProject(project, message)) {
+        return false;
+    }
+    std::string output;
+    const int result = MeasureCutsCommand(project_path_, mediaId, output,
+                                          media_task_runner_, &project);
     std::string errorName;
     return ParseCommandResult(output, result == 0, resultJson, errorName,
                               message);

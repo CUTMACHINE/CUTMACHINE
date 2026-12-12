@@ -9,7 +9,7 @@
 
 namespace {
 
-using Event = McpEndpoint::Event;
+using Event = AgentEvent;
 
 // What each tool that can change something does, in the words of a person
 // reading the journal: an action, in the infinitive, as an Undo menu names
@@ -60,7 +60,6 @@ constexpr ToolTitle kToolTitles[] = {
     {"rename_bin", "renommer un chutier"},
     {"move_bin", "déplacer un chutier"},
     {"set_media_bin", "ranger un rush"},
-    {"set_media_proxy", "attacher ou retirer un proxy"},
     {"add_marker", "poser un marqueur"},
     {"commit_run_step", "enregistrer une étape du montage"},
     {"remove_marker", "retirer un marqueur"},
@@ -75,6 +74,7 @@ constexpr ToolTitle kToolTitles[] = {
     {"render_sound", "rendre un stem son sur les coupes"},
     {"set_clip_effects", "étalonner un plan"},
     {"paste_clip_grade", "coller un étalonnage"},
+    {"paste_clip_attributes", "coller des attributs"},
     {"set_clip_opacity", "régler l'opacité"},
     {"set_clip_blur", "flouter un plan"},
     {"set_clip_mask", "masquer un plan"},
@@ -139,6 +139,7 @@ constexpr ToolTitle kToolTitles[] = {
     {"archive_project", "archiver le projet en SQL"},
     {"sync_project_archive", "reprendre l’archivage SQL du projet"},
     {"import_project_archive", "importer des projets dans l’archive SQL"},
+    {"restore_project_archive", "restaurer un projet depuis l’archive SQL"},
     {"backup_project_archive", "copier l’archive SQL hors du disque"},
     {"export_timeline", "exporter la timeline"},
     {"export_timelines", "exporter des timelines"},
@@ -172,6 +173,7 @@ constexpr ToolTitle kToolTitles[] = {
     {"align_words", "aligner les mots"},
     {"analyze_speakers", "distinguer les voix d'un rush"},
     {"analyze_person_matte", "détourer les personnes d'un rush"},
+    {"measure_cuts", "mesurer le découpage d'un film"},
     // Another program, or a server.
     {"after_create_project", "créer un projet After Effects"},
     {"after_open_project_copy", "ouvrir une copie de projet After Effects"},

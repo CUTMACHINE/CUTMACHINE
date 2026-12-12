@@ -134,6 +134,19 @@ Value MeasureValue(const LoudnessMeasure& measure) {
     return value;
 }
 
+// MW8 -- a file's report, with the texts its frames draw at another weight
+// than asked when there are any.
+Value ItemReport(const MotionVideoItem& item, const MotionVideoOptions& options,
+                 const std::string& status, bool audio,
+                 const std::vector<MotionWeightSubstitution>& weights) {
+    Value report = MotionVideoItemReport(item, options, status, audio);
+    if (!weights.empty()) {
+        report.Set("weights_substituted",
+                   MotionWeightSubstitutionsValue(weights));
+    }
+    return report;
+}
+
 // REM2 -- the composition's whole sound, for FFmpeg to encode beside the
 // frames. MM1 -- brought to the loudness asked, if any (Loudness.h). AAC
 // rebuilds a waveform whose peaks can stand over the samples it was given:
@@ -299,7 +312,10 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
     // every render is laid out before anything is encoded. REM2 -- and every
     // sound is found, so that a missing media or a sound at another speed
     // is refused before the first file is written.
+    MotionVideoSourceGuard sourceGuard(items, request.media_directory,
+                                       request.reach);
     std::vector<bool> audible(items.size(), false);
+    std::vector<std::vector<MotionWeightSubstitution>> weights(items.size());
     for (size_t at = 0; at < items.size(); ++at) {
         const MotionVideoItem& item = items[at];
         MotionCoreTextMeasurer measurer(request.media_directory);
@@ -308,11 +324,13 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
             MotionFrame frame;
             if (!EvaluateMotionFrame(item.composition, item.props, index,
                                      measurer, request.reach.Context(), frame,
-                                     error)) {
+                                     error) ||
+                !sourceGuard.Check(frame, error)) {
                 error.message = Label(item) + ", frame " +
                                 std::to_string(index) + ": " + error.message;
                 return false;
             }
+            CollectMotionWeightSubstitutions(frame, weights[at]);
         }
         std::string voices;
         size_t count = 0;
@@ -328,8 +346,8 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
     std::vector<Value> outputs;
     if (options.preview) {
         for (size_t at = 0; at < items.size(); ++at) {
-            outputs.push_back(MotionVideoItemReport(items[at], options,
-                                                    "planned", audible[at]));
+            outputs.push_back(ItemReport(items[at], options, "planned",
+                                         audible[at], weights[at]));
         }
         report = MotionVideoReport(outputs, true, true, items.size(), 0);
         return true;
@@ -361,7 +379,7 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
             // committed as the cancellation came is complete: it is there.
             bool ran = false;
             const MediaTaskSnapshot finished = request.runner(
-                MediaTaskKind::Export, "Render " + item.output_path,
+                MediaTaskKind::Export, "Rendu " + item.output_path,
                 [&](MediaTaskContext& context, std::string& reason) {
                     ran = true;
                     failure = RenderItem(item, request, audible[at], step,
@@ -382,7 +400,7 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
         }
         if (!failure.empty()) {
             Value failed =
-                MotionVideoItemReport(item, options, "failed", audible[at]);
+                ItemReport(item, options, "failed", audible[at], weights[at]);
             failed.Set("detail", Value::MakeString(failure));
             outputs.push_back(std::move(failed));
             report = MotionVideoReport(outputs, false, false, items.size(),
@@ -393,7 +411,7 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
             return false;
         }
         Value complete =
-            MotionVideoItemReport(item, options, "complete", audible[at]);
+            ItemReport(item, options, "complete", audible[at], weights[at]);
         if (sound.IsObject()) {
             complete.Set("loudness", sound);
         }

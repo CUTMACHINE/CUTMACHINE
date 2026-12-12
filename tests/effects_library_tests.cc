@@ -3,8 +3,10 @@
 
 #include "EditLog.h"
 #include "EffectsLibrary.h"
+#include "Stabilization.h"
 
 #include <iostream>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -277,6 +279,293 @@ int main() {
         Check(!moving.valid &&
                   moving.refusal.find("cadrage") != std::string::npos,
               "a clip whose framing moves takes no blur: " + moving.refusal);
+    }
+
+    // IE4 -- docs/roadmap/INSPECTEUR-2026-11.md. The mask, the matte, the
+    // stabilisation and the grading tools, each on the whole clip.
+    {
+        const Ulid first = "01K90000000000000000000003";
+        for (const Effect& effect : Catalog()) {
+            if (!IsClipEffect(effect)) continue;
+            const std::optional<ClipEffectKind> kind = EffectKindOf(effect);
+            Check(kind.has_value() == (std::string(effect.id) != "stabilize"),
+                  std::string(effect.id) +
+                      ": every clip effect but the stabilisation gives the "
+                      "clip a section of the Inspector");
+            if (kind)
+                Check(EffectAdding(*kind) == &effect,
+                      std::string(effect.id) + " is the row adding it");
+        }
+        Check(EffectAdding(ClipEffectKind::ResolveNode) == nullptr,
+              "no row adds an imported Resolve node");
+        const Effect* mask = FindEffect("mask");
+        const Effect* matte = FindEffect("person_matte");
+        const Effect* steady = FindEffect("stabilize");
+        const Effect* wheels = FindEffect("color_wheels");
+        const Effect* corrector = FindEffect("color_correction");
+        Check(
+            mask && matte && steady && wheels && corrector &&
+                std::string(CategoryTitle(wheels->category)) == "Étalonnage" &&
+                IsClipEffect(*wheels),
+            "the grading tools are clip effects, under « Étalonnage »");
+        if (!mask || !matte || !steady || !wheels || !corrector) return 1;
+
+        const auto roundTrip = [](Document document, const Operation& op,
+                                  const std::string& label) {
+            EditLog log;
+            EditError error = EditError::None;
+            std::string message;
+            const std::string before = document.SaveToString();
+            Check(log.Apply(document, op, error, message),
+                  label + " applies: " + message);
+            const std::string after = document.SaveToString();
+            Check(log.Undo(document, error, message) &&
+                      document.SaveToString() == before &&
+                      log.Redo(document, error, message) &&
+                      document.SaveToString() == after,
+                  label + " undoes and redoes to the same bytes");
+            return after;
+        };
+
+        // The mask: the default ellipse, once; then the matte is refused.
+        const DropEdit masked = EditForDrop(
+            document, *mask, ClipEffectTarget(document, *mask, first));
+        const auto* setMask =
+            masked.operation
+                ? std::get_if<SetClipMaskOperation>(&*masked.operation)
+                : nullptr;
+        Check(setMask != nullptr && setMask->mask.shape == "ellipse" &&
+                  masked.analysis == DropAnalysis::None,
+              "« Masque » lays the default ellipse, one operation");
+        Document withMask = document;
+        std::string message;
+        if (masked.operation) {
+            roundTrip(document, *masked.operation, "the mask");
+            Applies(withMask, *masked.operation, message);
+        }
+        const DropEdit maskAgain = EditForDrop(
+            withMask, *mask, ClipEffectTarget(withMask, *mask, first));
+        const DropEdit matteOnMask = EditForDrop(
+            withMask, *matte, ClipEffectTarget(withMask, *matte, first));
+        Check(
+            !maskAgain.operation && !matteOnMask.operation &&
+                matteOnMask.refusal.find("un seul masque") != std::string::npos,
+            "a masked clip takes neither a second mask nor the matte: " +
+                matteOnMask.refusal);
+
+        // The matte: the person mask, once the media's matte is read.
+        const DropEdit roto = EditForDrop(
+            document, *matte, ClipEffectTarget(document, *matte, first));
+        const auto* setPerson =
+            roto.operation ? std::get_if<SetClipMaskOperation>(&*roto.operation)
+                           : nullptr;
+        Check(setPerson != nullptr && setPerson->mask.shape == "person" &&
+                  roto.analysis == DropAnalysis::PersonMatte,
+              "« Détourage » names the matte to read, then the person mask");
+
+        // The stabilisation: an analysis, no operation until it is read.
+        const DropEdit steadied = EditForDrop(
+            document, *steady, ClipEffectTarget(document, *steady, first));
+        Check(!steadied.operation &&
+                  steadied.analysis == DropAnalysis::Stabilization &&
+                  steadied.refusal.empty(),
+              "« Stabilisation » reads the clip's movement first");
+        Document blurred = document;
+        blurred.sequence.tracks[0].clips[0].blur = {10, 1};
+        const DropTarget onBlurred = ClipEffectTarget(blurred, *steady, first);
+        Check(!onBlurred.valid &&
+                  onBlurred.refusal.find("flou") != std::string::npos,
+              "a blurred clip is not stabilised: its picture keeps one "
+              "size: " +
+                  onBlurred.refusal);
+        Document fast = document;
+        fast.sequence.tracks[0].clips[0].speed = {2, 1};
+        Check(!ClipEffectTarget(fast, *steady, first).valid,
+              "a clip with a speed is not stabilised");
+        Document otherRate = document;
+        otherRate.sources[0].rate = {50, 1};
+        Check(!ClipEffectTarget(otherRate, *steady, first).valid,
+              "a rush at another cadence is not stabilised");
+
+        // A grading tool: its neutral stage, once.
+        const DropEdit graded = EditForDrop(
+            document, *wheels, ClipEffectTarget(document, *wheels, first));
+        const auto* setEffects =
+            graded.operation
+                ? std::get_if<SetClipEffectsOperation>(&*graded.operation)
+                : nullptr;
+        Check(setEffects != nullptr && setEffects->effects.size() == 1 &&
+                  setEffects->effects.front().type == "color.wheels",
+              "« Roues » lays a wheels stage at its neutral");
+        Document withWheels = document;
+        if (graded.operation) {
+            roundTrip(document, *graded.operation, "the wheels");
+            Applies(withWheels, *graded.operation, message);
+        }
+        const DropEdit wheelsAgain = EditForDrop(
+            withWheels, *wheels, ClipEffectTarget(withWheels, *wheels, first));
+        Check(!wheelsAgain.operation &&
+                  wheelsAgain.refusal.find("Inspecteur") != std::string::npos,
+              "a second « Roues » is refused, not stacked: " +
+                  wheelsAgain.refusal);
+        const DropEdit both =
+            EditForDrop(withWheels, *corrector,
+                        ClipEffectTarget(withWheels, *corrector, first));
+        const auto* bothEffects =
+            both.operation
+                ? std::get_if<SetClipEffectsOperation>(&*both.operation)
+                : nullptr;
+        Check(bothEffects != nullptr && bothEffects->effects.size() == 2 &&
+                  bothEffects->effects[0].type == "color.exposure" &&
+                  bothEffects->effects[1].type == "color.wheels",
+              "the colour correction joins the wheels at its canonical "
+              "place, before them");
+        Check(!ClipEffectTarget(document, *wheels, "01K90000000000000000000007")
+                   .valid,
+              "a sound clip takes no grading tool");
+        // IE7 -- nor a motion clip (no colour stage, ValidateMotionClip),
+        // nor a graphic under colour management (DEC31).
+        Document titled = document;
+        DocumentClip& title = titled.sequence.tracks[0].clips[2];
+        title.source_id.clear();
+        title.composition_id = "01K90000000000000000000040";
+        const DropTarget onTitle = ClipEffectTarget(titled, *wheels, title.id);
+        Check(!onTitle.valid &&
+                  onTitle.refusal.find("motion") != std::string::npos,
+              "a motion clip takes no grading tool: " + onTitle.refusal);
+        Document managed = document;
+        LibraryMedia graphic;
+        graphic.id = "01K90000000000000000000001";
+        graphic.path = "A.MP4";
+        graphic.color_input.graphics = true;
+        managed.library = {graphic};
+        managed.color_management.enabled = true;
+        const DropTarget onGraphic = ClipEffectTarget(managed, *wheels, first);
+        Check(!onGraphic.valid &&
+                  onGraphic.refusal.find("graphisme") != std::string::npos,
+              "a graphic under colour management takes none: " +
+                  onGraphic.refusal);
+
+        // IE1 -- what the status line says while the pointer hovers.
+        const DropTarget dissolveCut =
+            FindDropTarget(document, *dissolve, video, {40, 25});
+        const DropPreview overCut =
+            PreviewDrop(document, *dissolve, dissolveCut);
+        Check(overCut.accepted &&
+                  overCut.line.find("raccord") != std::string::npos,
+              "over a cut the drop takes, the line says what it will do: " +
+                  overCut.line);
+        const Effect* blur = FindEffect("gaussian_blur");
+        Document blurredFirst = document;
+        blurredFirst.sequence.tracks[0].clips[0].blur = {10, 1};
+        const DropPreview overBlurred =
+            PreviewDrop(blurredFirst, *blur,
+                        FindDropTarget(blurredFirst, *blur, video, {10, 25}));
+        Check(!overBlurred.accepted &&
+                  overBlurred.line.find("déjà flouté") != std::string::npos,
+              "over a blurred clip a blur is refused before the drop: " +
+                  overBlurred.line);
+        const DropPreview overGap =
+            PreviewDrop(document, *dissolve,
+                        FindDropTarget(document, *dissolve, video, {120, 25}));
+        Check(!overGap.accepted && !overGap.line.empty(),
+              "over a gap, the reason");
+        const DropPreview overSteady = PreviewDrop(
+            document, *steady, ClipEffectTarget(document, *steady, first));
+        Check(overSteady.accepted, "a stabilisation to read is accepted");
+
+        // IE5 -- once read, the edit is built on the document as it is then.
+        const AnalysedSource read = AnalysedSourceOf(*document.FindClip(first));
+        const DropEdit matteLaid =
+            EditAfterAnalysis(document, *matte, first, read, {});
+        const auto* laidMask =
+            matteLaid.operation
+                ? std::get_if<SetClipMaskOperation>(&*matteLaid.operation)
+                : nullptr;
+        Check(laidMask != nullptr && laidMask->mask.shape == "person" &&
+                  matteLaid.analysis == DropAnalysis::None,
+              "the matte read, the person mask is the edit");
+        const DropEdit matteLate =
+            EditAfterAnalysis(withMask, *matte, first, read, {});
+        Check(!matteLate.operation && !matteLate.refusal.empty(),
+              "a clip masked meanwhile takes no matte: " + matteLate.refusal);
+        const DropEdit steadyLate =
+            EditAfterAnalysis(blurred, *steady, first, read, {});
+        Check(!steadyLate.operation &&
+                  steadyLate.refusal.find("flou") != std::string::npos,
+              "a clip blurred meanwhile is not stabilised: " +
+                  steadyLate.refusal);
+        const DropEdit gone = EditAfterAnalysis(
+            document, *steady, "01K9000000000000000000ZZZZ", read, {});
+        Check(!gone.operation && !gone.refusal.empty(),
+              "a clip gone meanwhile is not stabilised");
+
+        // A rush the size of a picture, whose clip shakes by a few pixels.
+        Document shaky = document;
+        LibraryMedia media;
+        media.id = "01K90000000000000000000001";
+        media.path = "A.MP4";
+        media.filename = "A.MP4";
+        media.codec = "h264";
+        media.orientation = "landscape";
+        media.has_video = true;
+        media.width = 1280;
+        media.height = 720;
+        media.rate = {25, 1};
+        media.duration = {1000, 25};
+        media.metadata_complete = true;
+        shaky.library = {media};
+        shaky.sequence.width = 1280;
+        shaky.sequence.height = 720;
+        std::vector<StabilizationSample> motion(50);
+        for (size_t frame = 1; frame < motion.size(); ++frame) {
+            motion[frame].measured = true;
+            motion[frame].translation_x =
+                (frame % 2 == 0 ? 4.0 : -4.0) / 1280.0;
+            motion[frame].translation_y = (frame % 3 == 0 ? 3.0 : -1.5) / 720.0;
+        }
+        const DropEdit keys =
+            EditAfterAnalysis(shaky, *steady, first, read, motion);
+        const auto* batch = keys.operation
+                                ? std::get_if<BatchOperation>(&*keys.operation)
+                                : nullptr;
+        Check(batch != nullptr && !batch->operations.empty() &&
+                  keys.summary.find("Stabilisation") == 0,
+              "the motion read, the framing's keys are one batch: " +
+                  keys.summary + keys.refusal);
+        if (keys.operation) {
+            const std::string after =
+                roundTrip(shaky, *keys.operation, "the stabilisation");
+            Document steadied;
+            std::string reread;
+            Check(Document::LoadFromString(after, steadied, reread) &&
+                      !steadied.FindClip(first)->animation.empty(),
+                  "the steadied clip carries keys of its framing: " + reread);
+        }
+
+        // The motion is one sample per picture read: a clip slipped while it
+        // was read shows other pictures, and takes no keys; the matte is of
+        // the whole rush, so a slip does not matter to it, another rush does.
+        Document slipped = shaky;
+        slipped.FindClip(first)->source_in =
+            slipped.FindClip(first)->source_in.add(RationalTime{10, 25});
+        const DropEdit steadySlipped =
+            EditAfterAnalysis(slipped, *steady, first, read, motion);
+        Check(!steadySlipped.operation &&
+                  steadySlipped.refusal.find("a changé") != std::string::npos,
+              "a clip slipped meanwhile is not stabilised: " +
+                  steadySlipped.refusal);
+        const DropEdit matteSlipped =
+            EditAfterAnalysis(slipped, *matte, first, read, {});
+        Check(matteSlipped.operation.has_value(),
+              "a clip slipped meanwhile still takes its rush's matte: " +
+                  matteSlipped.refusal);
+        Document replaced = document;
+        replaced.FindClip(first)->source_id = "01K900000000000000000000ZZ";
+        const DropEdit matteReplaced =
+            EditAfterAnalysis(replaced, *matte, first, read, {});
+        Check(!matteReplaced.operation && !matteReplaced.refusal.empty(),
+              "a clip on another rush meanwhile takes no matte");
     }
 
     if (failures == 0) std::cout << "effects_library: all checks passed\n";

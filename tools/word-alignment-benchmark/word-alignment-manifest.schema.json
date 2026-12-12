@@ -119,6 +119,11 @@
             "type": "integer",
             "minimum": 1
           },
+          "aligned_frame_start": {
+            "description": "The aligner's own floored start, when the frame policy moved frame_start later (MESURE-2026-11 MS2); between the previous word's frame_start and this word's.",
+            "type": "integer",
+            "minimum": 0
+          },
           "confidence": {
             "type": ["number", "null"],
             "minimum": 0,

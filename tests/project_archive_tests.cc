@@ -736,8 +736,9 @@ void TestBackup() {
         QueryText(report.path, "SELECT document_json FROM project_snapshots") ==
             project.SaveToString(),
         "the copy is an archive the engine reads");
-    Check(!fs::exists(folder / ".CUTMACHINE_projects_20261024.sqlite.tmp"),
-          "no temporary file is left");
+    Check(!fs::exists(folder / ".CUTMACHINE_projects_20261024.sqlite.tmp") &&
+              !fs::exists(folder / ".CUTMACHINE_projects_20261024.sqlite.part"),
+          "no temporary file is left, lock or copy");
     const auto firstWrite = fs::last_write_time(report.path);
     Check(project_archive::Backup(database, folder.string(),
                                   project_archive::BackupMode::kIfDue, today,
@@ -817,6 +818,19 @@ void TestBackup() {
                                   report) &&
               report.performed && !fs::exists(temporary),
           "an abandoned temporary file is replaced: " + report.message);
+
+    // HEADLESS-2026-10 H7 -- the copy is written apart from the lock, to a
+    // name VACUUM INTO finds free: a part a dropped copy left behind, which
+    // no SQLite writes over, goes first.
+    const fs::path part = folder / ".CUTMACHINE_projects_20261026.sqlite.part";
+    WriteFile(part, "half a copy");
+    Check(project_archive::Backup(database, folder.string(),
+                                  project_archive::BackupMode::kIfDue,
+                                  Day(2026, 10, 26), report) &&
+              report.performed && !fs::exists(part) &&
+              QueryText(report.path,
+                        "SELECT count(*)||'' FROM project_snapshots") == "2",
+          "a part left by a dropped copy is replaced: " + report.message);
 
     // One state of the archive, whatever writers do during the copy.
     std::atomic_bool stop{false};

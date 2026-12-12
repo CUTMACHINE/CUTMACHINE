@@ -1,3 +1,4 @@
+#include "MotionDocument.h"
 #include "TimelineAudioReport.h"
 #include "Ulid.h"
 
@@ -96,6 +97,38 @@ int main() {
                                return dip.kind == "hollow";
                            }),
           "a rush without a floor is named and never judged hollow");
+
+    Document motion;
+    DocumentComposition composition;
+    composition.name = "Sound";
+    mcp_json::Value definition;
+    Check(mcp_json::Value::Parse(
+              R"({"width":32,"height":32,"fps":25,"duration":65,)"
+              R"("root":{"type":"audio","src":)" +
+                  mcp_json::Value::MakeString(source.string()).Dump() + "}}",
+              definition, error),
+          "motion audio parses: " + error);
+    composition.definition = WithDefinitionIdentities(definition);
+    motion.compositions = {composition};
+    DocumentClip motionClip;
+    motionClip.source_id.clear();
+    motionClip.composition_id = composition.id;
+    motionClip.include_audio = false;
+    motionClip.duration = {65, 25};
+    DocumentTrack video;
+    video.kind = "video";
+    video.clips = {motionClip};
+    motion.sequence.tracks = {video};
+    TimelineAudioReport composed;
+    Check(AnalyzeTimelineAudio(motion, directory / "motion.json", {}, settings,
+                               composed, error) &&
+              composed.integrated_lufs && composed.head_peak_dbfs > -60 &&
+              composed.dips.empty() &&
+              composed.unmeasured_windows == composed.windows &&
+              composed.motion_clips_without_floor ==
+                  std::vector<Ulid>{motionClip.id},
+          "motion contributes to loudness, and is not called an empty gap: " +
+              error);
 
     std::filesystem::remove_all(directory);
     if (failures != 0) {

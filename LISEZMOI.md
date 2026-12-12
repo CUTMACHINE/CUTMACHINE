@@ -225,7 +225,8 @@ Un serveur (`--mcp-serve`) et l'application tiennent un journal,
 `~/Library/Logs/CUTMACHINE/cutmachine.log` (sous Linux,
 `~/.local/state/cutmachine/cutmachine.log`) : une ligne au démarrage
 (surface, version, commit, pid), une par appel d'outil (outil, `ok` ou
-l'erreur, durée, timeline nommée), une à l'arrêt, une si le processus tombe ;
+l'erreur, durée, timeline nommée), une par mesure de `check_timeline` (sa
+durée), une à l'arrêt, une si le processus tombe ;
 jamais les arguments ni les réponses. `CUTMACHINE_LOG_DIR` change le
 dossier, `CUTMACHINE_LOG=0` le coupe. `describe` avec `only: ["history"]`
 rend l'historique d'une timeline.
@@ -271,7 +272,8 @@ fichier par section :
   [Regarder un plan](docs/reference/regarder.md#looking-at-a-shot),
   [Regarder le montage en planches](docs/reference/regarder.md#looking-at-the-edit-as-sheets),
   [Regarder un raccord tel qu'il est livré](docs/reference/regarder.md#looking-at-a-junction-as-it-is-delivered),
-  [Visionner les raccords](docs/reference/regarder.md#reviewing-the-junctions) et
+  [Visionner les raccords](docs/reference/regarder.md#reviewing-the-junctions),
+  [Mesurer le découpage d'un film](docs/reference/mesurer-le-decoupage.md) et
   [Mesurer l'étalonnage](docs/reference/mesurer-etalonnage.md) : ce que le moteur mesure et
   montre.
 - [EDL CMX 3600 et WebVTT](docs/reference/edl.md) : les listes d'une timeline

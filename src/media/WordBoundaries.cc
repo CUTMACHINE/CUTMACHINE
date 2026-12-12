@@ -154,12 +154,14 @@ bool WidenWordRemovalToVoice(
         // Never into the previous word's own frames as the aligner has
         // them: the frames backed over are silent, but a cut that overlaps
         // the aligner's range of a kept word would be reported as cutting
-        // into it.
+        // into it. MS2 -- glued to the removed word as well: this used to
+        // hold only across a gap, and a removal backed up into the end of
+        // the word before it.
         if (words.start_word_index > 0) {
             const RationalTime previousEnd{
                 boundaries[words.start_word_index - 1].end_frame * rate.den,
                 rate.num};
-            if (start < previousEnd && previousEnd < range.source_start)
+            if (start < previousEnd && previousEnd <= range.source_start)
                 start = previousEnd;
         }
         if (start < clipStart) start = clipStart;
@@ -245,11 +247,27 @@ bool ResolveWordBoundaries(const Transcript& transcript,
 
     std::vector<int64_t> starts(transcript.words.size());
     std::vector<int64_t> ends(transcript.words.size());
+    // MS2 -- the aligner's own start, before the cache's frame policy moved
+    // it; the start itself when nothing moved it.
+    std::vector<int64_t> ownStarts(transcript.words.size());
     for (size_t index = 0; index < transcript.words.size(); ++index) {
-        if (!WordFrames(transcript.words[index], rate, starts[index],
-                        ends[index], error))
+        const TranscriptWord& word = transcript.words[index];
+        if (!WordFrames(word, rate, starts[index], ends[index], error))
             return false;
+        ownStarts[index] = starts[index];
+        if (word.aligned_start.has_value()) {
+            try {
+                ownStarts[index] = std::clamp<int64_t>(
+                    word.aligned_start->to_frames(rate.num, rate.den), 0,
+                    starts[index]);
+            } catch (const std::exception& exception) {
+                error = "word '" + word.text +
+                        "' has no aligned start frame: " + exception.what();
+                return false;
+            }
+        }
     }
+    const bool forcedAligned = IsForcedAlignedTiming(transcript.word_timing);
 
     boundaries.reserve(transcript.words.size());
     for (size_t index = 0; index < transcript.words.size(); ++index) {
@@ -356,6 +374,30 @@ bool ResolveWordBoundaries(const Transcript& transcript,
                 boundary.exit_rule = "voice_before";
             } else {
                 boundary.exit_rule = "end_kept";
+            }
+        }
+
+        // MS2 -- docs/roadmap/MESURE-2026-11.md. A word a forced aligner
+        // placed is never narrower than the aligner has it -- the envelope
+        // does not hear a weak consonant, the aligner does -- and is not
+        // entered from inside the previous word. The exit needs no bound of
+        // its own: the rules never take it past the next word's start.
+        if (forcedAligned) {
+            const int64_t own = ownStarts[index];
+            if (boundary.entry_frame > own) {
+                boundary.entry_frame = own;
+                boundary.entry_rule = "aligner_start";
+            }
+            if (index > 0) {
+                const int64_t floor = std::min(own, ends[index - 1]);
+                if (boundary.entry_frame < floor) {
+                    boundary.entry_frame = floor;
+                    boundary.entry_rule = "previous_word";
+                }
+            }
+            if (boundary.exit_frame < end) {
+                boundary.exit_frame = end;
+                boundary.exit_rule = "aligner_end";
             }
         }
         boundaries.push_back(std::move(boundary));

@@ -13,7 +13,9 @@
 // otherwise -- this is the one place a JSON boundary value becomes a
 // RationalTime component, and it never rounds silently (PHILOSOPHY.md
 // principle 4). Parse() also rejects any number literal whose exponent
-// would overflow to a non-finite value, naming the offending path.
+// would overflow to a non-finite value, naming the offending path, and a
+// document nested more than 512 arrays or objects deep, which it would
+// otherwise descend on the calling thread's stack until it overflowed.
 
 #include <cstdint>
 #include <string>

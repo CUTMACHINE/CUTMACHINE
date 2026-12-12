@@ -2,6 +2,7 @@
 
 #include "ClipEnabled.h"
 #include "ClipSpeed.h"
+#include "PackageFiles.h"
 
 #include <algorithm>
 #include <cctype>
@@ -394,16 +395,7 @@ bool WriteSrt(const std::vector<SubtitleCue>& cues, const std::string& path,
         if (roundedTimestamps != nullptr) *roundedTimestamps = 0;
         return false;
     }
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        error = "unable to create SRT file";
-        return false;
-    }
-    output << text;
-    if (!output) {
-        error = "unable to write SRT file";
-        return false;
-    }
+    if (!PublishNewFile(path, text, error)) return false;
     if (roundedTimestamps != nullptr) *roundedTimestamps = rounded;
     return true;
 }
@@ -549,16 +541,7 @@ bool WriteVtt(const std::vector<SubtitleCue>& cues, const std::string& path,
     size_t rounded = 0;
     if (roundedTimestamps != nullptr) *roundedTimestamps = 0;
     if (!FormatVtt(cues, text, error, &rounded)) return false;
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        error = "unable to create WebVTT file";
-        return false;
-    }
-    output << text;
-    if (!output) {
-        error = "unable to write WebVTT file";
-        return false;
-    }
+    if (!PublishNewFile(path, text, error)) return false;
     if (roundedTimestamps != nullptr) *roundedTimestamps = rounded;
     return true;
 }

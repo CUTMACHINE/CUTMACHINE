@@ -49,8 +49,28 @@ const char* MediaTaskKindName(MediaTaskKind kind) {
             return "VoiceOver";
         case MediaTaskKind::PersonMatte:
             return "PersonMatte";
+        case MediaTaskKind::Stabilization:
+            return "Stabilization";
+        case MediaTaskKind::CutMeasure:
+            return "CutMeasure";
+        case MediaTaskKind::Check:
+            return "Check";
     }
     return "Probe";
+}
+
+bool MediaTaskKindIsSpeech(MediaTaskKind kind) {
+    return kind == MediaTaskKind::Transcription ||
+           kind == MediaTaskKind::WordAlignment ||
+           kind == MediaTaskKind::SpeechOnset ||
+           kind == MediaTaskKind::SpeakerDiarization;
+}
+
+bool MediaTaskKindYieldsToSpeech(MediaTaskKind kind) {
+    return kind == MediaTaskKind::ShotQuality ||
+           kind == MediaTaskKind::IsolatedFrames ||
+           kind == MediaTaskKind::CutMeasure ||
+           kind == MediaTaskKind::PersonMatte;
 }
 
 const char* MediaTaskStateName(MediaTaskState state) {
@@ -204,76 +224,122 @@ bool MediaTaskManager::WaitForIdle(int timeoutMilliseconds) {
         [&] { return IdleLocked(); });
 }
 
-void MediaTaskManager::WorkerLoop() {
-    while (true) {
-        std::shared_ptr<Task> task;
-        {
-            std::unique_lock<std::mutex> lock(mutex_);
-            condition_.wait(lock, [&] { return stopping_ || !queue_.empty(); });
-            if (stopping_ && queue_.empty()) return;
-            const Ulid id = queue_.front();
-            queue_.erase(queue_.begin());
-            task = tasks_.at(id);
-            if (task->cancelled->load()) {
-                // CHAT-PARITE -- only the destructor leaves a cancelled task
-                // in the queue. Its completion still runs, as for any other
-                // finished task: a caller blocked in RunMediaTaskAndWait
-                // would otherwise wait forever.
-                task->snapshot.state = MediaTaskState::Cancelled;
-                task->snapshot.detail = "Cancelled before start";
-                const MediaTaskSnapshot completed = task->snapshot;
-                const Completion completion = task->completion;
-                PruneFinishedLocked();
-                idleCondition_.notify_all();
-                lock.unlock();
-                if (completion) {
-                    completion(completed);
-                }
-                continue;
-            }
-            task->snapshot.state = MediaTaskState::Running;
-            task->snapshot.detail = "Starting";
-        }
-
-        MediaTaskContext context(
-            task->cancelled, [this, task](double progress, std::string detail) {
-                std::lock_guard<std::mutex> lock(mutex_);
-                task->snapshot.progress = progress;
-                task->snapshot.detail = std::move(detail);
-            });
-        std::string error;
-        bool succeeded = false;
-        try {
-            succeeded = task->work(context, error);
-        } catch (const std::exception& exception) {
-            error = exception.what();
-        } catch (...) {
-            error = "unknown media task failure";
-        }
-
-        MediaTaskSnapshot completed;
-        Completion completion;
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (task->cancelled->load()) {
-                task->snapshot.state = MediaTaskState::Cancelled;
-                task->snapshot.detail = "Cancelled";
-            } else if (succeeded) {
-                task->snapshot.state = MediaTaskState::Succeeded;
-                task->snapshot.progress = 1.0;
-                task->snapshot.detail = "Complete";
-            } else {
-                task->snapshot.state = MediaTaskState::Failed;
-                task->snapshot.error = error.empty() ? "task failed" : error;
-                task->snapshot.detail = "Failed";
-            }
-            completed = task->snapshot;
-            completion = task->completion;
-            PruneFinishedLocked();
-            idleCondition_.notify_all();
-        }
-        if (completion) completion(completed);
+// RT3 -- docs/roadmap/RETOURS-2026-12.md.
+std::shared_ptr<MediaTaskManager::Task> MediaTaskManager::TakeNextLocked(
+    bool speechOnly) {
+    const auto pick = [&](const std::function<bool(MediaTaskKind)>& accept) {
+        return std::find_if(queue_.begin(), queue_.end(), [&](const Ulid& id) {
+            return accept(tasks_.at(id)->snapshot.kind);
+        });
+    };
+    auto chosen =
+        speechOnly ? pick(MediaTaskKindIsSpeech) : pick([](MediaTaskKind kind) {
+            return !MediaTaskKindYieldsToSpeech(kind);
+        });
+    if (chosen == queue_.end()) {
+        if (speechOnly || queue_.empty()) return nullptr;
+        chosen = queue_.begin();
     }
+    std::shared_ptr<Task> task = tasks_.at(*chosen);
+    queue_.erase(chosen);
+    return task;
+}
+
+void MediaTaskManager::RunTask(const std::shared_ptr<Task>& task,
+                               std::unique_lock<std::mutex>& lock) {
+    if (task->cancelled->load()) {
+        // CHAT-PARITE -- only the destructor leaves a cancelled task in the
+        // queue. Its completion still runs, as for any other finished task:
+        // a caller blocked in RunMediaTaskAndWait would otherwise wait
+        // forever.
+        task->snapshot.state = MediaTaskState::Cancelled;
+        task->snapshot.detail = "Cancelled before start";
+        const MediaTaskSnapshot completed = task->snapshot;
+        const Completion completion = task->completion;
+        PruneFinishedLocked();
+        idleCondition_.notify_all();
+        lock.unlock();
+        if (completion) completion(completed);
+        lock.lock();
+        return;
+    }
+    task->snapshot.state = MediaTaskState::Running;
+    task->snapshot.detail = "Starting";
+    lock.unlock();
+
+    MediaTaskContext context(
+        task->cancelled, [this, task](double progress, std::string detail) {
+            std::lock_guard<std::mutex> progressLock(mutex_);
+            task->snapshot.progress = progress;
+            task->snapshot.detail = std::move(detail);
+        });
+    std::string error;
+    bool succeeded = false;
+    try {
+        succeeded = task->work(context, error);
+    } catch (const std::exception& exception) {
+        error = exception.what();
+    } catch (...) {
+        error = "unknown media task failure";
+    }
+
+    lock.lock();
+    if (task->cancelled->load()) {
+        task->snapshot.state = MediaTaskState::Cancelled;
+        task->snapshot.detail = "Cancelled";
+    } else if (succeeded) {
+        task->snapshot.state = MediaTaskState::Succeeded;
+        task->snapshot.progress = 1.0;
+        task->snapshot.detail = "Complete";
+    } else {
+        task->snapshot.state = MediaTaskState::Failed;
+        task->snapshot.error = error.empty() ? "task failed" : error;
+        task->snapshot.detail = "Failed";
+    }
+    const MediaTaskSnapshot completed = task->snapshot;
+    const Completion completion = task->completion;
+    PruneFinishedLocked();
+    idleCondition_.notify_all();
+    lock.unlock();
+    if (completion) completion(completed);
+    lock.lock();
+}
+
+void MediaTaskManager::WorkerLoop() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    while (true) {
+        condition_.wait(lock, [&] { return stopping_ || !queue_.empty(); });
+        if (stopping_ && queue_.empty()) return;
+        const std::shared_ptr<Task> task = TakeNextLocked(false);
+        if (task) RunTask(task, lock);
+    }
+}
+
+size_t MediaTaskManager::RunQueuedSpeechTasks(const MediaTaskContext& current) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    // The calling task: the one whose cancellation flag `current` reads.
+    std::shared_ptr<Task> caller;
+    for (const auto& entry : tasks_) {
+        if (entry.second->cancelled.get() == current.CancelFlag()) {
+            caller = entry.second;
+            break;
+        }
+    }
+    if (caller == nullptr || stopping_ ||
+        caller->snapshot.state != MediaTaskState::Running ||
+        MediaTaskKindIsSpeech(caller->snapshot.kind))
+        return 0;
+    const std::string detail = caller->snapshot.detail;
+    size_t ran = 0;
+    while (!stopping_ && !caller->cancelled->load()) {
+        const std::shared_ptr<Task> next = TakeNextLocked(true);
+        if (next == nullptr) break;
+        caller->snapshot.detail = "En pause : " + next->snapshot.label;
+        RunTask(next, lock);
+        ++ran;
+    }
+    caller->snapshot.detail = detail;
+    return ran;
 }
 
 MediaTaskSnapshot RunMediaTaskAndWait(

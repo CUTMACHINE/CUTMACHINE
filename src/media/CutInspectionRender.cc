@@ -48,6 +48,12 @@ std::string SelectIndices(const std::vector<size_t>& indices) {
     return select.str();
 }
 
+// #423 -- RenderTimelineFramesRgb: how far apart two frames of one window
+// may be, and how long a window may be (an export segment's ten seconds,
+// BuildSegments).
+constexpr int64_t kWindowGapSeconds = 2;
+constexpr int64_t kWindowSpanSeconds = 10;
+
 }  // namespace
 
 int32_t CutBandWidth(int32_t sequenceWidth, int32_t sequenceHeight,
@@ -429,5 +435,139 @@ bool RenderCutInspection(const Document& document,
         heard.push_back(std::move(placed));
     }
     CompareHeardWords(heard, plan, result.words);
+    return true;
+}
+
+bool RenderTimelineFramesRgb(const Document& document,
+                             const std::filesystem::path& projectPath,
+                             const std::vector<int64_t>& frames,
+                             const std::string& ffmpegPath,
+                             const std::function<void(const uint8_t*)>& sink,
+                             std::string& error,
+                             const TimelineFramesFollow& follow) {
+    error.clear();
+    const int32_t width = document.sequence.width;
+    const int32_t height = document.sequence.height;
+    const MediaRate rate = document.sequence.frame_rate;
+    if (width <= 0 || height <= 0 || rate.num <= 0 || rate.den <= 0) {
+        error = "invalid sequence format";
+        return false;
+    }
+    const size_t frameBytes =
+        static_cast<size_t>(width) * static_cast<size_t>(height) * 3;
+    const ScratchDirectory scratch;
+    const std::filesystem::path render = scratch.path / "window.mkv";
+    // The delivery's own settings, at the timeline's format and cadence,
+    // then the inspection's lossless encoder: frame k of a window is frame
+    // window_first + k of the film.
+    ExportSettings delivery =
+        Exporter::DefaultSettings(document, render.string());
+    delivery.encoder = ExportEncoder::LosslessInspection;
+    delivery.ffmpeg_path = ffmpegPath;
+    delivery.overwrite = true;
+    // #423 -- frames close together share one pass. One export per frame
+    // spent nearly all its time starting FFmpeg and opening the clips: the
+    // 80 cartons of a 61 s film in 1080x1920, cut from a 4K rush, took
+    // 149 s, 1.9 s each; in windows, 52 s for the same measures, nearly all
+    // of it decoding and composing the frames between them. A window takes
+    // the frames that follow while each is within kWindowGapSeconds of the
+    // one before and the window spans no more than an export segment
+    // (10 s); every frame between them is composed too, so a lone frame
+    // keeps its own pass. Like a segment (BuildSegments), a window is then
+    // halved until it opens no more clips than one pass may.
+    const auto seconds = [&rate](int64_t count) {
+        return std::max<int64_t>(1, count * rate.num / rate.den);
+    };
+    const int64_t gapLimit = seconds(kWindowGapSeconds);
+    const int64_t spanLimit = seconds(kWindowSpanSeconds);
+    const size_t inputLimit = Exporter::InputsPerPass(document, delivery);
+    const auto cancelled = [&follow] {
+        return follow.cancel != nullptr && follow.cancel->load();
+    };
+    // Said before the first window as well: a long check otherwise says
+    // nothing until a whole window is rendered.
+    if (follow.progress && !frames.empty()) {
+        follow.progress(0, frames.size());
+    }
+    size_t next = 0;
+    while (next < frames.size()) {
+        if (cancelled()) {
+            error = kTimelineFramesCancelled;
+            return false;
+        }
+        size_t count = 1;
+        while (next + count < frames.size()) {
+            const int64_t previous = frames[next + count - 1];
+            const int64_t frame = frames[next + count];
+            if (frame <= previous || frame - previous > gapLimit ||
+                frame - frames[next] >= spanLimit) {
+                break;
+            }
+            ++count;
+        }
+        ExportPlan plan;
+        for (;;) {
+            ExportSettings settings = delivery;
+            settings.window_first = frames[next];
+            settings.window_end = frames[next + count - 1] + 1;
+            settings.inspection_frames.assign(
+                frames.begin() + static_cast<std::ptrdiff_t>(next),
+                frames.begin() + static_cast<std::ptrdiff_t>(next + count));
+            if (!Exporter::BuildPlan(document, projectPath.string(), settings,
+                                     plan, error)) {
+                error.insert(0, "frame " + std::to_string(frames[next]) +
+                                    " of the timeline did not render: ");
+                return false;
+            }
+            if (count == 1 || Exporter::InputCount(plan) <= inputLimit) {
+                break;
+            }
+            count = (count + 1) / 2;
+        }
+        const std::string span =
+            count == 1 ? "frame " + std::to_string(frames[next])
+                       : "frames " + std::to_string(frames[next]) + " to " +
+                             std::to_string(frames[next + count - 1]);
+        if (!Exporter::Run(plan, {}, follow.cancel, error)) {
+            if (cancelled()) {
+                error = kTimelineFramesCancelled;
+                return false;
+            }
+            error.insert(0, span + " of the timeline did not render: ");
+            return false;
+        }
+        // Read as a delivered file is read (CheckCaptionLegibility): the
+        // same conversion to RGB from the same pixel format and tags.
+        size_t read = 0;
+        std::string runError;
+        if (!ReadFfmpegRawFrames(
+                {ffmpegPath,     "-hide_banner", "-loglevel",     "error",
+                 "-nostdin",     "-i",           render.string(), "-map",
+                 "0:v:0",        "-an",          "-sn",           "-vf",
+                 "format=rgb24", "-fps_mode",    "passthrough",   "-f",
+                 "rawvideo",     "-pix_fmt",     "rgb24",         "pipe:1"},
+                frameBytes,
+                [&](const uint8_t* pixels) {
+                    if (read++ < count) {
+                        sink(pixels);
+                    }
+                },
+                runError)) {
+            error =
+                span + " of the timeline could not be read back: " + runError;
+            return false;
+        }
+        if (read != count) {
+            error = span + " of the timeline rendered " + std::to_string(read) +
+                    " pictures, " + std::to_string(count) + " expected";
+            return false;
+        }
+        std::error_code ignored;
+        std::filesystem::remove(render, ignored);
+        next += count;
+        if (follow.progress) {
+            follow.progress(next, frames.size());
+        }
+    }
     return true;
 }

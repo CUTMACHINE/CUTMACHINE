@@ -9,7 +9,9 @@
 // Only a server (`--mcp-serve`, stdio or HTTP) and the app keep a log
 // (main.mm), each writing its surface, version, commit and pid when it
 // starts, a line when it stops, and one line per tool call from the one
-// place every surface's calls pass, McpToolRegistry::Call. One-shot CLI
+// place every surface's calls pass, McpToolRegistry::Call. A long call may
+// add one line per step before its own (RecordToolStep; check_timeline,
+// #423). One-shot CLI
 // commands and the test binaries never start it, so they write nothing.
 //
 // A line carries what identifies an event and never what a call was about:
@@ -62,6 +64,11 @@ std::string LogToken(const std::string& text);
 std::string ToolCallEvent(const std::string& tool, const std::string& errorName,
                           int64_t milliseconds, const std::string& timelineId);
 
+// #423 -- one step of a long call, after the line's time, pid and surface:
+// "step tool=<name> step=<step> ms=<n>". A check that ran for minutes said
+// only its total; its steps say which measure took them.
+std::string ToolStepEvent(const std::string& tool, const std::string& step,
+                          int64_t milliseconds);
 // A whole line, newline included: "<time> pid=<pid> surface=<surface>
 // <event>\n".
 std::string LogLine(int64_t unixMilliseconds, long pid,
@@ -128,6 +135,10 @@ bool Active();
 // Nothing when the process keeps no log.
 void RecordToolCall(const std::string& tool, const std::string& errorName,
                     Clock::time_point started, const std::string& timelineId);
+// One step of a tool call (ToolStepEvent), from `started` to now. Nothing
+// when the process keeps no log.
+void RecordToolStep(const std::string& tool, const std::string& step,
+                    Clock::time_point started);
 // The file this process writes, or empty.
 std::string ProcessLogPath();
 

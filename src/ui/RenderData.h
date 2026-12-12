@@ -1,7 +1,8 @@
 #pragma once
 
-// What the monitor and the timeline draw, as a display list: rectangles,
-// glyph runs and icons of the atlas (MetalRect, MetalText, MetalIcon), and
+// What the monitor and the timeline draw, as a display list: rectangles
+// (rounded and clipped since FO1, docs/roadmap/FORMES-2026-11.md), glyph
+// runs and icons of the atlas (MetalRect, MetalText, MetalIcon), and
 // the picture's grading, framing, masks and veils. Split out of Renderer.h,
 // which imports AppKit, so that the list can be built in portable C++ and
 // tested without a window (TimelineDrawing.h); Renderer.mm only draws it.
@@ -20,6 +21,23 @@
 #include <variant>
 #include <vector>
 
+// FO1 -- docs/roadmap/FORMES-2026-11.md. A rounded rectangle that cuts what
+// is drawn inside it, in points like the shape it cuts. A clip is drawn as a
+// stack of rectangles (body, name strip, shade, waveform, veils, selection):
+// rounding the body alone would leave the shapes laid over it squaring its
+// corners again, so each of them can carry the body's outline and be cut by
+// it. Zero width or height is no clip: the shape is drawn whole, exactly as
+// before this ticket. The radius is clamped to half the shorter side.
+struct MetalClip {
+    double x = 0.0;
+    double y = 0.0;
+    double width = 0.0;
+    double height = 0.0;
+    double radius = 0.0;
+
+    bool active() const { return width != 0.0 && height != 0.0; }
+};
+
 struct MetalRect {
     double x = 0.0;
     double y = 0.0;
@@ -33,6 +51,23 @@ struct MetalRect {
     float bottom_green = 0.0f;
     float bottom_blue = 0.0f;
     float bottom_alpha = 1.0f;
+    // FO1 -- docs/roadmap/FORMES-2026-11.md. Rounded corners, in points,
+    // traced by a distance field with a one-pixel antialiased coverage that
+    // stays inside the rectangle: its straight edges cover the pixels they
+    // covered before, only its corners change. Clamped to half the shorter
+    // side (a pill). Zero, with no clip, is the hard-edged rectangle the
+    // renderer always drew, pixel for pixel: the shader takes its old path.
+    double corner_radius = 0.0;
+    MetalClip clip;
+    // FO2 -- docs/roadmap/FORMES-2026-11.md. A border inside the rectangle,
+    // in points, traced by the same distance field: its outer edge is the
+    // rectangle's (rounded with it), its inner edge the rectangle inset by
+    // the width, with the radius less the width. It lies over the fill, as
+    // the stroke rectangles of a selected clip lie over its body, so a fill
+    // whose alpha is zero leaves a frame alone. Zero width is no border,
+    // whatever the colour: the rectangle of before.
+    double border_width = 0.0;
+    ui::theme::Color border_color = ui::theme::kSeparator;
 
     MetalRect() = default;
     MetalRect(double itemX, double itemY, double itemWidth, double itemHeight,

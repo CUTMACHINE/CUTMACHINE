@@ -14,6 +14,7 @@
 #include "ClipBadges.h"
 #include "EditLog.h"
 #include "Json.h"
+#include "MetalGlyphs.h"
 #include "Multicam.h"
 #include "Operations.h"
 #include "UiTheme.h"
@@ -482,6 +483,50 @@ int main() {
         SetGrade(document, log, kShot, false);
         Check(Signage(document, kShot).badges.empty(),
               "an empty stack is no badge");
+        // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A tool laid at its
+        // neutral is carried, not a grade: no badge until it changes the
+        // picture.
+        SetClipEffectsOperation neutral;
+        neutral.clip_id = kShot;
+        ClipEffect exposure;
+        exposure.type = "color.exposure";
+        ClipEffect wheels;
+        wheels.type = "color.wheels";
+        neutral.effects = {exposure, wheels};
+        Apply(document, log, neutral, "neutral tools");
+        Check(Signage(document, kShot).badges.empty(),
+              "an exposure and wheels at their neutral are no grade: " +
+                  Labels(Signage(document, kShot).badges));
+        SetGrade(document, log, kShot, true);
+        Check(Labels(Signage(document, kShot).badges) == kGrade,
+              "the same clip, its exposure moved, is graded");
+    });
+
+    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. FX, as Resolve marks a clip
+    // that carries an effect, before the grade.
+    Test("a blur, a mask or a matte says FX, before the grade", [] {
+        EditLog log;
+        Document document = Montage(log);
+        Apply(document, log, SetClipBlurOperation{kShot, {10, 1}}, "blur");
+        Check(
+            Labels(Signage(document, kShot).badges) == "FX",
+            "a blurred shot reads " + Labels(Signage(document, kShot).badges));
+        SetGrade(document, log, kShot, true);
+        Check(Labels(Signage(document, kShot).badges) == "FX " + kGrade,
+              "blurred and graded, FX first: " +
+                  Labels(Signage(document, kShot).badges));
+        Apply(document, log, SetClipBlurOperation{kShot, {0, 1}}, "unblur");
+        ClipMask mask;
+        mask.shape = kClipMaskEllipse;
+        mask.width = {1, 2};
+        mask.height = {1, 2};
+        Apply(document, log, SetClipMaskOperation{kShot, mask}, "mask");
+        Check(Labels(Signage(document, kShot).badges) == "FX " + kGrade,
+              "a mask is an effect too: " +
+                  Labels(Signage(document, kShot).badges));
+        Apply(document, log, SetClipMaskOperation{kShot, ClipMask{}}, "unmask");
+        Check(Labels(Signage(document, kShot).badges) == kGrade,
+              "taken off, FX goes: " + Labels(Signage(document, kShot).badges));
     });
 
     Test("a motion clip is said, with what it carries after it", [] {
@@ -625,7 +670,8 @@ int main() {
                   ClipBadgeKind::Gain < ClipBadgeKind::Motion &&
                   ClipBadgeKind::Motion < ClipBadgeKind::Animation &&
                   ClipBadgeKind::Animation < ClipBadgeKind::Framing &&
-                  ClipBadgeKind::Framing < ClipBadgeKind::Grade,
+                  ClipBadgeKind::Framing < ClipBadgeKind::Effects &&
+                  ClipBadgeKind::Effects < ClipBadgeKind::Grade,
               "ClipBadgeKind is declared in priority order");
         Check(ClipBadgeLabel(ClipBadgeKind::Speed).empty() &&
                   ClipBadgeLabel(ClipBadgeKind::Gain).empty(),
@@ -637,6 +683,7 @@ int main() {
         Check(ClipBadgeLabel(ClipBadgeKind::Motion) == "MOTION" &&
                   ClipBadgeLabel(ClipBadgeKind::Animation) == "ANIM" &&
                   ClipBadgeLabel(ClipBadgeKind::Framing) == "CADRE" &&
+                  ClipBadgeLabel(ClipBadgeKind::Effects) == "FX" &&
                   ClipBadgeLabel(ClipBadgeKind::Grade) == kGrade,
               "the fixed labels");
     });
@@ -779,23 +826,24 @@ int main() {
     });
 
     Test("every label stays within the glyphs the Metal atlas holds", [] {
-        // MetalUiAtlas.mm rasterises U+0020 to U+00FF, and a label is laid
-        // out one glyph a code point.
+        // MetalUiAtlas.mm rasterises MetalGlyphs.h's set, and a label is
+        // laid out one glyph a code point.
         std::vector<std::string> labels = {ClipSpeedBadgeLabel({2, 1}),
                                            ClipSpeedBadgeLabel({1, 2}),
                                            ClipSpeedBadgeLabel({4, 3})};
         for (ClipBadgeKind kind :
              {ClipBadgeKind::Agent, ClipBadgeKind::Motion,
               ClipBadgeKind::Animation, ClipBadgeKind::Framing,
-              ClipBadgeKind::Grade}) {
+              ClipBadgeKind::Effects, ClipBadgeKind::Grade}) {
             labels.push_back(ClipBadgeLabel(kind));
         }
         for (const std::string& label : labels) {
             const std::vector<int> points = CodePoints(label);
             Check(!points.empty(), "an empty label");
             for (int point : points) {
-                Check(point >= 0x20 && point <= 0xFF,
-                      "\"" + label + "\" holds a glyph outside the atlas");
+                Check(
+                    ui::metal_glyphs::AtlasHolds(static_cast<char32_t>(point)),
+                    "\"" + label + "\" holds a glyph outside the atlas");
             }
             Check(ClipBadgeGlyphCount(label) == static_cast<int>(points.size()),
                   "\"" + label + "\" is measured in glyphs, not in bytes");
@@ -1040,7 +1088,7 @@ int main() {
         for (ClipBadgeKind kind :
              {ClipBadgeKind::Speed, ClipBadgeKind::Motion,
               ClipBadgeKind::Animation, ClipBadgeKind::Framing,
-              ClipBadgeKind::Grade}) {
+              ClipBadgeKind::Effects, ClipBadgeKind::Grade}) {
             Check(same(ClipBadgeFillColor(kind), ui::theme::kClipBadgeFill) &&
                       same(ClipBadgeTextColor(kind), ui::theme::kClipBadgeText),
                   "every other badge keeps PRD24's dark plate");

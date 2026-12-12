@@ -71,6 +71,12 @@ cutmachine_bundle_license(FilmCraft-LICENSE-MIT
 # an MIT-licensed skill and keeps its notice.
 cutmachine_bundle_license(claude-remotion-skill-LICENSE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/claude-remotion-skill/LICENSE")
+# REFERENCE-2026-11 -- the shot boundary detector ported from rea-video keeps
+# its Apache 2.0 licence and notice.
+cutmachine_bundle_license(rea-video-LICENSE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rea-video/LICENSE")
+cutmachine_bundle_license(rea-video-NOTICE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rea-video/NOTICE")
 
 # PRD23 -- each dependency below is the archive of one exact commit, checked
 # against its SHA-256 before CMake reads a file of it. A tag can be moved
@@ -524,8 +530,12 @@ add_library(cutmachine_model
     # without a window (headless/).
     src/agent/CliMain.cc
     src/engine/ClipAnimation.cc
+    # IE8 -- some of one clip's attributes pasted onto others (#384).
+    src/engine/ClipAttributePaste.cc
     # PRD24 -- what a clip's rectangle says on the timeline, and where.
     src/ui/ClipBadges.cc
+    # The characters the Metal surfaces draw (MetalUiAtlas.mm).
+    src/ui/MetalGlyphs.cc
     # Out of lot -- the author, 29 October 2026. What a disabled clip does to the
     # picture and the sound, the rule every renderer asks.
     src/engine/ClipEnabled.cc
@@ -537,6 +547,10 @@ add_library(cutmachine_model
     src/media/CutInspection.cc
     src/media/CutInspectionRender.cc
     src/media/CutReview.cc
+    # RT5 -- docs/roadmap/RETOURS-2026-12.md. The pitch of a voice (YIN),
+    # and whether a sentence ends where the montage stops it.
+    src/media/PitchTrack.cc
+    src/media/SentenceEnd.cc
     src/media/CutWords.cc
     src/engine/ColorManagement.cc
     # BH3 -- the HLG delivery's curve, as DaVinci Resolve renders it.
@@ -588,6 +602,8 @@ add_library(cutmachine_model
     # Out of lot -- the author, 18 November 2026 (GitHub #330). The Inspector's
     # « Son » section as policy: which clip, what a typed gain or fade means.
     src/ui/InspectorSound.cc
+    # IE8 -- the « Coller les attributs » dialog as policy (#384).
+    src/ui/PasteAttributesForm.cc
     src/media/InterviewShort.cc
     src/engine/Json.cc
     # Out of lot -- the author, 4 November 2026. A link group split by place, for
@@ -603,12 +619,15 @@ add_library(cutmachine_model
     src/engine/EditPlan.cc
     # FC7 -- CMX 3600 lists of a timeline and its markers.
     src/media/Edl.cc
+    src/agent/EdlCommands.cc
+    src/engine/MotionKit.cc
     # PA1 -- docs/roadmap/PARITE-2026-11.md. OTIO and FCPXML outputs.
     src/media/Interchange.cc
     # PRD35 -- the engine log a server and the app keep.
     src/engine/EngineLog.cc
     src/media/Export.cc
     src/media/ExportVerification.cc
+    src/media/DeliveryFormat.cc
     src/media/MotionParallelRender.cc
     # PRD1 -- docs/roadmap/PRODUIT-2026-10.md. The one launcher of other
     # programs, and the one resolution of the FFmpeg binary.
@@ -622,6 +641,11 @@ add_library(cutmachine_model
     # an injected transport, the extension canvas (portable).
     src/media/Generation.cc
     src/media/IsolatedFrames.cc
+    # REFERENCE-2026-11 -- docs/roadmap/REFERENCE-2026-11.md. Where a finished
+    # film cuts and how, from its pictures (ported from rea-video), and the
+    # measure of one media: shots, transitions, cuts on the beat.
+    src/media/ShotBoundaries.cc
+    src/media/CutMeasure.cc
     src/engine/Keyframes.cc
     src/engine/MotionClip.cc
     src/motion/MotionClipPreview.cc
@@ -667,6 +691,7 @@ add_library(cutmachine_model
     src/agent/McpGenerationTools.cc
     src/agent/McpMotionClipTools.cc
     src/agent/McpMotionTools.cc
+    src/agent/McpRequest.cc
     src/agent/McpServer.cc
     src/agent/McpSession.cc
     src/agent/McpTools.cc
@@ -712,9 +737,15 @@ add_library(cutmachine_model
     # DEC39 -- docs/roadmap/PHASES-2026-08.md. What the editor checks before
     # it reopens on another project.
     src/engine/ProjectSwitch.cc
+    # AX1, ITW7 -- docs/roadmap/AX-2026-09.md. What a project edit answers,
+    # one writer for the project server and the window that relays an agent.
+    src/engine/ProjectEditAnswer.cc
     src/engine/RunStepStorage.cc
     src/media/Proxy.cc
     src/engine/Relink.cc
+    # DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. A relink's search, probe and
+    # stale caches, out of the window.
+    src/media/MediaRelink.cc
     src/media/ResolveExport.cc
     # PA16 -- docs/roadmap/PARITE-2026-11.md. The send to Resolve, whole.
     src/media/ResolveSend.cc
@@ -776,6 +807,8 @@ add_library(cutmachine_model
     src/ui/CharterPanelModel.cc
     src/ui/CharterPreview.cc
     src/ui/CharterWindow.cc
+    # CH9 -- a number dragged across, left to lower, right to raise.
+    src/ui/NumberScrub.cc
     src/media/Transcription.cc
     src/media/WhisperDecodingProfile.cc
     # DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. One Whisper model
@@ -785,12 +818,25 @@ add_library(cutmachine_model
     # EF1 -- docs/roadmap/EFFETS-2026-10.md. The effects library and where
     # a dropped effect lands; portable, the tab only draws it.
     src/ui/EffectsLibrary.cc
+    # IE2 -- docs/roadmap/INSPECTEUR-2026-11.md. What a clip carries that
+    # the Inspector gives a section, in the fixed order, and its removal.
+    src/ui/CarriedEffects.cc
     # FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The trim mode as policy.
     src/ui/TrimSession.cc
     src/engine/Ulid.cc
     # HEADLESS-2026-10 H4 -- where this user's data and log go, per system.
     src/engine/UserDirectories.cc
     src/ui/MonitorCompare.cc
+    # DC3 -- the window's book of background media tasks, and a relink's
+    # effect on it.
+    src/ui/PendingMediaTasks.cc
+    # DC3 -- what the window's transcriptions decide around their tasks.
+    src/ui/TranscriptionTasks.cc
+    # DC3 -- the collection, the subtitle import and the empty tracks.
+    src/ui/WindowCommands.cc
+    # DC3 -- the menus: the history Cmd+Z takes, the rules an item and its
+    # handler share.
+    src/ui/MenuRules.cc
     src/media/WordBoundaries.cc
     # AGENT-2026-09 A24 -- the montage's words from the rushes' alignments.
     src/media/TimelineWords.cc
@@ -844,6 +890,9 @@ target_link_libraries(cutmachine_model PUBLIC
 target_link_libraries(cutmachine_model PRIVATE yogacore cutmachine_sqlite
                       cutmachine_zstd)
 
+include(cmake/CutmachineModelModules.cmake)
+cutmachine_partition_model(cutmachine_model "${CMAKE_CURRENT_SOURCE_DIR}")
+
 # MOTION-2026-09 M2 -- ROADMAP.md. The macOS half of motion: Core Text
 # measures and Core Graphics draws what MotionEvaluate (portable, in the model)
 # already laid out. Kept out of cutmachine_model so layout policy never
@@ -863,6 +912,9 @@ add_library(cutmachine_motion_render STATIC
     # PA15 -- Vision's person segmentation, the roto's segmenter
     # (PersonMatte.h).
     src/platform/PersonMatteVision.mm
+    # GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. Vision's image feature
+    # print, the engine's shot printer for repeated shots (ShotPrint.h).
+    src/platform/ShotPrintVision.mm
 )
 target_include_directories(cutmachine_motion_render PUBLIC
     ${CUTMACHINE_SOURCE_DIRS})
@@ -1017,6 +1069,7 @@ add_executable(cutmachine_app MACOSX_BUNDLE
     src/app/shader.metal
     ${CUTMACHINE_ICON_PNGS}
     assets/icons/LICENSE
+    assets/app-icon/CUTMACHINE.icns
     # PRD23 -- every third-party licence, and THIRD_PARTY_NOTICES.md.
     ${CUTMACHINE_LICENSE_RESOURCES}
 )
@@ -1029,6 +1082,10 @@ set_source_files_properties(${CUTMACHINE_ICON_PNGS} PROPERTIES
 set_source_files_properties(assets/icons/LICENSE PROPERTIES
     MACOSX_PACKAGE_LOCATION Resources/icons
 )
+# The Finder and Dock icon: the house hare with scissors (assets/app-icon).
+set_source_files_properties(assets/app-icon/CUTMACHINE.icns PROPERTIES
+    MACOSX_PACKAGE_LOCATION Resources
+)
 set_source_files_properties(${CUTMACHINE_LICENSE_RESOURCES}
     PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses
 )
@@ -1037,6 +1094,7 @@ set_target_properties(cutmachine_app PROPERTIES
     OUTPUT_NAME CUTMACHINE
     MACOSX_BUNDLE_BUNDLE_NAME CUTMACHINE
     MACOSX_BUNDLE_GUI_IDENTIFIER com.cutmachine.editor
+    MACOSX_BUNDLE_ICON_FILE CUTMACHINE.icns
     MACOSX_BUNDLE_BUNDLE_VERSION 1
     # PRD19 -- the project's one version number, not a second literal.
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
@@ -1202,6 +1260,11 @@ if(BUILD_TESTING)
         SOURCES tests/timeline_check_tests.cc
         LIBS cutmachine_model
         LABELS portable)
+    cutmachine_add_test(cutmachine_delivery_format_tests
+        SOURCES tests/delivery_format_tests.cc
+        DEFINITIONS FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
+        LIBS cutmachine_model
+        LABELS portable)
 
     # F1.5 -- ROADMAP.md. The multicam picture rule and the builders every
     # surface shares, with the consumers that must agree on them.
@@ -1214,6 +1277,23 @@ if(BUILD_TESTING)
     # the window's D (ClipEnabled.h). Portable: no AppKit, FFmpeg never run.
     cutmachine_add_test(cutmachine_clip_enabled_tests
         SOURCES tests/clip_enabled_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # Audit of 22 November 2026 (P1). An export never replaces a rush, even
+    # through a linked folder, another case or a hard link. The plan only:
+    # nothing is rendered. Portable: no AppKit, no FFmpeg run.
+    cutmachine_add_test(cutmachine_export_destination_tests
+        SOURCES tests/export_destination_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # Audit of 22 November 2026 (P2). The JSON parser refuses a document
+    # nested more than 512 levels deep instead of overflowing the stack,
+    # and the MCP server answers such a message with a parse error.
+    # Portable: no AppKit.
+    cutmachine_add_test(cutmachine_json_depth_tests
+        SOURCES tests/json_depth_tests.cc
         LIBS cutmachine_model
         LABELS portable)
 
@@ -1246,6 +1326,15 @@ if(BUILD_TESTING)
     # and a cut. Portable: no AppKit, no Metal, no FFmpeg.
     cutmachine_add_test(cutmachine_clip_animation_tests
         SOURCES tests/clip_animation_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Some of one
+    # clip's attributes pasted onto others: one step undone to the byte, the
+    # sound on the linked sound, the keys kept or stretched, what a clip
+    # cannot take skipped by attribute. Portable.
+    cutmachine_add_test(cutmachine_clip_attribute_paste_tests
+        SOURCES tests/clip_attribute_paste_tests.cc
         LIBS cutmachine_model
         LABELS portable)
 
@@ -1364,6 +1453,15 @@ if(BUILD_TESTING)
         LIBS cutmachine_model
         LABELS portable)
 
+    # RT5 -- docs/roadmap/RETOURS-2026-12.md. The pitch of synthetic voices
+    # held, falling and rising from 80 to 400 Hz, a noise without one, and
+    # the end of a sentence they and the rush's alignment read. Portable:
+    # no AppKit, no Metal, no FFmpeg.
+    cutmachine_add_test(cutmachine_pitch_track_tests
+        SOURCES tests/pitch_track_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
     # AGENT-2026-09 A4 -- docs/roadmap/AGENT-2026-09.md. Where to enter and
     # leave on a word, from the aligned words and the measured envelope.
     # Portable: no AppKit, no Metal, no FFmpeg.
@@ -1417,6 +1515,14 @@ if(BUILD_TESTING)
         LIBS cutmachine_model
         LABELS portable)
 
+    # CH9 -- docs/roadmap/CHARTE-2026-11.md. A number dragged across: its
+    # rate, its modifiers, its bounds and the press that stays a click.
+    # Portable.
+    cutmachine_add_test(cutmachine_number_scrub_tests
+        SOURCES tests/number_scrub_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
     # CH5 -- docs/roadmap/CHARTE-2026-11.md. Where the Charte panel opens. Portable.
     cutmachine_add_test(cutmachine_charter_window_tests
         SOURCES tests/charter_window_tests.cc
@@ -1443,6 +1549,13 @@ if(BUILD_TESTING)
     # timeline lands, and the operation it applies. Portable.
     cutmachine_add_test(cutmachine_effects_library_tests
         SOURCES tests/effects_library_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # IE2 -- docs/roadmap/INSPECTEUR-2026-11.md. What a clip carries that
+    # the Inspector gives a section, its fixed order, its removal. Portable.
+    cutmachine_add_test(cutmachine_carried_effects_tests
+        SOURCES tests/carried_effects_tests.cc
         LIBS cutmachine_model
         LABELS portable)
 
@@ -1589,6 +1702,15 @@ if(BUILD_TESTING)
         SOURCES tests/mcp_tools_tests.cc
         LIBS cutmachine_model)
 
+    # #423 -- queued cancellations outlive a burst, then leave no state
+    # behind. No socket, renderer or project is needed for this lifetime.
+    cutmachine_add_test(cutmachine_mcp_request_tests
+        SOURCES tests/mcp_request_tests.cc src/agent/McpRequest.cc
+                src/engine/Json.cc
+        INCLUDES ${CUTMACHINE_SOURCE_DIRS}
+        LIBS Threads::Threads
+        LABELS portable)
+
     # Integration test against the real project-file backend
     # (McpProjectBackend/ProjectStorage) -- macOS only, like cutmachine_cli_tests.
     add_executable(cutmachine_mcp_tests tests/mcp_tests.cc)
@@ -1664,6 +1786,16 @@ if(BUILD_TESTING)
     # build without a window and its CI job keep the guard too.
     set_tests_properties(cutmachine_architecture_tests
                          PROPERTIES LABELS "portable")
+
+    # REFERENCE-2026-11 RF4, RF6 -- the cut measure against the real
+    # timelines of the bench. The renders stay outside the repository;
+    # without them the suite reports SKIP (77), never a pass.
+    add_test(NAME cutmachine_reference_cuts_bench
+             COMMAND ${Python3_EXECUTABLE} -I
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tools/reference-cuts-bench/bench.py
+                     --binary $<TARGET_FILE:cutmachine>)
+    set_tests_properties(cutmachine_reference_cuts_bench PROPERTIES
+                         SKIP_RETURN_CODE 77)
 
     # FI1/FI5 -- ROADMAP.md. Packing is dependency-free; browser checks use
     # an explicitly supplied local Playwright/GSAP installation and report
@@ -1964,6 +2096,14 @@ if(BUILD_TESTING)
         LIBS cutmachine_model
         LABELS portable)
 
+    # IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. The « Coller
+    # les attributs » dialog as policy (PasteAttributesForm.h): its boxes,
+    # what it checks and remembers, its rows, its summary line.
+    cutmachine_add_test(cutmachine_paste_attributes_form_tests
+        SOURCES tests/paste_attributes_form_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
     # GR3 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The colour wheels and
     # the curve editor as policy (GradeWheelModel.h, GradeCurveModel.h):
     # plain C++, every gesture checked on the stack it gives.
@@ -2120,6 +2260,20 @@ if(BUILD_TESTING)
         LIBS cutmachine_model
         LABELS portable)
 
+    # REFERENCE-2026-11 -- docs/roadmap/REFERENCE-2026-11.md. The shot
+    # boundary detector ported from rea-video, on pictures built in memory:
+    # plain C++, no FFmpeg. The decode, the timestamps and the music of the
+    # measure are exercised on generated files in the media suite below.
+    cutmachine_add_test(cutmachine_shot_boundaries_tests
+        SOURCES tests/shot_boundaries_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    cutmachine_add_test(cutmachine_cut_measure_media_tests
+        SOURCES tests/cut_measure_media_tests.cc
+        DEFINITIONS FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
+        LIBS cutmachine_model)
+
     cutmachine_add_test(cutmachine_isolated_frames_media_tests
         SOURCES tests/isolated_frames_media_tests.cc
         DEFINITIONS FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
@@ -2196,6 +2350,28 @@ if(BUILD_TESTING)
     cutmachine_add_test(cutmachine_ui_theme_tests
         SOURCES tests/ui_theme_tests.cc
         INCLUDES ${CUTMACHINE_SOURCE_DIRS})
+
+    # JT2 -- docs/roadmap/JETONS-2026-11.md. The generated UiTokens.h held,
+    # token by token, to the design system's file it comes from, read here
+    # with the engine's JSON reader: portable, so the build without a window
+    # runs it too.
+    cutmachine_add_test(cutmachine_ui_tokens_tests
+        SOURCES tests/ui_tokens_tests.cc
+        DEFINITIONS
+            CUTMACHINE_DESIGN_TOKENS="${CMAKE_CURRENT_SOURCE_DIR}/design/tokens.json"
+        LIBS cutmachine_model
+        LABELS portable)
+    # JT4 -- the committed UiTokens.h is, byte for byte, the header the
+    # committed design/tokens.json gives (cmake/UiTokens.cmake in its check
+    # mode), and the check fails on a changed file or a header edited by
+    # hand. CMake's script mode: the build without a window runs it too.
+    add_test(NAME cutmachine_ui_tokens_freshness_tests
+             COMMAND "${CMAKE_COMMAND}"
+                     "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+                     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/ui-tokens-freshness"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_tokens_freshness.cmake")
+    set_tests_properties(cutmachine_ui_tokens_freshness_tests
+                         PROPERTIES LABELS "portable")
 
     # PERF-2026-09 -- the Record monitor's hold rule. PlaybackPresentation.h
     # is plain C++ with no AppKit dependency, like UiTheme.h/PanelLayout.h
@@ -2347,6 +2523,48 @@ if(BUILD_TESTING)
         SOURCES tests/relink_tests.cc
         LIBS cutmachine_model)
 
+    # DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. A relink's probe, folder
+    # search and stale caches, and the automatic proxy rule, which only the
+    # window ran (MediaRelink.h, Proxy.h); then the window's book of
+    # background tasks after a relink, and its lines (PendingMediaTasks.h).
+    # Portable: no AppKit; the media are made by FFmpeg's own encoders.
+    cutmachine_add_test(cutmachine_media_relink_tests
+        SOURCES tests/media_relink_tests.cc
+        DEFINITIONS FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
+        LIBS cutmachine_model
+        LABELS portable)
+    cutmachine_add_test(cutmachine_pending_media_tasks_tests
+        SOURCES tests/pending_media_tasks_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+    # DC3 -- the window's transcriptions around their Whisper tasks
+    # (TranscriptionTasks.h): the rushes heard, the cache reused, a batch's
+    # outcome, the track S1 and its refusals, the panel's lines. Portable.
+    cutmachine_add_test(cutmachine_transcription_tasks_tests
+        SOURCES tests/transcription_tasks_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+    # The characters the Metal surfaces draw (MetalGlyphs.h). Portable; the
+    # window test checks the real atlas holds each of them.
+    cutmachine_add_test(cutmachine_metal_glyphs_tests
+        SOURCES tests/metal_glyphs_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+    # DC3, step 4 -- three of the window's commands (WindowCommands.h): the
+    # collected package's name and summary, a SubRip file imported above
+    # every track, the empty tracks removed as one step. Portable.
+    cutmachine_add_test(cutmachine_window_commands_tests
+        SOURCES tests/window_commands_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+    # DC3, step 5 -- the menus (MenuRules.h): which history Cmd+Z and
+    # Cmd+Shift+Z take, the shot a cut splits, the shot a grade is copied
+    # from, the colour input of the selected media. Portable.
+    cutmachine_add_test(cutmachine_menu_rules_tests
+        SOURCES tests/menu_rules_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
     # F2.4 -- chat panel (ROADMAP.md). Both pure C++ (Json/McpTools/
     # ChatLlmClient/ChatSession only), no AppKit -- see each file's own
     # header comment for what they prove, in particular that a chat-driven
@@ -2461,6 +2679,14 @@ if(BUILD_TESTING)
     # no AppKit, no FFmpeg, no network.
     cutmachine_add_test(cutmachine_project_switch_tests
         SOURCES tests/project_switch_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # AX1, ITW7 -- docs/roadmap/AX-2026-09.md. The answer to a project edit
+    # names the timelines it created and removed, and the window keeps the
+    # timeline it shows unless the edit chose another.
+    cutmachine_add_test(cutmachine_project_edit_answer_tests
+        SOURCES tests/project_edit_answer_tests.cc
         LIBS cutmachine_model
         LABELS portable)
 
@@ -2717,6 +2943,36 @@ if(BUILD_TESTING)
     set_tests_properties(cutmachine_monitor_occlusion_render_tests PROPERTIES
                          SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # FO1 -- docs/roadmap/FORMES-2026-11.md. The display list's rounded
+    # rectangle and clip, drawn by the monitor's own passes and compared with
+    # a rasterizer of the lot's rule and with the references of
+    # tests/fixtures/golden/; a rectangle that uses neither keeps its hard
+    # edges. Skipped (77) without a Metal device.
+    cutmachine_add_test(cutmachine_ui_shapes_render_tests
+        SOURCES
+            tests/ui_shapes_render_tests.mm
+            tests/golden_image.cc
+            src/app/Renderer.mm
+            src/app/MetalUiAtlas.mm
+        INCLUDES ${CUTMACHINE_SOURCE_DIRS}
+        OPTIONS $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>
+        DEFINITIONS
+            CUTMACHINE_SHADER_PATH="${SHADER_RUNTIME_PATH}"
+            CUTMACHINE_ICON_DIR="${CUTMACHINE_ICON_OUTPUT_DIR}"
+            GOLDEN_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/golden"
+            GOLDEN_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/golden-output"
+        LIBS
+            cutmachine_model
+            PkgConfig::FFMPEG
+            "-framework AppKit"
+            "-framework Foundation"
+            "-framework Metal"
+            "-framework MetalPerformanceShaders"
+            "-framework QuartzCore"
+        DEPENDS cutmachine_ui_icons)
+    set_tests_properties(cutmachine_ui_shapes_render_tests PROPERTIES
+                         SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     cutmachine_add_test(cutmachine_audio_playback_tests
         SOURCES
             tests/audio_playback_tests.mm
@@ -2934,6 +3190,7 @@ if(BUILD_TESTING)
             cutmachine_video_scope_render_tests
             cutmachine_monitor_compare_render_tests
             cutmachine_monitor_occlusion_render_tests
+            cutmachine_ui_shapes_render_tests
             cutmachine_audio_playback_tests)
         if(TEST ${_cutmachine_test})
             set_property(TEST ${_cutmachine_test} APPEND PROPERTY

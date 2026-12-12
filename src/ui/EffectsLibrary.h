@@ -28,9 +28,20 @@
 // Effects Library. The Gaussian blur sets the clip's blur (SetClipBlur) to a
 // default the Inspector then adjusts; dropped on a clip already blurred it
 // is refused, rather than stacked or silently reset.
+//
+// IE4 -- docs/roadmap/INSPECTEUR-2026-11.md. What the engine already did
+// without a button: the mask (PA8), the person matte (PA15), the
+// stabilisation (PA7), and each grading tool as an effect of its own
+// (« Étalonnage »), since the Inspector now shows only the effects a clip
+// carries (CarriedEffects.h). Each lands like the blur: on the whole clip,
+// one operation, refused when the clip already carries it. The matte and
+// the stabilisation read the rush first: their DropEdit names the analysis
+// the window runs in the background before the edit is laid.
 
+#include "CarriedEffects.h"
 #include "Document.h"
 #include "Operations.h"
+#include "Stabilization.h"
 
 #include <optional>
 #include <string>
@@ -38,7 +49,7 @@
 
 namespace ui::effects {
 
-enum class Category { VideoTransition, AudioTransition, VideoEffect };
+enum class Category { VideoTransition, AudioTransition, VideoEffect, Grade };
 
 struct Effect {
     // Stable and ASCII: what the pasteboard carries.
@@ -54,6 +65,15 @@ struct Effect {
 
 // EF3 -- whether the effect lands on a clip rather than on a cut.
 bool IsClipEffect(const Effect& effect);
+
+// IE4 -- the section of the Inspector a clip effect gives the clip; none for
+// a transition, and none for the stabilisation, which is written as keys of
+// the framing (CarriedEffects.h).
+std::optional<ClipEffectKind> EffectKindOf(const Effect& effect);
+
+// IE4 -- the effect of the tab that adds `kind`, if one does: an imported
+// Resolve node is added by no row.
+const Effect* EffectAdding(ClipEffectKind kind);
 
 // EF3 -- the blur a dropped « Flou gaussien » gives a clip, in sequence
 // pixels: a hundred-and-eighth of the frame's short side, which is 10 on a
@@ -95,15 +115,68 @@ DropTarget FindDropTarget(const Document& document, const Effect& effect,
 DropTarget ClipEffectTarget(const Document& document, const Effect& effect,
                             const Ulid& clipId);
 
+// IE4 -- what an effect reads from the rush before it can be laid.
+enum class DropAnalysis {
+    None,
+    // PA15 -- the matte of the people the media shows (analyze_person_matte),
+    // computed once per media and kept in the package; `operation` is the
+    // mask laid once it exists.
+    PersonMatte,
+    // PA7 -- the movement between every frame of the clip and the next
+    // (stabilize_clip); the keys are built from it, so there is no
+    // `operation` until it is read.
+    Stabilization,
+};
+
 // The operation a drop applies, or why there is none. `summary` says what
 // it did, for the status line.
 struct DropEdit {
     std::optional<Operation> operation;
     std::string summary;
     std::string refusal;
+    // IE4 -- what has to be read first; None for every other effect.
+    DropAnalysis analysis = DropAnalysis::None;
 };
 
 DropEdit EditForDrop(const Document& document, const Effect& effect,
                      const DropTarget& target);
+
+// IE1 -- the screen pass of 25 November 2026 saw the status line keep the
+// last refusal while the pointer hovered a cut the drop would take, and a
+// blur over a blurred shot drawn as accepted until the drop refused it.
+// What a drag over `target` says before the drop: whether the drop will do
+// something (the timeline then highlights and shows the copy cursor), and
+// the line the status bar shows -- what it will do, or why not.
+struct DropPreview {
+    bool accepted = false;
+    std::string line;
+};
+
+DropPreview PreviewDrop(const Document& document, const Effect& effect,
+                        const DropTarget& target);
+
+// IE5 -- the rush and the stretch of it an analysis read, taken from the
+// clip when the effect is dropped. The matte is computed for the whole
+// rush, so only the rush matters to it; the stabilisation's motion is one
+// sample per picture of [source_in, source_in + duration), so a clip
+// slipped or trimmed meanwhile would take keys measured on other pictures.
+struct AnalysedSource {
+    Ulid source_id;
+    RationalTime source_in;
+    RationalTime duration;
+};
+
+AnalysedSource AnalysedSourceOf(const DocumentClip& clip);
+
+// IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The edit an analysis lays once
+// the window's background task has read the rush, on the document as it is
+// then: the clip is checked again -- it may have gone, been locked, blurred
+// or masked meanwhile, or no longer show what was read (`read`) -- and the
+// edit is the one the agent's tool builds (set_clip_mask of shape person,
+// stabilize_clip's batch of framing keys from `motion`, at its default
+// settings). One operation, one undo.
+DropEdit EditAfterAnalysis(const Document& document, const Effect& effect,
+                           const Ulid& clipId, const AnalysedSource& read,
+                           const std::vector<StabilizationSample>& motion);
 
 }  // namespace ui::effects

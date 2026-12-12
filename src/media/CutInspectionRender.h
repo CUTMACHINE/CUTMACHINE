@@ -15,8 +15,10 @@
 #include "Document.h"
 #include "MediaTaskManager.h"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -90,3 +92,37 @@ bool RenderCutInspection(const Document& document,
                          const CutInspectionPlan& plan,
                          const CutInspectionRenderSettings& settings,
                          CutInspectionResult& result, std::string& error);
+
+// #423 -- who follows a render of timeline frames that runs for minutes (a
+// check of an interview's cartons). `progress` hears, before the first
+// window (0) and after each, the frames handed over and the frames asked;
+// once `cancel` is true, the
+// FFmpeg running is stopped and the render fails with
+// kTimelineFramesCancelled. Both may be left empty.
+struct TimelineFramesFollow {
+    std::function<void(size_t done, size_t total)> progress;
+    const std::atomic_bool* cancel = nullptr;
+};
+inline constexpr char kTimelineFramesCancelled[] = "cancelled";
+
+// RT4 -- docs/roadmap/RETOURS-2026-12.md. Frames of the timeline as a
+// delivery composes them, for a measure that must read what the file will
+// hold before there is a file (CheckCaptionLegibilityOnTimeline). The
+// frames go through the export's graph, without loss, in windows: frames
+// close together share one (#423; at most 2 s apart, 10 s long, and no more
+// clips than one pass may open), a lone frame is a window of one -- each
+// picture is the one a window of that frame alone gives, byte for byte. The
+// same render as an inspection's, but at the sequence's own size and in its
+// delivered signal -- an HLG timeline stays HLG here, since what is read is
+// code values, not a picture to look at -- with the default delivery's bit
+// depth (Exporter::DefaultSettings). Each frame is read back as the frames
+// of a delivered file are, by FFmpeg as packed 8-bit RGB, and handed to
+// `sink` in the order of `frames`, one at a time. `projectPath` as for
+// RenderCutInspection; `follow` as above.
+bool RenderTimelineFramesRgb(const Document& document,
+                             const std::filesystem::path& projectPath,
+                             const std::vector<int64_t>& frames,
+                             const std::string& ffmpegPath,
+                             const std::function<void(const uint8_t*)>& sink,
+                             std::string& error,
+                             const TimelineFramesFollow& follow = {});

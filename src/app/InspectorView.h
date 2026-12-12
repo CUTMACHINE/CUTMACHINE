@@ -36,9 +36,12 @@
 
 #import <AppKit/AppKit.h>
 
+#include "CarriedEffects.h"
 #include "Document.h"
 #include "Operations.h"
 #include "VideoScopes.h"
+
+#include <vector>
 
 @class CMInspectorView;
 
@@ -146,6 +149,29 @@
 - (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
     didCommitCaptionStyle:(UpdateCaptionStyleOperation)operation;
 
+// IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. The × of an effect's section:
+// the delegate builds the removal (CarriedEffects.h, RemoveEffect), applies
+// it and reloads the panel, which then shows the section no more.
+- (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
+         removeEffect:(ui::effects::ClipEffectKind)kind
+             fromClip:(const Ulid&)clipId;
+
+// PA8 -- a mask row let go, its shape or « Inverser »: one
+// SetClipMaskOperation; the delegate applies it as it applies the blur.
+- (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
+    didCommitClipMask:(SetClipMaskOperation)operation;
+
+// IE3 -- an effect of the Effets tab dragged over the panel, for the clip it
+// shows: YES when the drop would do something; the delegate says in the
+// status line what, or why not (EffectsLibrary.h, PreviewDrop).
+- (BOOL)inspectorView:(CMInspectorView* _Nonnull)inspectorView
+    canDropEffectWithId:(NSString* _Nonnull)effectId
+                 onClip:(const Ulid&)clipId;
+// Dropped: applied as a drop on that clip in the timeline is.
+- (BOOL)inspectorView:(CMInspectorView* _Nonnull)inspectorView
+     dropEffectWithId:(NSString* _Nonnull)effectId
+               onClip:(const Ulid&)clipId;
+
 @end
 
 @interface CMInspectorView : NSView
@@ -215,5 +241,9 @@
 @property(nonatomic, readonly, nonnull) NSTextField* soundFadeOutField;
 @property(nonatomic, readonly, nonnull) NSStepper* soundFadeOutStepper;
 @property(nonatomic, readonly, nonnull) NSTextField* soundNote;
+
+// IE3 -- the effects whose sections the panel shows, in their fixed order
+// (CarriedEffects.h): what the window test reads.
+- (std::vector<ui::effects::ClipEffectKind>)shownEffects;
 
 @end

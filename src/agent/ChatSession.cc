@@ -3,6 +3,7 @@
 #include "ChatPresentation.h"
 #include "Generation.h"
 
+#include <algorithm>
 #include <set>
 #include <utility>
 
@@ -260,6 +261,10 @@ bool ChatSession::SubmitUserMessage(const std::string& text,
         std::atomic_bool& stop;
         ~ClearStopOnExit() { stop = false; }
     } clearStop{stop_requested_};
+    if (observed_revision_.empty()) {
+        std::string ignored;
+        backend_.Revision(observed_revision_, ignored);
+    }
     const auto stopped = [&]() {
         error = "tour arrêté à la demande de l'utilisateur";
         ChatTranscriptEntry stopEntry;
@@ -366,7 +371,33 @@ bool ChatSession::SubmitUserMessage(const std::string& text,
                             mcp_json::Value::MakeString(outcome.message));
                 outcome.result_json = refusal.Dump();
             } else {
-                outcome = registry_.Call(backend_, use.tool_name, arguments);
+                const auto tool = std::find_if(
+                    registry_.Tools().begin(), registry_.Tools().end(),
+                    [&](const McpTool& item) {
+                        return item.name == use.tool_name;
+                    });
+                if (tool != registry_.Tools().end() && tool->idempotent &&
+                    use.tool_name != "create_project" &&
+                    (tool->tool_class == McpToolClass::JournaledEdit ||
+                     tool->tool_class == McpToolClass::ProjectEdit) &&
+                    arguments.IsObject() &&
+                    arguments.Find(kMcpExpectedRevisionKey) == nullptr &&
+                    !observed_revision_.empty()) {
+                    arguments.Set(
+                        kMcpExpectedRevisionKey,
+                        mcp_json::Value::MakeString(observed_revision_));
+                }
+                outcome = tool_session_.Call(registry_, backend_, use.tool_name,
+                                             arguments);
+                mcp_json::Value answer;
+                std::string ignored;
+                if (outcome.ok && mcp_json::Value::Parse(outcome.result_json,
+                                                         answer, ignored)) {
+                    if (const auto* revision = answer.Find("revision");
+                        revision != nullptr && revision->IsString()) {
+                        observed_revision_ = revision->AsString();
+                    }
+                }
             }
             const std::string& resultText = outcome.result_json;
             const std::string modelResultText =

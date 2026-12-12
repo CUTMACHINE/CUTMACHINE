@@ -618,7 +618,14 @@ class OllamaPlanner(Planner):
 
 
 class AnthropicPlanner(Planner):
-    TOOL_NAME = "submit_cutmachine_plan"
+    # Claude Sonnet 5.5 refuses a forced tool_choice, and the forced call
+    # existed only to get the plan back as JSON: structured outputs constrain
+    # the reply to the same schema the Ollama backend uses. It thinks before
+    # it answers, so max_tokens leaves room for the thinking and the plan, and
+    # the reply is read by block type. Effort is set explicitly (the API
+    # default is "high"); "default" fallbacks retry a classifier refusal
+    # server-side on another model.
+    FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
     def __init__(
         self,
@@ -630,7 +637,7 @@ class AnthropicPlanner(Planner):
     ) -> None:
         _load_project_env()
         self.model = (model or os.environ.get("CUTMACHINE_ANTHROPIC_MODEL") or
-                      os.environ.get("CUTMACHINE_MODEL", "claude-sonnet-4-5"))
+                      os.environ.get("CUTMACHINE_MODEL", "claude-sonnet-5-5"))
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
         if not self.api_key:
             raise PlannerError("ANTHROPIC_API_KEY is required")
@@ -647,31 +654,42 @@ class AnthropicPlanner(Planner):
              previous_error: dict[str, Any] | None = None) -> Plan:
         payload = {
             "model": self.model,
-            "max_tokens": 1024,
+            "max_tokens": 16000,
             "system": SYSTEM_PROMPT,
             "messages": [{"role": "user", "content": _prompt(
                 timeline, instruction, previous_error)}],
-            "tools": [{
-                "name": self.TOOL_NAME,
-                "description": (
-                    "Soumet exactement une opération CUTMACHINE exécutable ou "
-                    "un refus motivé lorsque la demande est impossible."),
-                "input_schema": PLANNER_RESPONSE_SCHEMA,
-                "strict": True,
-            }],
-            "tool_choice": {"type": "tool", "name": self.TOOL_NAME},
+            "output_config": {
+                "effort": "medium",
+                "format": {"type": "json_schema",
+                           "schema": PLANNER_RESPONSE_SCHEMA},
+            },
+            "fallbacks": "default",
         }
         response = _post_json(
             f"{self.base_url}/v1/messages", payload,
-            {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"},
+            {"x-api-key": self.api_key, "anthropic-version": "2023-06-01",
+             "anthropic-beta": self.FALLBACK_BETA},
             self.timeout, self._opener,
         )
+        stop_reason = response.get("stop_reason")
+        if stop_reason == "refusal":
+            details = response.get("stop_details")
+            category = (details.get("category")
+                        if isinstance(details, dict) else None)
+            raise PlannerError(
+                f"Anthropic refused the request (category: {category})")
+        if stop_reason == "max_tokens":
+            raise PlannerError("Anthropic reply was cut off at max_tokens")
         blocks = response.get("content", [])
         for block in blocks if isinstance(blocks, list) else []:
-            if (isinstance(block, dict) and block.get("type") == "tool_use" and
-                    block.get("name") == self.TOOL_NAME):
-                return _parse_plan(block.get("input"), timeline, instruction)
-        raise PlannerError("Anthropic returned no submit_cutmachine_plan tool use")
+            if isinstance(block, dict) and block.get("type") == "text":
+                try:
+                    value = json.loads(block.get("text", ""))
+                except json.JSONDecodeError as exc:
+                    raise PlannerError(
+                        "Anthropic returned no valid structured content") from exc
+                return _parse_plan(value, timeline, instruction)
+        raise PlannerError("Anthropic returned no text block")
 
 
 def planner_from_environment() -> Planner:

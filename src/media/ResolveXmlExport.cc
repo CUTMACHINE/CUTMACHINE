@@ -3,9 +3,11 @@
 #include "ClipAnimation.h"
 #include "ClipFraming.h"
 #include "ClipSpeed.h"
+#include "ColorEffects.h"
 #include "CommandEnvelope.h"
 #include "Json.h"
 #include "Multicam.h"
+#include "PackageFiles.h"
 #include "ProjectStorage.h"
 #include "ResolveExport.h"
 #include "TransitionRender.h"
@@ -95,79 +97,10 @@ std::string Indent(size_t depth) { return std::string(depth * 4, ' '); }
 // them without replacement, including on volumes without hard links.
 bool WriteNewXml(const std::string& path, const std::string& xml,
                  std::string& errorName, std::string& error) {
-    const std::string temporary =
-        (std::filesystem::path(path).parent_path() /
-         (".cutmachine-xml-" + GenerateUlid() + ".tmp"))
-            .string();
-    const int fd = ::open(temporary.c_str(),
-                          O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
-    if (fd < 0) {
-        errorName = "IoError";
-        error = "cannot prepare '" + path + "': " + std::strerror(errno);
-        return false;
-    }
-    int failure = 0;
-    size_t written = 0;
-    while (written < xml.size()) {
-        const ssize_t count =
-            ::write(fd, xml.data() + written, xml.size() - written);
-        if (count < 0 && errno == EINTR) {
-            continue;
-        }
-        if (count <= 0) {
-            failure = count < 0 ? errno : EIO;
-            break;
-        }
-        written += static_cast<size_t>(count);
-    }
-    if (failure == 0 && ::fsync(fd) != 0) {
-        failure = errno;
-    }
-    if (::close(fd) != 0 && failure == 0) {
-        failure = errno;
-    }
-    if (failure == 0) {
-#ifdef __APPLE__
-        if (::renameatx_np(AT_FDCWD, temporary.c_str(), AT_FDCWD, path.c_str(),
-                           RENAME_EXCL) != 0) {
-            failure = errno;
-        }
-#else
-        // Keep the pure-C++ writer usable on POSIX test hosts too. Unlike
-        // macOS's exclusive rename, this requires hard links on the volume.
-        if (::link(temporary.c_str(), path.c_str()) != 0) {
-            failure = errno;
-        }
-#endif
-        // An exFAT or FAT volume (an external SSD as sold) supports neither
-        // an exclusive rename nor a hard link: ENOTSUP, measured on exFAT.
-        // There the destination is reserved by an exclusive create, which
-        // such a volume supports, and the staged bytes replace that empty
-        // reservation, never a file someone else made.
-        if (failure == ENOTSUP || failure == EPERM) {
-            const int reserved = ::open(
-                path.c_str(),
-                O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0666);
-            if (reserved < 0) {
-                failure = errno;
-            } else {
-                ::close(reserved);
-                failure = 0;
-                if (::rename(temporary.c_str(), path.c_str()) != 0) {
-                    failure = errno;
-                    ::unlink(path.c_str());
-                }
-            }
-        }
-    }
-    std::error_code ignored;
-    std::filesystem::remove(temporary, ignored);
-    if (failure != 0) {
-        errorName = failure == EEXIST ? "OutputExists" : "IoError";
-        error = "cannot publish '" + path + "': " + std::strerror(failure);
-        return false;
-    }
-    return true;
+    bool exists = false;
+    if (PublishNewFile(path, xml, error, &exists)) return true;
+    errorName = exists ? "OutputExists" : "IoError";
+    return false;
 }
 
 void WriteRate(std::ostringstream& output, int64_t timebase, size_t depth) {
@@ -484,7 +417,10 @@ bool BuildResolveXmlTimeline(const Document& document,
                         "measured in Resolve): set it in Resolve instead";
                 return false;
             }
-            if (!clip.effects.empty()) ++built.grades_not_sent;
+            // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its
+            // neutral grades nothing, and is not counted.
+            if (ClipGradeChangesPicture(document, clip))
+                ++built.grades_not_sent;
             // EF3 -- docs/roadmap/EFFETS-2026-10.md. Nor does a blur: the
             // XML's Gaussian Blur filter was never measured against Resolve.
             // Counted rather than refused, as a grade is: it changes how the
@@ -506,7 +442,7 @@ bool BuildResolveXmlTimeline(const Document& document,
             written.clip_id = clip.id;
             written.video_layer = static_cast<int32_t>(layer);
             written.speed = clip.speed;
-            written.enabled = clip.enabled;
+            written.enabled = videoTracks[layer]->visible && clip.enabled;
             std::string why;
             if (!mediaIndex(clip, written.media, why)) {
                 error = why;

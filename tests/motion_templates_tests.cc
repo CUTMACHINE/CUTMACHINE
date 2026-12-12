@@ -599,6 +599,116 @@ void CheckPlacement() {
           "a passage no clip plays is refused: " + errorName);
 }
 
+// Issue #397 -- a film emptied down to a 243-frame sound, then a 337-frame
+// composition posed at its start: the refusals say how long the film is and
+// name insert_motion_clip, and a composition cut short says so.
+void CheckPlacementRoom() {
+    Document document = PlacementFixture();
+    for (DocumentTrack& track : document.sequence.tracks) track.clips.clear();
+    document.sequence.tracks[1].clips = {Clip(kSoundA, kCamera, 0, 0, 243)};
+    std::string definitionError;
+    Value::Parse(R"({"width":1080,"height":1920,"fps":25,"duration":337,)"
+                 R"("root":{"type":"fill"}})",
+                 document.compositions[0].definition, definitionError);
+    MotionPlacement placement;
+    std::string errorName;
+    std::string error;
+    const auto says = [&](const std::string& text, const std::string& part) {
+        return text.find(part) != std::string::npos;
+    };
+    const auto spans = [&](int64_t in, int64_t frames) {
+        return placement.timeline_in == RationalTime{in, 25} &&
+               placement.duration == RationalTime{frames, 25};
+    };
+
+    MotionPlacementRequest request;
+    request.composition_id = kTitle;
+    request.anchor = MotionAnchor::Start;
+    request.duration = RationalTime{337, 25};
+    Check(!ResolveMotionPlacement(document, request, placement, errorName,
+                                  error) &&
+              errorName == "InvalidTimelineIn" &&
+              says(error,
+                   "duration (337 frames) runs past the film's end: "
+                   "the film is 243 frames long") &&
+              says(error, "insert_motion_clip"),
+          "a duration past the film's end gives its length: " + error);
+    request.duration.reset();
+    Check(ResolveMotionPlacement(document, request, placement, errorName,
+                                 error) &&
+              spans(0, 243) &&
+              says(placement.shortened,
+                   "the composition lasts 337 frames, the film 243 frames: "
+                   "the instance lasts 243 frames") &&
+              says(placement.shortened, "insert_motion_clip"),
+          "without a duration it is cut to the film, and says so: " + error +
+              " " + Describe(placement) + " " + placement.shortened);
+    request.offset = {43, 25};
+    Check(
+        ResolveMotionPlacement(document, request, placement, errorName,
+                               error) &&
+            spans(43, 200) &&
+            says(placement.shortened,
+                 "the film 243 frames, 200 frames from frame 43"),
+        "with an offset, the room is counted from it: " + placement.shortened);
+    request.offset = {300, 25};
+    Check(!ResolveMotionPlacement(document, request, placement, errorName,
+                                  error) &&
+              says(error,
+                   "the film is 243 frames long and the instance would "
+                   "start at frame 300") &&
+              says(error, "insert_motion_clip"),
+          "an offset past the film's end gives its length: " + error);
+    request.offset = {0, 25};
+    request.anchor = MotionAnchor::End;
+    request.duration = RationalTime{300, 25};
+    Check(!ResolveMotionPlacement(document, request, placement, errorName,
+                                  error) &&
+              says(error, "the film is 243 frames long. place_motion_clip") &&
+              says(error, "insert_motion_clip"),
+          "at the end too: " + error);
+
+    Document empty = document;
+    for (DocumentTrack& track : empty.sequence.tracks) track.clips.clear();
+    request.anchor = MotionAnchor::Start;
+    request.duration.reset();
+    Check(
+        !ResolveMotionPlacement(empty, request, placement, errorName, error) &&
+            errorName == "InvalidTimelineIn" &&
+            says(error, "the timeline is empty") &&
+            says(error, "insert_motion_clip"),
+        "an empty timeline names insert_motion_clip: " + error);
+
+    // On a clip, the shot bounds it: the room and where it starts.
+    const Document fixture = PlacementFixture();
+    request = MotionPlacementRequest{};
+    request.composition_id = kTitle;
+    request.clip_id = kClipB;
+    request.offset = {100, 25};
+    Check(
+        ResolveMotionPlacement(fixture, request, placement, errorName, error) &&
+            says(placement.shortened,
+                 "the composition lasts 100 frames and the end of its shot "
+                 "leaves 50 frames from frame 250: the instance lasts 50 "
+                 "frames"),
+        "a shot that cuts it short says so: " + placement.shortened);
+    request.duration = RationalTime{60, 25};
+    Check(!ResolveMotionPlacement(fixture, request, placement, errorName,
+                                  error) &&
+              says(error,
+                   "duration (60 frames) runs past the end of its "
+                   "shot: 50 frames remain from frame 250") &&
+              says(error, "insert_motion_clip"),
+          "a duration past the shot gives the room: " + error);
+    request.clip_id = kClipA;
+    request.offset = {0, 25};
+    request.duration.reset();
+    Check(
+        ResolveMotionPlacement(fixture, request, placement, errorName, error) &&
+            placement.shortened.empty(),
+        "a composition shown whole says nothing: " + placement.shortened);
+}
+
 // Builders of evaluated frames for the safe-area check: a 1080x1920 frame,
 // safe area [54, 1026] x [96, 1824] at 5 %.
 MotionEvaluatedNode TextNode(const std::string& id, double x, double y,
@@ -2582,6 +2692,7 @@ int main() {
     CheckBrandKits();
     CheckLibraryBase();
     CheckPlacement();
+    CheckPlacementRoom();
     CheckSafeArea();
     CheckSafeAreaAtRest();
     CheckSocialZone();

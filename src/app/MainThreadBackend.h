@@ -72,9 +72,12 @@ public:
 
     bool CommitRunStep(const RunStepRequest& request, std::string& resultJson,
                        std::string& errorName, std::string& message) override {
-        return OnMainQueue([&] {
-            return live_.CommitRunStep(request, resultJson, errorName, message);
-        });
+        return WriteOnMainQueue(
+            [&] {
+                return live_.CommitRunStep(request, resultJson, errorName,
+                                           message);
+            },
+            errorName, message);
     }
 
     bool ReadRunStep(const Ulid& stepId, std::string& resultJson,
@@ -126,6 +129,20 @@ public:
         McpProjectBackend attached;
         return attached.ImportProjectArchive(database, projectPaths, resultJson,
                                              errorName, message);
+    }
+
+    // DB4 -- a new package written on the agent's worker: nothing of the
+    // window is read or changed.
+    bool RestoreProjectArchive(const std::string& database,
+                               const std::string& snapshotId,
+                               const std::string& destination,
+                               bool keepProjectId, std::string& resultJson,
+                               std::string& errorName,
+                               std::string& message) override {
+        McpProjectBackend attached;
+        return attached.RestoreProjectArchive(database, snapshotId, destination,
+                                              keepProjectId, resultJson,
+                                              errorName, message);
     }
 
     // AX1 -- the project a relayed agent opens is the one the window holds;
@@ -288,6 +305,13 @@ public:
             OnMainQueue([&] { return live_.PackageDirectory(); });
         return directory;
     }
+    // MW9 -- relayed, or the window's render tools would resolve a
+    // composition's relative paths against the app's working directory.
+    std::string MotionMediaDirectory() const override {
+        std::string directory =
+            OnMainQueue([&] { return live_.MotionMediaDirectory(); });
+        return directory;
+    }
 
     // AFTER-COMP -- the bridge reads and writes no Document and blocks until
     // After Effects answers, a rendered frame included: it stays on this
@@ -314,8 +338,22 @@ public:
     bool SelectTimelineForEdit(const std::string& timelineId,
                                std::string& errorName,
                                std::string& message) override {
+        return WriteOnMainQueue(
+            [&] {
+                return live_.SelectTimelineForEdit(timelineId, errorName,
+                                                   message);
+            },
+            errorName, message);
+    }
+
+    // Issue #396 -- a read of a timeline the window does not show, scoped on
+    // the live backend, which holds the window's project; EndTimelineEdit
+    // ends it.
+    bool SelectTimelineForRead(const std::string& timelineId,
+                               std::string& errorName,
+                               std::string& message) override {
         return OnMainQueue([&] {
-            return live_.SelectTimelineForEdit(timelineId, errorName, message);
+            return live_.SelectTimelineForRead(timelineId, errorName, message);
         });
     }
 
@@ -672,31 +710,34 @@ public:
                                 const std::string& expectedDocument,
                                 std::string& resultJson, std::string& errorName,
                                 std::string& message) override {
-        __block bool ok = false;
-        dispatch_sync(dispatch_get_main_queue(), ^{
-          ok = live_.ApplyPreparedOperation(operation, expectedDocument,
-                                            resultJson, errorName, message);
-        });
-        return ok;
+        return WriteOnMainQueue(
+            [&] {
+                return live_.ApplyPreparedOperation(operation, expectedDocument,
+                                                    resultJson, errorName,
+                                                    message);
+            },
+            errorName, message);
     }
 
     bool ApplyOperation(Operation operation, std::string& resultJson,
                         std::string& errorName, std::string& message) override {
-        return OnMainQueue([&] {
-            return live_.ApplyOperation(operation, resultJson, errorName,
-                                        message);
-        });
+        return WriteOnMainQueue(
+            [&] {
+                return live_.ApplyOperation(operation, resultJson, errorName,
+                                            message);
+            },
+            errorName, message);
     }
 
     bool ApplyProjectEdit(ProjectOperation operation, std::string& resultJson,
                           std::string& errorName,
                           std::string& message) override {
-        __block bool ok = false;
-        dispatch_sync(dispatch_get_main_queue(), ^{
-          ok =
-              live_.ApplyProjectEdit(operation, resultJson, errorName, message);
-        });
-        return ok;
+        return WriteOnMainQueue(
+            [&] {
+                return live_.ApplyProjectEdit(operation, resultJson, errorName,
+                                              message);
+            },
+            errorName, message);
     }
 
     bool ReadTimelineTranscript(std::string& json,
@@ -764,11 +805,13 @@ public:
     // under dispatch_sync, so the editor froze for the whole analysis; now
     // the transcription's split: the project path on the main thread, the
     // command on the chat worker, the decoding in the task bar.
-    bool AnalyzeSourceShotQuality(const Ulid& sourceId, std::string& resultJson,
+    bool AnalyzeSourceShotQuality(const Ulid& sourceId,
+                                  const std::vector<ShotQualityRange>& ranges,
+                                  std::string& resultJson,
                                   std::string& message) override {
         const McpLiveBackend::CacheTarget target = FreezeCacheTarget();
-        return McpLiveBackend::RunAnalyzeSourceShotQuality(target, sourceId,
-                                                           resultJson, message);
+        return McpLiveBackend::RunAnalyzeSourceShotQuality(
+            target, sourceId, ranges, resultJson, message);
     }
 
     // R8 -- docs/roadmap/REEL-2026-09.md. Decodes every frame of the ranges
@@ -779,6 +822,15 @@ public:
         const McpLiveBackend::CacheTarget target = FreezeCacheTarget();
         return McpLiveBackend::RunScanIsolatedFrames(target, analyze, mediaIds,
                                                      resultJson, message);
+    }
+
+    // REFERENCE-2026-11 RF3. Every picture of the media decoded: the same
+    // split as the analyses above.
+    bool MeasureCuts(const Ulid& mediaId, std::string& resultJson,
+                     std::string& message) override {
+        const McpLiveBackend::CacheTarget target = FreezeCacheTarget();
+        return McpLiveBackend::RunMeasureCuts(target, mediaId, resultJson,
+                                              message);
     }
 
     bool ReadSourceSpeechOnset(const Ulid& sourceId, SpeechOnsetReport& report,
@@ -873,14 +925,16 @@ public:
 
     bool Undo(std::string& resultJson, std::string& errorName,
               std::string& message) override {
-        return OnMainQueue(
-            [&] { return live_.Undo(resultJson, errorName, message); });
+        return WriteOnMainQueue(
+            [&] { return live_.Undo(resultJson, errorName, message); },
+            errorName, message);
     }
 
     bool Redo(std::string& resultJson, std::string& errorName,
               std::string& message) override {
-        return OnMainQueue(
-            [&] { return live_.Redo(resultJson, errorName, message); });
+        return WriteOnMainQueue(
+            [&] { return live_.Redo(resultJson, errorName, message); },
+            errorName, message);
     }
 
     // PL1 -- ROADMAP.md. ChatSession marks and folds each turn; the journal
@@ -896,12 +950,12 @@ public:
                          const std::string& label, std::string& resultJson,
                          std::string& errorName,
                          std::string& message) override {
-        __block bool ok = false;
-        dispatch_sync(dispatch_get_main_queue(), ^{
-          ok = live_.EndIntervention(intervention, label, resultJson, errorName,
-                                     message);
-        });
-        return ok;
+        return WriteOnMainQueue(
+            [&] {
+                return live_.EndIntervention(intervention, label, resultJson,
+                                             errorName, message);
+            },
+            errorName, message);
     }
 
     // MOTIF2 -- the motif of a call is the live backend's, which applies
@@ -961,6 +1015,16 @@ public:
     }
 
 private:
+    // FIABILITE-2026-10 -- no window event can run between this check and
+    // its write. Expensive preparation still runs on the calling worker.
+    template <typename Function>
+    bool WriteOnMainQueue(Function&& write, std::string& errorName,
+                          std::string& message) {
+        return OnMainQueue([&] {
+            return RunRevisionCheckedWrite(live_, write, errorName, message);
+        });
+    }
+
     McpLiveBackend::CacheTarget FreezeCacheTarget() {
         McpLiveBackend::CacheTarget target =
             OnMainQueue([&] { return live_.FreezeCacheTarget(); });
@@ -982,36 +1046,23 @@ private:
     bool CommitIngest(const McpLiveBackend::ProbedIngest& probed,
                       std::string& resultJson, std::string& errorName,
                       std::string& message) {
-        __block bool committed = false;
-        __block std::string answer;
-        __block std::string refusal;
-        __block std::string detail;
-        const McpLiveBackend::ProbedIngest* read = &probed;
-        dispatch_sync(dispatch_get_main_queue(), ^{
-          committed = live_.CommitIngest(*read, answer, refusal, detail);
-        });
-        resultJson = answer;
-        errorName = refusal;
-        message = detail;
-        return committed;
+        return WriteOnMainQueue(
+            [&] {
+                return live_.CommitIngest(probed, resultJson, errorName,
+                                          message);
+            },
+            errorName, message);
     }
 
     bool CommitResolveTimeline(
         const McpLiveBackend::ResolveTimelineFiles& files,
         std::string& resultJson, std::string& errorName, std::string& message) {
-        __block bool committed = false;
-        __block std::string answer;
-        __block std::string refusal;
-        __block std::string detail;
-        const McpLiveBackend::ResolveTimelineFiles* read = &files;
-        dispatch_sync(dispatch_get_main_queue(), ^{
-          committed =
-              live_.CommitResolveTimeline(*read, answer, refusal, detail);
-        });
-        resultJson = answer;
-        errorName = refusal;
-        message = detail;
-        return committed;
+        return WriteOnMainQueue(
+            [&] {
+                return live_.CommitResolveTimeline(files, resultJson, errorName,
+                                                   message);
+            },
+            errorName, message);
     }
 
     McpLiveBackend& live_;

@@ -37,15 +37,32 @@
 // This header is portable: listing the junctions, planning their windows,
 // the measures and the alerts. Rendering goes through a function the caller
 // gives (a backend's InspectCut, or RenderCutInspection directly).
+//
+// RT1, RT5, RT6 -- docs/roadmap/RETOURS-2026-12.md. Thirty notes on the
+// first cuts of a series of interviews found what the review did not see:
+// a cutaway laid over the interview between two gaps had no junction (its
+// entry and its exit are cuts the picture shows), the film's first and last
+// spoken edges had none either (the first word clipped by two frames, two
+// films cut in mid-sentence), nothing said whether a sentence ends where the
+// voice stops (SentenceEnd.h), and an agent left four level jumps "to the
+// ear" without anyone listening. So the review now joins every two shots
+// the picture shows in turn (ListReviewJunctions), measures the film's
+// speech edges against the rush, measures the sentence end on the outgoing
+// side of every sound cut and at the film's last word, and ends with the
+// short list of what its measures do not settle, for a person to listen to.
 
 #include "CutInspection.h"
 #include "CutInspectionRender.h"
 #include "Document.h"
+#include "SentenceEnd.h"
+#include "TimelineWords.h"
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Bounds of a review.
@@ -63,6 +80,15 @@ inline constexpr int32_t kCutReviewAmbiencePercentile = 10;
 inline constexpr int32_t kCutReviewVoicePercentile = 90;
 inline constexpr int64_t kCutReviewEdgeMilliseconds = 30;
 inline constexpr int64_t kCutReviewMinimumSideMilliseconds = 300;
+// MS5 -- docs/roadmap/MESURE-2026-11.md. The sample step at the cut: the
+// largest step between two consecutive samples within this many samples of
+// the cut, against the median step over this many milliseconds on the
+// busier side of the cut. AGENT-2026-09 A46 measured it on an export
+// with a bench script, and found a click at nearly every cut; the review
+// now measures it on every junction, so that an agent hears a click
+// without the bench.
+inline constexpr int64_t kCutReviewStepReachSamples = 3;
+inline constexpr int64_t kCutReviewStepContextMilliseconds = 20;
 
 struct CutReviewThresholds {
     // The ambience of one side differs from the other's by at least this.
@@ -78,6 +104,11 @@ struct CutReviewThresholds {
     // falls inside a sound -- a word, a breath, a note -- not in the room.
     int64_t edge_over_ambience_db = 12;
     int64_t edge_minimum_dbfs = -50;
+    // MS5 -- the cut steps at least this many times the median step of its
+    // busier side: a click. A46 found 32 cuts of 37 stepping 8 to 80 times,
+    // heard; since then every edge without a fade of its own has 3 ms of one
+    // (AudioMixFilters.h), and a cut steps well under 1.
+    int64_t click_step_ratio = 8;
     // Pictures, in thousandths of full scale. Two frames across the cut
     // closer than these are one framing: a jump cut.
     int64_t jump_cut_difference_per_mille = 80;
@@ -93,8 +124,13 @@ struct CutReviewThresholds {
 // One track that cuts at a junction.
 struct TimelineJunctionCut {
     Ulid track_id;
-    // "video" or "audio".
+    // "video" or "audio": two clips that touch on that track. RT1: "shown",
+    // a cut the composed picture shows from one shot to the next where no
+    // track cuts -- a cutaway over the interview entering or leaving
+    // against a gap of its own track. `track_id` is then the incoming
+    // shot's track, `outgoing_track_id` the outgoing shot's.
     std::string track_kind;
+    Ulid outgoing_track_id;
     Ulid outgoing_clip_id;
     Ulid incoming_clip_id;
     // Media ids, or composition ids for motion clips.
@@ -126,6 +162,42 @@ bool ListTimelineJunctions(const Document& document,
                            std::vector<TimelineJunction>& junctions,
                            int64_t& offGrid, std::string& error);
 
+// RT1 -- the junctions review_cuts reviews: ListTimelineJunctions', and a
+// "shown" cut at every frame where the film's picture passes from one shot
+// to the next (ListVisibleShots, TimelineCheck.h: the image composed as the
+// export composes it) without a video track cutting between those two
+// clips there. A junction that cut only the sound gains the picture there;
+// every other junction keeps what ListTimelineJunctions gives it. Two shots
+// with frames between them (a dissolve, a dip, black) make no junction.
+bool ListReviewJunctions(const Document& document,
+                         std::vector<TimelineJunction>& junctions,
+                         int64_t& offGrid, std::string& error);
+
+// RT1, RT5 -- the montage's words, read beside the document by the caller
+// that reads the project's caches (the MCP server, the command line), as
+// check_timeline's TimelineContentMeasures are: the sources loaded once
+// (LoadTimelineWordSources) and ResolveTimelineWords over them.
+struct CutReviewWords {
+    bool measured = false;
+    std::map<Ulid, TimelineWordSource> sources;
+    std::vector<TimelineClipWords> clips;
+    // The sources of audible clips whose words could not be read, and why.
+    std::vector<std::pair<Ulid, std::string>> unreadable;
+};
+
+// RT6 -- a reason to listen: what the measures could not settle there.
+//   word_cut_possible     the alignment and the rush's level disagree on
+//                         whether a word is cut into at that edge;
+//   sentence_end_unknown  RT5's verdict is unknown;
+//   voice_jump            the voice jumps in level across the cut, with a
+//                         voice on both sides (the alert of that name);
+//   word_boundary_close   a film's speech edge lies less than
+//                         kCutReviewCloseWordFrames from its word.
+struct CutReviewListenReason {
+    std::string kind;
+    std::string detail;
+};
+
 struct CutReviewRequest {
     // The junctions to review, by their frame on the timeline; each must be
     // one. Empty: every junction, the first kCutReviewMaxJunctions of them.
@@ -140,6 +212,8 @@ struct CutReviewRequest {
     // order, then the others.
     int32_t max_bands = 6;
     CutReviewThresholds thresholds;
+    // RT5 -- the sentence end's thresholds (SentenceEnd.h).
+    SentenceEndThresholds sentence_end;
 };
 
 // The frames a band shows on either side of a cut, ascending: `perSide`
@@ -164,6 +238,10 @@ struct JunctionSoundMeasures {
     std::optional<int64_t> voice_after_dbfs;
     std::optional<int64_t> edge_before_dbfs;
     std::optional<int64_t> edge_after_dbfs;
+    // MS5 -- the step at the cut against the median step of its busier
+    // side, in tenths, on the channel where it is largest; absent when the
+    // window holds too little on either side of the cut.
+    std::optional<int64_t> step_ratio_tenths;
 };
 
 struct JunctionPictureMeasures {
@@ -178,7 +256,9 @@ struct JunctionPictureMeasures {
 
 // `samples` is the window's mix, interleaved stereo float from the window's
 // first frame (CutInspectionResult::samples). A side shorter than
-// kCutReviewMinimumSideMilliseconds has no ambience or voice.
+// kCutReviewMinimumSideMilliseconds has no ambience or voice. The median
+// step is floored at one sixteen-bit step, so that a cut between two
+// digital silences has a finite ratio.
 bool MeasureJunctionSound(const std::vector<float>& samples, int32_t sampleRate,
                           const CutInspectionPlan& plan,
                           JunctionSoundMeasures& measures, std::string& error);
@@ -191,8 +271,9 @@ bool MeasureJunctionPicture(const std::vector<std::vector<uint8_t>>& planes,
                             std::string& error);
 
 struct CutReviewAlert {
-    // ambience_jump, voice_jump, sound_cut_live, word_crosses_cut,
-    // jump_cut, motion_interrupted.
+    // ambience_jump, voice_jump, sound_cut_live, click, word_crosses_cut,
+    // jump_cut, motion_interrupted; at a film's speech edge (RT1, RT5),
+    // edge_word_cut and sentence_suspended.
     std::string kind;
     // What was measured, in one sentence.
     std::string finding;
@@ -210,7 +291,77 @@ struct JunctionReview {
     std::vector<CutReviewAlert> alerts;
     // Its band's place in the picture, from 0; absent when it is not there.
     std::optional<int32_t> band;
+    // RT5 -- at a junction where the sound cuts: the sentence end of the
+    // last word heard on the outgoing side, or why it was not measured.
+    std::optional<SentenceEndMeasure> sentence_end;
+    std::string sentence_end_unavailable;
+    // RT6 -- what the measures do not settle here.
+    std::vector<CutReviewListenReason> listen;
 };
+
+// RT1 -- the cut of the montage's first word's clip at its in (the film's
+// "head"), or of its last word's clip at its out ("tail"), measured against
+// the rush: what the cut took out of it.
+//
+// A word is cut into when the alignment puts part of it beyond the cut
+// (`word_cut_frames`), or when the rush's level just beyond the cut stands
+// over its floor as the review's sound_cut_live reads an edge
+// (`voice_beyond`, the thresholds of CutReviewThresholds): either raises
+// edge_word_cut. When only one of the two says so, the edge is also one to
+// listen to (word_cut_possible).
+struct SpeechEdgeReview {
+    // "head" or "tail".
+    std::string edge;
+    // The sequence frame of the cut: the clip's in, or the frame after its
+    // last.
+    int64_t frame = 0;
+    Ulid clip_id;
+    Ulid track_id;
+    Ulid source_id;
+    // The film's first, or last, word heard.
+    std::string word;
+    // Frames of the rush's grid the alignment puts of that word beyond the
+    // cut; 0 when the clip holds it whole.
+    int64_t word_cut_frames = 0;
+    // Frames of the rush's grid between the cut and the word, on the side
+    // the film keeps, when the word is whole.
+    std::optional<int64_t> air_frames;
+    // The rush beyond the cut (its speech envelope, SpeechOnset.h): the
+    // level of its kCutReviewEdgeMilliseconds touching the cut, and the
+    // rush's own floor; absent with the reason when it cannot be read.
+    std::optional<int64_t> beyond_dbfs;
+    std::optional<int64_t> floor_dbfs;
+    bool voice_beyond = false;
+    std::string beyond_unavailable;
+    // RT5 -- at the tail: the sentence end of the film's last word.
+    std::optional<SentenceEndMeasure> sentence_end;
+    // The stretch a person listens to: the side of the review either side.
+    int64_t first_frame = 0;
+    int64_t end_frame = 0;
+    std::vector<CutReviewAlert> alerts;
+    std::vector<CutReviewListenReason> listen;
+};
+
+// RT6 -- one place of the film to listen to, and why.
+struct CutReviewListenItem {
+    // Where to set the marker.
+    int64_t frame = 0;
+    // "film_head", "film_tail" and "junction", as many as meet there.
+    std::vector<std::string> places;
+    // The stretch to play, [first_frame, end_frame).
+    int64_t first_frame = 0;
+    int64_t end_frame = 0;
+    std::vector<CutReviewListenReason> reasons;
+};
+
+// RT6 -- the list's bound: a dozen excerpts, what a person listens to
+// instead of the whole film.
+inline constexpr int32_t kCutReviewMaxListen = 12;
+// RT1, RT6 -- a speech edge this close to its word, in frames of the rush,
+// is set to the frame: the aligner's own bounds err by about as much
+// (docs/roadmap/MESURE-2026-11.md MS2), and an agent cannot hear which side
+// of it the voice starts.
+inline constexpr int64_t kCutReviewCloseWordFrames = 2;
 
 // The alerts the measures raise against the thresholds. Sound alerts only
 // for a junction where sound cuts, picture alerts only where picture cuts,
@@ -229,6 +380,17 @@ struct CutReviewReport {
     std::vector<int64_t> not_reviewed;
     // Frames of the junctions whose bands the picture holds, top to bottom.
     std::vector<int64_t> bands;
+    // RT1, RT5 -- the words, and the film's speech edges they place.
+    SentenceEndThresholds sentence_end_thresholds;
+    bool words_measured = false;
+    // Why the edges and the sentence ends were not measured.
+    std::string words_unavailable;
+    std::vector<std::pair<Ulid, std::string>> unreadable_word_sources;
+    std::optional<SpeechEdgeReview> head;
+    std::optional<SpeechEdgeReview> tail;
+    // RT6 -- what to listen to, sorted and bounded (BuildCutReviewListen).
+    std::vector<CutReviewListenItem> listen;
+    int64_t listen_omitted = 0;
 };
 
 using CutInspectionRenderer = std::function<bool(
@@ -238,9 +400,44 @@ using CutInspectionRenderer = std::function<bool(
 // Renders, measures and judges each junction asked for, and keeps the band
 // pictures the report names in `bands`, in that order (one JPEG each, all
 // of one width, for StackInspectionPictures).
+//
+// RT1, RT5, RT6 -- with `words`, also the film's speech edges and the
+// sentence ends, and the list to listen to. The edges are reviewed with
+// every junction, or when a frame asked for is one of them; the tail's
+// sentence end renders one more window, around the film's last word.
+// Without `words` the report says why none of that was measured.
 bool ReviewCuts(const Document& document, const CutReviewRequest& request,
                 const CutInspectionRenderer& render, CutReviewReport& report,
-                std::vector<std::string>& bandJpegs, std::string& error);
+                std::vector<std::string>& bandJpegs, std::string& error,
+                const CutReviewWords* words = nullptr);
+
+// RT1 -- the film's speech edges, measured against the rush without
+// rendering anything: the clip of the first word heard at its in, the clip
+// of the last word heard at its out (TimelineWord::voiced). False with
+// `error` when no word of the montage is heard, or when exact time fails.
+bool ReviewSpeechEdges(const Document& document, const CutReviewWords& words,
+                       const CutReviewRequest& request, SpeechEdgeReview& head,
+                       SpeechEdgeReview& tail, std::string& error);
+
+// RT6 -- the reasons of the report's edges and junctions, one item per
+// frame (the places that meet there merged, each reason kind once), the
+// film's speech edges first, then by the most pressing reason
+// (word_cut_possible, sentence_end_unknown, voice_jump,
+// word_boundary_close), then in timeline order; the first
+// kCutReviewMaxListen kept, the rest counted in `omitted`.
+void BuildCutReviewListen(const CutReviewReport& report,
+                          std::vector<CutReviewListenItem>& items,
+                          int64_t& omitted);
+
+// RT5 -- the sentence end at the film's last word heard, its window
+// rendered around the word's end as a junction's is: what check_timeline's
+// suspended_ending judges. False with why when no word is heard or the
+// window does not render.
+bool MeasureFilmSentenceEnd(const Document& document,
+                            const CutReviewWords& words,
+                            const CutInspectionRenderer& render,
+                            const SentenceEndThresholds& thresholds,
+                            SentenceEndMeasure& measure, std::string& error);
 
 // The report as the agent reads it.
 std::string SerializeCutReview(const CutReviewReport& report);

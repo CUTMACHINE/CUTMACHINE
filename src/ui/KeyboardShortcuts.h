@@ -85,8 +85,19 @@ inline const std::vector<Definition>& Definitions() {
         {"edit.delete", "Édition · Supprimer", "Delete", "editBackspace"},
         {"edit.ripple", "Édition · Suppression ripple", "Shift+Delete",
          "editDelete"},
+        // Out of lot -- the author, 7 December 2026. Resolve's Cut and Ripple
+        // Cut
+        // (manual 21.1, p. 953): the selection goes to the clipboard and
+        // leaves its gap, or the timeline closes it.
+        {"edit.cut", "Édition · Couper les clips", "Cmd+X", "editCut"},
+        {"edit.cut.ripple", "Édition · Couper les clips en ripple",
+         "Cmd+Shift+X", "editRippleCut"},
         {"edit.copy", "Édition · Copier les clips", "Cmd+C", "editCopy"},
         {"edit.paste", "Édition · Coller les clips", "Cmd+V", "editPaste"},
+        // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Resolve's
+        // Paste Attributes, on the copied clip's attributes.
+        {"edit.paste.attributes", "Édition · Coller les attributs", "Alt+V",
+         "editPasteAttributes"},
         {"timeline.fit", "Timeline · Tout cadrer", "Shift+Z",
          "viewZoomSubZoomToFit"},
         {"view.fullscreen", "Affichage · Vidéo plein écran", "P",

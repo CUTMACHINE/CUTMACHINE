@@ -427,6 +427,9 @@ bool VerifyExport(const Document& document,
     }
     report.timeline_id = document.sequence.id;
     report.frame_rate = rate;
+    if (!InspectDeliveryFormat(document, projectDirectory, exportPath,
+                               report.delivery, error))
+        return false;
 
     std::vector<ExpectedFrame> expected;
     try {
@@ -1023,7 +1026,7 @@ bool VerifyExport(const Document& document,
 }
 
 bool ExportVerificationIsExact(const ExportVerificationReport& report) {
-    return report.expected_frames > 0 &&
+    return report.delivery.Conforms() && report.expected_frames > 0 &&
            report.exported_frames == report.expected_frames &&
            report.checked_frames == report.expected_frames &&
            report.unverifiable_frames == 0 && report.divergent_frames == 0;
@@ -1080,6 +1083,16 @@ std::string NotExactReason(const ExportVerificationReport& report) {
         }
         reasons.push_back(std::move(text));
     }
+    if (!report.delivery.measured) {
+        reasons.push_back(
+            "the delivered streams and presentation times were "
+            "not measured");
+    } else if (!report.delivery.Conforms()) {
+        std::string issues;
+        for (const std::string& issue : report.delivery.issues)
+            issues += (issues.empty() ? "" : ", ") + issue;
+        reasons.push_back("the delivered file does not conform: " + issues);
+    }
     std::string joined;
     for (const std::string& reason : reasons) {
         joined += (joined.empty() ? "" : "; ") + reason;
@@ -1116,6 +1129,7 @@ std::string SerializeExportVerification(
     root.Set("divergent_frames", Value::MakeInt(report.divergent_frames));
     root.Set("unconfirmed_offset_frames",
              Value::MakeInt(report.unconfirmed_offset_frames));
+    root.Set("delivery", DeliveryFormatJson(report.delivery));
     Value divergences = Value::MakeArray();
     for (const ExportDivergence& divergence : report.divergences) {
         Value item = Value::MakeObject();

@@ -28,6 +28,7 @@ constexpr CGFloat kCheckerSide = 8.0;
     std::vector<ui::charter::Point> _handles;
     std::vector<ui::charter::Point> _drag;
     std::vector<ui::charter::Point> _zone;
+    std::vector<ui::charter::Point> _restZone;
     NSTrackingArea* _tracking;
 }
 
@@ -56,6 +57,11 @@ constexpr CGFloat kCheckerSide = 8.0;
               safeZone:(const std::vector<ui::charter::Point>&)zone {
     _drag = quad;
     _zone = zone;
+    self.needsDisplay = YES;
+}
+
+- (void)setRestSafeZone:(const std::vector<ui::charter::Point>&)zone {
+    _restZone = zone;
     self.needsDisplay = YES;
 }
 
@@ -169,6 +175,14 @@ constexpr CGFloat kCheckerSide = 8.0;
                                     box.size.width, height)
                  options:NSStringDrawingUsesLineFragmentOrigin
               attributes:attributes];
+    }
+    if (_zone.size() != 4 && _restZone.size() == 4 && _pictures.count > 0) {
+        NSBezierPath* zone = [self cmPath:_restZone];
+        const CGFloat dashes[] = {2.0, 3.0};
+        [zone setLineDash:dashes count:2 phase:0.0];
+        zone.lineWidth = 1.0;
+        [CMThemeColor(ui::theme::kBorderStrong) setStroke];
+        [zone stroke];
     }
     if (_zone.size() == 4) {
         NSBezierPath* zone = [self cmPath:_zone];

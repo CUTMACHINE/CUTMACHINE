@@ -9,14 +9,30 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <utility>
 
 namespace {
+
+StorageFaultHook& InstalledFaultHook() {
+    static StorageFaultHook hook;
+    return hook;
+}
+
+// Whether a test lets `step` happen; when it does not, `message` says so.
+bool StepAllowed(StorageStep step, const std::filesystem::path& path,
+                 std::string& message) {
+    const StorageFaultHook& hook = InstalledFaultHook();
+    if (!hook || hook(step, path)) return true;
+    message = "injected storage fault at '" + path.string() + "'";
+    return false;
+}
 
 bool ReadFileContents(const std::string& path, std::string& contents,
                       std::string& message) {
@@ -37,6 +53,7 @@ bool ReadFileContents(const std::string& path, std::string& contents,
 
 bool WriteFileSynchronized(const std::filesystem::path& path,
                            const std::string& contents, std::string& message) {
+    if (!StepAllowed(StorageStep::kWrite, path, message)) return false;
     const int descriptor =
         open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (descriptor < 0) {
@@ -79,6 +96,7 @@ bool WriteFileSynchronized(const std::filesystem::path& path,
 }
 
 bool SyncDirectory(const std::filesystem::path& path, std::string& message) {
+    if (!StepAllowed(StorageStep::kSyncDirectory, path, message)) return false;
     const int descriptor = open(path.c_str(), O_RDONLY);
     if (descriptor < 0) {
         message = "unable to open directory '" + path.string() +
@@ -107,6 +125,7 @@ void RemoveIfPresent(const std::filesystem::path& path) {
 
 bool Rename(const std::filesystem::path& from, const std::filesystem::path& to,
             std::string& message) {
+    if (!StepAllowed(StorageStep::kRename, to, message)) return false;
     std::error_code error;
     std::filesystem::rename(from, to, error);
     if (!error) return true;
@@ -434,6 +453,10 @@ bool CommitArtifacts(std::vector<CommitArtifact> artifacts,
         }
     }
     std::error_code markerError;
+    if (!StepAllowed(StorageStep::kRemoveMarker, marker, message)) {
+        rollback();
+        return false;
+    }
     if (!std::filesystem::remove(marker, markerError) || markerError) {
         message =
             "unable to remove transaction marker: " + markerError.message();
@@ -455,6 +478,85 @@ bool CommitArtifacts(std::vector<CommitArtifact> artifacts,
 }
 
 }  // namespace
+
+// FI6 -- publish deliveries without replacing any existing file or link.
+bool PublishNewFile(const std::string& path, const std::string& contents,
+                    std::string& error, bool* alreadyExists) {
+    error.clear();
+    if (alreadyExists != nullptr) *alreadyExists = false;
+    const std::string temporary =
+        (std::filesystem::path(path).parent_path() /
+         (".cutmachine-file-" + GenerateUlid() + ".tmp"))
+            .string();
+    const int fd = ::open(temporary.c_str(),
+                          O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (fd < 0) {
+        error = "cannot prepare '" + path + "': " + std::strerror(errno);
+        return false;
+    }
+    int failure = 0;
+    size_t written = 0;
+    while (written < contents.size()) {
+        const ssize_t count =
+            ::write(fd, contents.data() + written, contents.size() - written);
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count <= 0) {
+            failure = count < 0 ? errno : EIO;
+            break;
+        }
+        written += static_cast<size_t>(count);
+    }
+    if (failure == 0 && ::fsync(fd) != 0) {
+        failure = errno;
+    }
+    if (::close(fd) != 0 && failure == 0) {
+        failure = errno;
+    }
+    if (failure == 0) {
+#ifdef __APPLE__
+        if (::renameatx_np(AT_FDCWD, temporary.c_str(), AT_FDCWD, path.c_str(),
+                           RENAME_EXCL) != 0) {
+            failure = errno;
+        }
+#else
+        // Keep the pure-C++ writer usable on POSIX test hosts too. Unlike
+        // macOS's exclusive rename, this requires hard links on the volume.
+        if (::link(temporary.c_str(), path.c_str()) != 0) {
+            failure = errno;
+        }
+#endif
+        // An exFAT or FAT volume (an external SSD as sold) supports neither
+        // an exclusive rename nor a hard link: ENOTSUP, measured on exFAT.
+        // There the destination is reserved by an exclusive create, which
+        // such a volume supports, and the staged bytes replace that empty
+        // reservation, never a file someone else made.
+        if (failure == ENOTSUP || failure == EPERM) {
+            const int reserved = ::open(
+                path.c_str(),
+                O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0666);
+            if (reserved < 0) {
+                failure = errno;
+            } else {
+                ::close(reserved);
+                failure = 0;
+                if (::rename(temporary.c_str(), path.c_str()) != 0) {
+                    failure = errno;
+                    ::unlink(path.c_str());
+                }
+            }
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    if (failure != 0) {
+        if (alreadyExists != nullptr) *alreadyExists = failure == EEXIST;
+        error = "cannot publish '" + path + "': " + std::strerror(failure);
+        return false;
+    }
+    return true;
+}
 
 bool ReadTextFile(const std::string& path, std::string& contents,
                   std::string& message) {
@@ -510,6 +612,20 @@ bool RecoverTextArtifactTransaction(const std::string& directory,
     RemoveTransactionLeftovers(std::filesystem::absolute(directory));
     message.clear();
     return true;
+}
+
+StorageFaultHook SetStorageFaultHookForTesting(StorageFaultHook hook) {
+    StorageFaultHook previous = std::move(InstalledFaultHook());
+    InstalledFaultHook() = std::move(hook);
+    return previous;
+}
+
+bool TextArtifactTransactionPending(const std::string& directory) {
+    std::error_code error;
+    const bool exists = std::filesystem::exists(
+        std::filesystem::absolute(directory) / ".cutmachine-transaction",
+        error);
+    return exists || error;
 }
 
 bool CommitTextArtifactsAndRemove(

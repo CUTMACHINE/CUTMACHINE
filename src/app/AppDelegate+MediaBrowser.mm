@@ -1015,7 +1015,7 @@
                                              CMStringFromUtf8(media->codec),
                                              media->width, media->height,
                                              TimeString(media->duration)];
-    if (!offline && !media->proxy_path.empty())
+    if (!offline && CMHasMediaProxy(self.documentPath, media->id))
         item.view.toolTip =
             [item.view.toolTip stringByAppendingString:@" · PROXY disponible"];
     return item;
@@ -1311,7 +1311,10 @@
     }
     if ([tableColumn.identifier isEqualToString:@"name"])
         label.stringValue = [NSString
-            stringWithFormat:@"%@%@", media->proxy_path.empty() ? @"" : @"P · ",
+            stringWithFormat:@"%@%@",
+                             !CMHasMediaProxy(self.documentPath, media->id)
+                                 ? @""
+                                 : @"P · ",
                              CMStringFromUtf8(media->filename)];
     else if ([tableColumn.identifier isEqualToString:@"format"])
         label.stringValue =
@@ -1322,7 +1325,8 @@
                                              media->audio_channels]
             : media->metadata_complete
                 ? [NSString stringWithFormat:@"%@%@ %dx%d",
-                                             media->proxy_path.empty()
+                                             !CMHasMediaProxy(self.documentPath,
+                                                              media->id)
                                                  ? @""
                                                  : @"Proxy · ",
                                              CMStringFromUtf8(media->codec),

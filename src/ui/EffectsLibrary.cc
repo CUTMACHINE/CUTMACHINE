@@ -3,6 +3,7 @@
 #include "ClipSpeed.h"
 #include "MotionClip.h"
 #include "TransitionRender.h"
+#include "Ulid.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -32,6 +33,27 @@ const std::vector<Effect>& Catalog() {
         {"gaussian_blur", "Flou gaussien", Category::VideoEffect, "", "",
          "Floute l’image du plan ; l’intensité se règle dans l’Inspecteur "
          "(Flou)"},
+        // IE4 -- docs/roadmap/INSPECTEUR-2026-11.md.
+        {"mask", "Masque", Category::VideoEffect, "", "",
+         "Découpe l’image du plan dans une forme (ellipse ou rectangle) ; "
+         "les pistes du dessous se voient autour"},
+        {"person_matte", "Détourage", Category::VideoEffect, "", "",
+         "Garde les personnes du plan, image par image (Vision, sur ce Mac) ; "
+         "le premier calcul d’un rush prend un moment"},
+        {"stabilize", "Stabilisation", Category::VideoEffect, "", "",
+         "Retire le tremblement d’un plan tenu à la main : des clés de "
+         "cadrage (translation seule), lues dans le rush"},
+        {"color_correction", "Correction colorimétrique", Category::Grade, "",
+         "",
+         "Exposition, contraste, saturation, température, teinte, hautes "
+         "lumières, ombres"},
+        {"color_wheels", "Roues", Category::Grade, "", "",
+         "Lift, gamma, gain et offset, avec leurs curseurs par canal"},
+        {"color_curves", "Courbes", Category::Grade, "", "",
+         "Courbes maître, rouge, vert et bleu"},
+        {"hue_curves", "Courbes de teinte", Category::Grade, "", "",
+         "Teinte, saturation ou luminance lues selon la teinte, la "
+         "luminance ou la saturation"},
     };
     return kCatalog;
 }
@@ -50,12 +72,33 @@ const char* CategoryTitle(Category category) {
             return "Transitions audio";
         case Category::VideoEffect:
             return "Effets vidéo";
+        case Category::Grade:
+            return "Étalonnage";
     }
     return "";
 }
 
 bool IsClipEffect(const Effect& effect) {
-    return effect.category == Category::VideoEffect;
+    return effect.category == Category::VideoEffect ||
+           effect.category == Category::Grade;
+}
+
+std::optional<ClipEffectKind> EffectKindOf(const Effect& effect) {
+    const std::string id = effect.id;
+    if (id == "gaussian_blur") return ClipEffectKind::Blur;
+    if (id == "mask") return ClipEffectKind::Mask;
+    if (id == "person_matte") return ClipEffectKind::PersonMatte;
+    if (id == "color_correction") return ClipEffectKind::ColorCorrection;
+    if (id == "color_wheels") return ClipEffectKind::Wheels;
+    if (id == "color_curves") return ClipEffectKind::Curves;
+    if (id == "hue_curves") return ClipEffectKind::HueCurves;
+    return std::nullopt;
+}
+
+const Effect* EffectAdding(ClipEffectKind kind) {
+    for (const Effect& effect : Catalog())
+        if (EffectKindOf(effect) == kind) return &effect;
+    return nullptr;
 }
 
 EffectParamValue DefaultClipBlur(const DocumentSequence& sequence) {
@@ -86,19 +129,68 @@ int64_t Frames(const RationalTime& time, const MediaRate& rate) {
     return time.to_frames(rate.num, rate.den);
 }
 
+bool AnimatesFraming(const DocumentClip& clip) {
+    for (const ClipParameterAnimation& entry : clip.animation)
+        if (entry.parameter != ClipAnimatedParameter::Opacity) return true;
+    return false;
+}
+
 // EF3 -- why a clip takes no blur, in the interface's French; empty when it
 // does. The same refusals Document::Validate makes, said before the drop
-// rather than after it.
-std::string ClipEffectRefusal(const DocumentTrack& track,
+// rather than after it. IE4 -- and those of every clip effect of the tab:
+// Document::Validate's for the mask and the matte, SampleClipMotion's for
+// the stabilisation, plus the one the two together would break (a blurred
+// picture keeps one size, which stabilisation keys change).
+std::string ClipEffectRefusal(const Document& document, const Effect& effect,
+                              const DocumentTrack& track,
                               const DocumentClip& clip) {
     if (track.kind != "video")
         return "Un effet vidéo se pose sur un plan vidéo";
     if (track.locked) return "Cette piste est verrouillée";
-    if (IsMotionClip(clip))
-        return "Un plan de motion se floute dans sa composition";
-    for (const ClipParameterAnimation& entry : clip.animation)
-        if (entry.parameter != ClipAnimatedParameter::Opacity)
+    const std::string id = effect.id;
+    if (id == "gaussian_blur") {
+        if (IsMotionClip(clip))
+            return "Un plan de motion se floute dans sa composition";
+        if (AnimatesFraming(clip))
             return "Un plan dont le cadrage est animé ne prend pas de flou";
+    } else if (id == "mask" || id == "person_matte") {
+        if (IsMotionClip(clip))
+            return "Un plan de motion dessine ses propres formes";
+        if (id == "person_matte") {
+            const LibraryMedia* media =
+                document.FindLibraryMedia(clip.source_id);
+            if (media != nullptr && media->color_input.graphics)
+                return "Un graphisme n’a pas de personnes filmées à détourer";
+        }
+    } else if (effect.category == Category::Grade) {
+        // ValidateMotionClip: a composition is drawn in display sRGB, which
+        // no stage of the stack was tuned for. DEC31: a graphic under
+        // colour management is placed as authored, and the export refuses
+        // a grade on it.
+        if (IsMotionClip(clip))
+            return "Un plan de motion ne prend pas d’étalonnage : sa "
+                   "composition se règle elle-même";
+        if (document.color_management.enabled &&
+            document.IsGraphicsMedia(clip.source_id))
+            return "Un graphisme sous gestion couleur est posé tel quel : "
+                   "il ne prend pas d’étalonnage";
+    } else if (id == "stabilize") {
+        if (IsMotionClip(clip) ||
+            document.FindSource(clip.source_id) == nullptr)
+            return "Ce plan n’a pas de rush où lire un mouvement";
+        if (ClipHasSpeed(clip))
+            return "Un plan dont la vitesse change ne se stabilise pas : "
+                   "stabilisez-le avant de changer sa vitesse";
+        if (clip.blur.num != 0)
+            return "Un plan flouté garde un cadrage fixe : retirez le flou "
+                   "pour le stabiliser";
+        const DocumentSource* source = document.FindSource(clip.source_id);
+        const MediaRate& rate = document.sequence.frame_rate;
+        if (static_cast<int64_t>(source->rate.num) * rate.den !=
+            static_cast<int64_t>(rate.num) * source->rate.den)
+            return "Ce rush n’est pas à la cadence de la séquence : ses "
+                   "images répétées se liraient comme des secousses";
+    }
     return {};
 }
 
@@ -116,7 +208,7 @@ DropTarget ClipEffectTarget(const Document& document, const Effect& effect,
     }
     target.track_id = track->id;
     target.clip_id = clip->id;
-    target.refusal = ClipEffectRefusal(*track, *clip);
+    target.refusal = ClipEffectRefusal(document, effect, *track, *clip);
     target.valid = target.refusal.empty();
     return target;
 }
@@ -196,6 +288,147 @@ DropTarget FindDropTarget(const Document& document, const Effect& effect,
     return target;
 }
 
+namespace {
+
+// IE4 -- a clip effect other than the blur, on a clip that takes it
+// (ClipEffectRefusal). Each is refused on a clip that already carries it,
+// as the blur is, so that a second drop neither stacks nor resets what a
+// hand set: the Inspector is where it changes. A clip takes one mask, so
+// the shape and the matte refuse each other.
+DropEdit ClipEffectEdit(const Effect& effect, const DocumentClip& clip) {
+    DropEdit edit;
+    const std::string id = effect.id;
+    const std::string title = effect.title;
+    if (id == "stabilize") {
+        edit.analysis = DropAnalysis::Stabilization;
+        edit.summary = title + " · lecture du mouvement du plan";
+        return edit;
+    }
+    const std::optional<ClipEffectKind> kind = EffectKindOf(effect);
+    if (!kind) {
+        edit.refusal = "Effet inconnu";
+        return edit;
+    }
+    if (CarriesEffect(clip, *kind)) {
+        edit.refusal =
+            "Ce plan porte déjà cet effet : réglez-le dans "
+            "l’Inspecteur (" +
+            title + ")";
+        return edit;
+    }
+    if (*kind == ClipEffectKind::Mask) {
+        if (CarriesEffect(clip, ClipEffectKind::PersonMatte)) {
+            edit.refusal =
+                "Ce plan est détouré : un plan prend un seul masque, retirez "
+                "le détourage d’abord";
+            return edit;
+        }
+        edit.operation = SetClipMaskOperation{clip.id, DefaultClipMask()};
+        edit.summary = title + " · ellipse au centre de l’image";
+        return edit;
+    }
+    if (*kind == ClipEffectKind::PersonMatte) {
+        if (CarriesEffect(clip, ClipEffectKind::Mask)) {
+            edit.refusal =
+                "Ce plan a un masque : un plan prend un seul masque, "
+                "retirez-le d’abord";
+            return edit;
+        }
+        ClipMask mask;
+        mask.shape = kClipMaskPerson;
+        edit.operation = SetClipMaskOperation{clip.id, mask};
+        edit.analysis = DropAnalysis::PersonMatte;
+        edit.summary = title + " · les personnes du plan";
+        return edit;
+    }
+    if (IsGradeEffect(*kind)) {
+        SetClipEffectsOperation operation;
+        operation.clip_id = clip.id;
+        operation.effects = WithGradeEffect(clip.effects, *kind);
+        edit.operation = std::move(operation);
+        edit.summary = title + " · ajouté au plan, à régler dans l’Inspecteur";
+        return edit;
+    }
+    edit.refusal = "Effet inconnu";
+    return edit;
+}
+
+}  // namespace
+
+DropPreview PreviewDrop(const Document& document, const Effect& effect,
+                        const DropTarget& target) {
+    DropPreview preview;
+    if (!target.valid) {
+        preview.line = target.refusal;
+        return preview;
+    }
+    const DropEdit edit = EditForDrop(document, effect, target);
+    preview.accepted =
+        edit.operation.has_value() || edit.analysis != DropAnalysis::None;
+    preview.line = preview.accepted
+                       ? std::string(effect.title) +
+                             (IsClipEffect(effect)
+                                  ? " · relâchez pour le poser sur ce plan"
+                                  : " · relâchez pour le poser sur ce "
+                                    "raccord")
+                       : edit.refusal;
+    return preview;
+}
+
+AnalysedSource AnalysedSourceOf(const DocumentClip& clip) {
+    return {clip.source_id, clip.source_in, clip.duration};
+}
+
+DropEdit EditAfterAnalysis(const Document& document, const Effect& effect,
+                           const Ulid& clipId, const AnalysedSource& read,
+                           const std::vector<StabilizationSample>& motion) {
+    DropEdit edit;
+    const DropTarget target = ClipEffectTarget(document, effect, clipId);
+    if (!target.valid) {
+        edit.refusal = std::string(effect.title) + " : " + target.refusal;
+        return edit;
+    }
+    const std::string id = effect.id;
+    const DocumentClip* clip = document.FindClip(clipId);
+    const bool sameRush = clip != nullptr && clip->source_id == read.source_id;
+    const bool sameStretch = sameRush && clip->source_in == read.source_in &&
+                             clip->duration == read.duration;
+    if (!sameRush || (id == "stabilize" && !sameStretch)) {
+        edit.refusal = std::string(effect.title) +
+                       " : le plan a changé pendant la lecture (glissé, "
+                       "raccourci ou remplacé), redéposez l’effet";
+        return edit;
+    }
+    if (id == "person_matte") {
+        edit = EditForDrop(document, effect, target);
+        edit.analysis = DropAnalysis::None;
+        return edit;
+    }
+    if (id != "stabilize") {
+        edit.refusal = "Effet sans analyse";
+        return edit;
+    }
+    std::vector<Operation> operations;
+    StabilizationResult result;
+    bool modeChanged = false;
+    std::string error;
+    if (!BuildStabilizationOperations(
+            document, clipId, motion, StabilizationSettings{}, std::nullopt,
+            GenerateUlid, operations, result, modeChanged, error)) {
+        edit.refusal = "Stabilisation impossible : " + error;
+        return edit;
+    }
+    edit.operation = BatchOperation{"stabilisation", std::move(operations)};
+    char line[160];
+    std::snprintf(line, sizeof(line),
+                  "Stabilisation · tremblement de %.1f px ramené à %.1f px, "
+                  "zoom %.3f",
+                  result.shake_before_rms, result.shake_after_rms,
+                  static_cast<double>(result.scale.num) / result.scale.den);
+    edit.summary = line;
+    return edit;
+}
+
 DropEdit EditForDrop(const Document& document, const Effect& effect,
                      const DropTarget& target) {
     DropEdit edit;
@@ -204,6 +437,14 @@ DropEdit EditForDrop(const Document& document, const Effect& effect,
         return edit;
     }
     const std::string title = effect.title;
+    if (IsClipEffect(effect) && std::string(effect.id) != "gaussian_blur") {
+        const DocumentClip* clip = document.FindClip(target.clip_id);
+        if (clip == nullptr) {
+            edit.refusal = "Ce plan n’existe plus";
+            return edit;
+        }
+        return ClipEffectEdit(effect, *clip);
+    }
     // EF3 -- the blur on the clip. A second drop does not stack a second
     // blur, nor put the first back to the default under the hand that set
     // it: the Inspector is where a blur changes.

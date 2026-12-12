@@ -977,6 +977,16 @@ bool Document::Validate(std::string& error,
                         "') has an invalid audio fade duration";
                 return false;
             }
+            // Issue #398 -- a curve shapes a fade: an edge without one keeps
+            // the linear default, so one sound has one spelling.
+            if ((clip.audio_fade_in_curve != AudioFadeCurve::Linear &&
+                 clip.audio_fade_in.value == 0) ||
+                (clip.audio_fade_out_curve != AudioFadeCurve::Linear &&
+                 clip.audio_fade_out.value == 0)) {
+                error = context + " ('" + clip.id +
+                        "') has a fade curve on an edge without a fade";
+                return false;
+            }
             const bool hasAudioProcessing =
                 clip.audio_gain_db.num != 0 || clip.audio_gain_db.den != 1 ||
                 clip.audio_fade_in.value != 0 || clip.audio_fade_out.value != 0;
@@ -1860,6 +1870,13 @@ bool HoldsPersonMask(const DocumentSequence& sequence) {
     return false;
 }
 
+bool HoldsFadeCurve(const DocumentSequence& sequence) {
+    for (const DocumentTrack& track : sequence.tracks)
+        for (const DocumentClip& clip : track.clips)
+            if (ClipHasFadeCurve(clip)) return true;
+    return false;
+}
+
 bool HoldsClipBlur(const DocumentSequence& sequence) {
     for (const DocumentTrack& track : sequence.tracks)
         for (const DocumentClip& clip : track.clips)
@@ -1874,17 +1891,19 @@ bool HoldsClipMask(const DocumentSequence& sequence) {
     return false;
 }
 
-int32_t DocumentFormatVersion(bool hasCompositions, bool hasMotionClips,
-                              bool hasClipSpeed, bool hasClipFraming,
-                              bool hasClipAnimation, bool hasColorTransition,
-                              bool hasSequenceLut, bool hasWhiteBalance,
-                              bool hasMediaColorInput, bool hasHueStages,
-                              bool hasSpeedRamp, bool hasShotDescriptions,
-                              bool hasGeneratedMedia, bool hasGraphicsInput,
-                              bool hasResolvePrimaries, bool hasDisabledClips,
-                              bool hasTimelineEffects, bool hasVoiceReference,
-                              bool hasClipMask, bool hasPersonMask) {
-    // PA15 -- a mask that follows the people is the newest.
+int32_t DocumentFormatVersion(
+    bool hasCompositions, bool hasMotionClips, bool hasClipSpeed,
+    bool hasClipFraming, bool hasClipAnimation, bool hasColorTransition,
+    bool hasSequenceLut, bool hasWhiteBalance, bool hasMediaColorInput,
+    bool hasHueStages, bool hasSpeedRamp, bool hasShotDescriptions,
+    bool hasGeneratedMedia, bool hasGraphicsInput, bool hasResolvePrimaries,
+    bool hasDisabledClips, bool hasTimelineEffects, bool hasVoiceReference,
+    bool hasClipMask, bool hasPersonMask, bool hasFadeCurve) {
+    // Issue #398 -- a fade's curve is the newest.
+    if (hasFadeCurve) {
+        return kDocumentVersionWithFadeCurve;
+    }
+    // PA15 -- then a mask that follows the people.
     if (hasPersonMask) {
         return kDocumentVersionWithPersonMask;
     }

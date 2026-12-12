@@ -134,6 +134,11 @@ NSColor* CMChannelColor(size_t channel) {
 }  // namespace
 
 @interface CMGradeWheelView () <NSTextFieldDelegate>
+- (BOOL)cmFieldScrubBegan:(NSTextField*)field;
+- (void)cmFieldScrubMoved:(double)deltaPoints
+                     fine:(BOOL)fine
+                   coarse:(BOOL)coarse;
+- (void)cmFieldScrubEnded:(BOOL)cancelled;
 @end
 
 @implementation CMGradeWheelView {
@@ -150,6 +155,12 @@ NSColor* CMChannelColor(size_t channel) {
     // The stack the gesture is at, shown in place of the host's while it
     // lasts.
     std::vector<ClipEffect> _dragCurrent;
+    // GL3 -- a field dragged across: its channel, its grid and where the
+    // drag stands. The gesture's stacks are the two above.
+    BOOL _fieldScrubbing;
+    size_t _scrubChannel;
+    ui::scrub::Spec _scrubSpec;
+    ui::scrub::State _scrubState;
 }
 
 @synthesize wheel = _wheel;
@@ -180,8 +191,22 @@ NSColor* CMChannelColor(size_t channel) {
 
         NSMutableArray<NSTextField*>* fields = [NSMutableArray array];
         NSArray<NSString*>* names = @[ @"rouge", @"vert", @"bleu", @"maître" ];
+        // GL3 -- each a CMScrubNumberField: dragged across, the monitor
+        // follows, as for a drag in the ring; released, one edit.
+        __weak CMGradeWheelView* weakSelf = self;
         for (NSInteger channel = 0; channel < 4; ++channel) {
-            NSTextField* field = [NSTextField textFieldWithString:@""];
+            CMScrubNumberField* field =
+                [CMScrubNumberField textFieldWithString:@""];
+            __weak CMScrubNumberField* weakField = field;
+            field.scrubBegan = ^BOOL {
+              return [weakSelf cmFieldScrubBegan:weakField];
+            };
+            field.scrubMoved = ^(double deltaPoints, BOOL fine, BOOL coarse) {
+              [weakSelf cmFieldScrubMoved:deltaPoints fine:fine coarse:coarse];
+            };
+            field.scrubEnded = ^(BOOL cancelled) {
+              [weakSelf cmFieldScrubEnded:cancelled];
+            };
             field.font = [NSFont
                 monospacedDigitSystemFontOfSize:ui::theme::kFontSizeCaption
                                          weight:NSFontWeightRegular];
@@ -246,7 +271,7 @@ NSColor* CMChannelColor(size_t channel) {
 
 // The stack shown: the gesture's while one lasts, the host's otherwise.
 - (std::vector<ClipEffect>)cmShownEffects {
-    if (_drag != WheelDrag::None) return _dragCurrent;
+    if (_drag != WheelDrag::None || _fieldScrubbing) return _dragCurrent;
     return self.host != nil ? [self.host gradeEffects]
                             : std::vector<ClipEffect>{};
 }
@@ -502,6 +527,55 @@ NSColor* CMChannelColor(size_t channel) {
 }
 
 #pragma mark - Fields
+
+// GL3 -- a field dragged across begins on the knob the clip holds, in the
+// unit the field shows (WheelFieldScrubSpec).
+- (BOOL)cmFieldScrubBegan:(NSTextField*)field {
+    if (![self cmEditable] || _drag != WheelDrag::None) return NO;
+    const GradeWheelSpec& spec = [self cmSpec];
+    _scrubChannel = static_cast<size_t>(field.tag);
+    _dragStart = [self.host gradeEffects];
+    _dragCurrent = _dragStart;
+    _scrubSpec = ui::inspector::WheelFieldScrubSpec(spec);
+    _scrubState = ui::scrub::Begin(
+        _scrubSpec,
+        ui::inspector::WheelShownValue(
+            spec,
+            ui::inspector::ReadWheelKnobs(_dragStart, spec).at(_scrubChannel)));
+    _fieldScrubbing = YES;
+    return YES;
+}
+
+// The knob the value reached names, shown here and on the monitor.
+- (void)cmFieldScrubMoved:(double)deltaPoints
+                     fine:(BOOL)fine
+                   coarse:(BOOL)coarse {
+    const GradeWheelSpec& spec = [self cmSpec];
+    const double shown =
+        ui::scrub::Move(_scrubState, _scrubSpec, deltaPoints, fine, coarse);
+    double knob = 0.0;
+    if (!ui::inspector::WheelKnobForShown(spec, shown, knob)) return;
+    _dragCurrent =
+        ui::inspector::WithWheelKnob(_dragStart, spec, _scrubChannel, knob);
+    [self.host gradePreviewEffects:_dragCurrent];
+    [self reload];
+}
+
+// Released: one edit, nothing when the knob came back. Escape: the monitor
+// back to the clip's stack.
+- (void)cmFieldScrubEnded:(BOOL)cancelled {
+    const std::vector<ClipEffect> result = _dragCurrent;
+    _fieldScrubbing = NO;
+    _dragStart.clear();
+    _dragCurrent.clear();
+    if (cancelled) {
+        if (self.host != nil)
+            [self.host gradePreviewEffects:[self.host gradeEffects]];
+    } else {
+        [self cmCommit:result];
+    }
+    [self reload];
+}
 
 - (void)cmFieldCommitted:(NSTextField*)field {
     if (![self cmEditable]) return;

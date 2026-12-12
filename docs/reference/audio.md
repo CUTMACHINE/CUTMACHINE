@@ -13,6 +13,18 @@ carry an exact gain in dB and exact fade-in/fade-out:
 applied by playback and by the FFmpeg export. Document schema v7 serializes
 them for each clip. Documents v4 to v6 remain readable: they unambiguously
 receive 0 dB and two zero-length fades, then are written back as v7.
+Each fade has a curve (issue #398): `linear`, the default, 6 dB down
+halfway, or `equal_power`, a quarter sine 3 dB down halfway (FFmpeg's
+`qsin`, the curve of a cross fade's sides, and the default fade of
+Premiere and Resolve). `set_clip_audio` takes `fade_in_curve` and
+`fade_out_curve`; one left out keeps the clip's, as the window's fade and
+gain gestures do, and a fade set to zero goes back to linear. A cut, a
+word removal or a trim that takes a fade to zero drops its curve with it.
+`describe` shows a curve only when it is not linear. A curve that is not
+linear takes the document to version 28, which an older build refuses
+instead of playing the fade linear; a document whose fades are all linear
+keeps its version and its bytes. The window draws each fade on its curve
+but has no control to choose one yet.
 The audio callback reads an immutable plan built from the timeline and never
 touches the editable document directly. `Espace` and `J/K/L` drive picture and
 sound together, including the accelerated forward/reverse shuttle at 2× and 4×
@@ -23,11 +35,21 @@ several tracks.
 
 In the window, a clip's gain and fades are seen and set without the agent:
 
-- **On the timeline**, an audio clip with a fade is veiled from the top of its
-  body as deep as the ramp lowers the sound, one column every two points (the
-  linear envelope playback and export apply, the product where a fade in and
-  a fade out meet), with the ramp's edge in a light line; its name and badges
-  stay on top. A clip with a gain carries a badge with its value (`-18 dB`,
+- **On the timeline**, every audio clip carries its gain line, a light line
+  drawn flat between its fades at the height of its gain, over the travel of
+  the Inspector's slider: +12 dB a point under the top of the body, -60 dB
+  three points above its bottom, a gain beyond either end held there. The
+  scale is a fader's, not a straight line in decibels: 0 dB sits a fifth of
+  the way down, and the travel is widest from 0 to -30 dB, under 2 dB a point
+  from +6 to -20 dB (`TimelineGainLineOffset`). The waveform follows the
+  gain: each bar is the peak multiplied by the linear gain, held to the body,
+  so that -6 dB draws it half as tall. A fade is veiled from the gain line
+  down, as deep as the ramp lowers the sound toward the bottom of the body,
+  one column every two points (the envelope playback and export apply, on
+  each fade's curve, the product where a fade in and a fade out meet); the
+  ramp's edge, a light line, rises from the bottom of the body to the gain
+  line and joins it, so the clip's level reads as one line. Its name and
+  badges stay on top. A clip with a gain carries a badge with its value (`-18 dB`,
   `-4.5 dB`, `+3 dB`), after the speed badge (`ClipBadges.h`). With the
   Selection or Trim tool, the audio clip under the pointer and the selected
   ones show two square handles at the top of the body, one where the fade in
@@ -40,6 +62,17 @@ In the window, a clip's gain and fades are seen and set without the agent:
   locked track, a clip narrower than three handles and a clip showing its
   Retime controls offer no handle (`VisibleTimelineAudioFades`,
   `TimelineView.h`, gives the drawn and the pressed geometry alike).
+  Within three points of the gain line, where it is drawn flat and outside
+  the edges' zones, the pointer turns to a vertical double arrow and the line
+  can be dragged: it follows the pointer point for point, the gain rounded to
+  the nearest decibel; with Option it moves five times slower and the gain is
+  written to the nearest tenth, the modifier changing the pace from the next
+  motion on, never the value reached (`NumberScrub.h`'s rule). While it is
+  dragged the line turns orange, the waveform follows and the status line
+  gives the gain (« GAIN  -12 dB »); the release is a single
+  `SetClipAudioOperation`, the fades kept. A fade handle lying on the line
+  wins; a locked track shows its line without offering it, and a clip
+  showing its Retime controls does not offer it either.
 - **In the Inspector**, the **Son** (Sound) section sets the selected audio
   clip or, for a picture, its first linked sound at the same place, A1 first
   (the header then names the track, « Son · A1 »). **Gain** is a slider from

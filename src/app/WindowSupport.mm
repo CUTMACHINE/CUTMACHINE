@@ -9,9 +9,18 @@
 #include "PersonMatte.h"
 #include "ProcessLauncher.h"
 #include "ProjectSwitch.h"
+#include "Proxy.h"
 #include "WorkspaceActivity.h"
 
 namespace cutmachine_app {
+bool CMHasMediaProxy(NSString* documentPath, const Ulid& mediaId) {
+    if (!documentPath.length) return false;
+    return MediaProxyAvailable(
+        std::filesystem::absolute(
+            std::filesystem::path(documentPath.UTF8String))
+            .parent_path(),
+        mediaId);
+}
 
 // VQA1 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. NSString's `%s` conversion
 // uses the process C-string encoding, while every persisted CUTMACHINE string
@@ -201,8 +210,11 @@ NSString* MenuKeyEquivalentForShortcut(NSString* key) {
 bool IsMontageMenuAction(SEL action) {
     static const SEL kActions[] = {
         // Édition.
+        @selector(menuCutTimelineClips:),
+        @selector(menuRippleCutTimelineClips:),
         @selector(menuCopyTimelineClips:),
         @selector(menuPasteTimelineClips:),
+        @selector(pasteClipAttributes:),
         @selector(menuDeleteSelection:),
         @selector(menuRippleDeleteSelection:),
         // Clip.
@@ -346,13 +358,9 @@ std::optional<PendingDecodeOpen> DecodeOpenFor(
     std::filesystem::path original(source.path);
     if (original.is_relative()) original = base / original;
     std::filesystem::path selected = original;
-    if (proxiesEnabled && media && !media->proxy_path.empty()) {
-        std::filesystem::path proxy(media->proxy_path);
-        if (proxy.is_relative()) proxy = base / proxy;
-        std::error_code existsError;
-        if (std::filesystem::is_regular_file(proxy, existsError) &&
-            !existsError)
-            selected = proxy;
+    if (proxiesEnabled && media) {
+        const auto proxy = MediaProxyPath(base, media->id);
+        if (MediaProxyAvailable(base, media->id)) selected = proxy;
     }
     return PendingDecodeOpen{source.id, selected.lexically_normal().string(),
                              original.lexically_normal().string(),
@@ -440,7 +448,8 @@ std::optional<PasteClipsOperation> PasteTimelineClipboardAt(
                                    {},
                                    clip.sync_anchor_clip_id,
                                    {},
-                                   clip.sync_reference_delta});
+                                   clip.sync_reference_delta,
+                                   clip});
     }
     return operation;
 }
@@ -471,7 +480,8 @@ std::optional<PasteClipsOperation> PasteTimelineClipboardAtMoves(
                                    {},
                                    clip.sync_anchor_clip_id,
                                    {},
-                                   clip.sync_reference_delta});
+                                   clip.sync_reference_delta,
+                                   clip});
     }
     return operation;
 }

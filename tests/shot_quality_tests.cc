@@ -322,6 +322,102 @@ int main() {
                                  error) &&
                   error.find("re-run") != std::string::npos,
               "a cache without camera motion is refused, not called stable");
+
+        // RT3 -- docs/roadmap/RETOURS-2026-12.md. A partial report: two
+        // still spans of the grid, [4, 12) and [12 + 4, 26), each 2 s of the
+        // same still camera, with a gap of four samples between them that
+        // nothing measured. A window lies inside a span, never across.
+        ShotQualityReport partial;
+        partial.media_id = "01K4STB0000000000000000002";
+        partial.samples_per_second = 4;
+        partial.analysis_width = 384;
+        partial.analysis_height = 216;
+        partial.has_global_motion = true;
+        partial.median_sharpness = 1000;
+        partial.complete = false;
+        partial.coverage = {{4, 12}, {16, 26}};
+        for (const ShotQualitySpan& span : partial.coverage) {
+            for (int64_t index = span.first; index < span.end; ++index) {
+                ShotQualitySample sample;
+                sample.time = {index, 4};
+                sample.sharpness = 1000;
+                sample.motion_blocks = 9;
+                sample.translation_x = 2000;
+                partial.samples.push_back(sample);
+            }
+        }
+        Check(ListStableWindows(partial, {25, 1}, 1080, 1920, {}, windows,
+                                error, &stillness) &&
+                  windows.size() == 2 && windows[0].start.value == 4 &&
+                  windows[0].end.value == 11 && windows[1].start.value == 16 &&
+                  windows[1].end.value == 25 &&
+                  stillness.measured_intervals == 16 &&
+                  stillness.unmeasured_intervals == 0,
+              "a window of a partial report stays inside its span: " + error +
+                  " " + std::to_string(windows.size()));
+        Check(ShotQualityCovers(partial, 4, 12) &&
+                  ShotQualityCovers(partial, 17, 20) &&
+                  !ShotQualityCovers(partial, 10, 17) &&
+                  !ShotQualityCovers(partial, 25, 27),
+              "the coverage says which grid samples were measured");
+        Check(ShotQualityCoverage(report).size() == 1 &&
+                  ShotQualityCoverage(report).front().first == 0 &&
+                  ShotQualityCoverage(report).front().end == 24,
+              "a complete report covers its grid from zero");
+        // The grid span a stretch of source time reads: the samples around
+        // it, clamped to the source's last.
+        const ShotQualitySpan around =
+            ShotQualityGridSpan({26, 25}, {63, 25}, 4, 100);
+        Check(around.first == 4 && around.end == 12,
+              "1.04 s to 2.52 s reads samples 4 to 11");
+        Check(ShotQualityGridSpan({0, 1}, {11, 1}, 4, 39).end == 40,
+              "a stretch past the end is held to the last sample");
+        Check(ShotQualityLastSample(partial, {10, 1}) == 39,
+              "a source of 10 s ends at sample 39 until an analysis reaches "
+              "its end");
+        // Serialized as version 5 and read back as it was.
+        partial.end_sample = 26;
+        const std::string written = SerializeShotQuality(partial);
+        ShotQualityReport reread;
+        Check(written.rfind("{\"version\":5,", 0) == 0 &&
+                  DeserializeShotQuality(written, reread, error) &&
+                  !reread.complete && reread.coverage.size() == 2 &&
+                  reread.coverage[1].first == 16 && reread.end_sample == 26 &&
+                  reread.samples.size() == partial.samples.size() &&
+                  reread.samples[8].time.value == 16 &&
+                  SerializeShotQuality(reread) == written,
+              "a partial cache round-trips as version 5: " + error);
+        // A whole report still writes version 4, byte for byte as before.
+        Check(SerializeShotQuality(report).rfind("{\"version\":3,", 0) == 0,
+              "a complete report keeps its version");
+        std::string tampered = written;
+        tampered.replace(tampered.find("[16,26]"), 7, "[11,26]");
+        Check(!DeserializeShotQuality(tampered, reread, error),
+              "overlapping spans are refused");
+        // Shots: each span opens its own; a clip half outside the measured
+        // spans is graded on the measured half and says so.
+        const std::vector<SourceShot> shots =
+            DetectSourceShots(partial, ShotSegmentationSettings{});
+        Check(shots.size() == 2 && shots[0].start.value == 4 &&
+                  shots[0].end.value == 12 && shots[1].start.value == 16 &&
+                  shots[1].end.value == 26,
+              "a partial report's shots stop at the gaps");
+        DocumentClip straddling;
+        straddling.id = "01K4STB00000000000000000C1";
+        straddling.source_id = partial.media_id;
+        straddling.source_in = {2, 1};
+        straddling.duration = {2, 1};
+        ClipShotQuality straddled;
+        Check(SummarizeClipShotQuality(straddling, partial, {}, straddled,
+                                       error) &&
+                  straddled.samples == 4 && straddled.unmeasured_samples == 4,
+              "a clip over a gap is graded on its measured samples: " + error);
+        straddling.source_in = {13, 4};
+        straddling.duration = {1, 4};
+        Check(!SummarizeClipShotQuality(straddling, partial, {}, straddled,
+                                        error) &&
+                  error.find("not measured") != std::string::npos,
+              "a clip in the gap is not measured, not too short: " + error);
     }
 
     // ---- Sharpness: a blurred frame must measure softer than its origin ----
@@ -926,7 +1022,7 @@ int main() {
             int64_t foundVersion = 0;
             Check(old.Find("found_version")->AsInt64(foundVersion) &&
                       foundVersion == 2 &&
-                      old.Find("readable_versions")->Dump() == "[3,4]" &&
+                      old.Find("readable_versions")->Dump() == "[3,4,5]" &&
                       remedy != nullptr &&
                       remedy->Find("tool")->AsString() ==
                           "analyze_shot_quality" &&
@@ -1206,6 +1302,98 @@ int main() {
           "the repeat cache reads back: " + error);
     Check(SerializeShotQuality(again) == SerializeShotQuality(measured),
           "analysing the same media twice produces identical bytes");
+
+    // ---- RT3: ranges, sought to, measure what the whole pass measures ----
+    {
+        const std::filesystem::path rangePath = root / "cache" / "ranges.json";
+        const auto analyse = [&](const std::vector<ShotQualityRange>& ranges,
+                                 const RationalTime& duration,
+                                 ShotQualityRangeOutcome& outcome) {
+            MediaTaskManager tasks;
+            bool ok = false;
+            std::string taskError;
+            tasks.Enqueue(MediaTaskKind::ShotQuality, "ranges",
+                          [&](MediaTaskContext& context, std::string& failure) {
+                              ok = GenerateShotQualityRanges(
+                                  moving.string(), rangePath.string(), movingId,
+                                  duration, ranges, settings, context, failure,
+                                  &outcome);
+                              taskError = failure;
+                              return ok;
+                          });
+            Check(tasks.WaitForIdle(120000), "the range analysis finishes");
+            Check(ok, "the range analysis succeeds: " + taskError);
+        };
+        // Every sample a range measured equals the whole pass's, change
+        // metrics included: the stretch is decoded from the sample before.
+        const auto sameAsWhole = [&](const ShotQualityReport& part) {
+            for (const ShotQualitySample& sample : part.samples) {
+                const auto index =
+                    static_cast<size_t>(ShotQualitySampleIndex(part, sample));
+                if (index >= movingMeasured.samples.size()) return false;
+                const ShotQualitySample& whole = movingMeasured.samples[index];
+                if (sample.sharpness != whole.sharpness ||
+                    sample.motion != whole.motion ||
+                    sample.histogram_distance != whole.histogram_distance ||
+                    sample.translation_x != whole.translation_x ||
+                    sample.translation_y != whole.translation_y ||
+                    sample.zoom != whole.zoom ||
+                    sample.motion_blocks != whole.motion_blocks)
+                    return false;
+            }
+            return !part.samples.empty();
+        };
+        ShotQualityRangeOutcome outcome;
+        analyse({{{11, 10}, {1, 2}}}, {4, 1}, outcome);
+        ShotQualityReport part;
+        Check(
+            LoadShotQuality(rangePath.string(), part, error) &&
+                !part.complete && part.coverage.size() == 1 &&
+                part.coverage[0].first == 4 && part.coverage[0].end == 8 &&
+                part.samples.size() == 4 && outcome.decoded.size() == 1 &&
+                outcome.already_measured.empty(),
+            "1.1 s to 1.6 s measures samples 4 to 7, and only them: " + error);
+        Check(sameAsWhole(part),
+              "a range measures each of its samples as the whole pass does");
+        // An overlapping range decodes what the cache lacks, and merges.
+        analyse({{{3, 2}, {1, 1}}}, {4, 1}, outcome);
+        Check(LoadShotQuality(rangePath.string(), part, error) &&
+                  part.coverage.size() == 1 && part.coverage[0].first == 4 &&
+                  part.coverage[0].end == 11 && outcome.decoded.size() == 1 &&
+                  outcome.decoded[0].first == 8 &&
+                  outcome.decoded[0].end == 11 &&
+                  outcome.already_measured.size() == 1 &&
+                  outcome.already_measured[0].first == 6,
+              "a second range decodes only samples 8 to 10: " + error);
+        Check(sameAsWhole(part), "the merged samples still equal the whole's");
+        // A media shorter than its declared duration: the decode stops
+        // early, and the cache learns where the media ends.
+        analyse({{{7, 2}, {2, 1}}}, {5, 1}, outcome);
+        Check(LoadShotQuality(rangePath.string(), part, error) &&
+                  part.coverage.size() == 2 && part.coverage[1].first == 14 &&
+                  part.end_sample ==
+                      static_cast<int64_t>(movingMeasured.samples.size()) &&
+                  part.coverage[1].end == part.end_sample,
+              "a range past the media's end records where it ends: " + error);
+        Check(sameAsWhole(part), "the tail samples equal the whole's too");
+        // A whole analysis replaces the partial one; a range after it has
+        // nothing to decode.
+        MediaTaskManager whole;
+        whole.Enqueue(MediaTaskKind::ShotQuality, "whole",
+                      [&](MediaTaskContext& context, std::string& failure) {
+                          return GenerateShotQuality(
+                              moving.string(), rangePath.string(), movingId,
+                              {4, 1}, settings, context, failure);
+                      });
+        Check(whole.WaitForIdle(120000), "the whole analysis finishes");
+        analyse({{{1, 1}, {1, 1}}}, {4, 1}, outcome);
+        Check(LoadShotQuality(rangePath.string(), part, error) &&
+                  part.complete && outcome.decoded.empty() &&
+                  outcome.already_measured.size() == 1 &&
+                  SerializeShotQuality(part) ==
+                      SerializeShotQuality(movingMeasured),
+              "after a whole analysis a range decodes nothing: " + error);
+    }
 
     std::filesystem::remove_all(root);
 

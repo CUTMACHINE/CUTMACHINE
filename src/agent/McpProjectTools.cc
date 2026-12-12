@@ -283,6 +283,36 @@ bool DispatchImportArchive(McpBackend& backend, const IdResolver&,
                                         message);
 }
 
+// DB4 -- docs/roadmap/DONNEES-2026-10.md. Needs no open project and leaves
+// the one open alone: the capture becomes a package of its own.
+bool DispatchRestoreArchive(McpBackend& backend, const IdResolver&,
+                            const Value& args, std::string& resultJson,
+                            std::string& errorName, std::string& message) {
+    const std::string tool = "restore_project_archive";
+    std::string database;
+    std::string snapshotId;
+    std::string destination;
+    bool keepProjectId = false;
+    if (!CheckKnownKeys(
+            args, {"database", "snapshot_id", "destination", "keep_project_id"},
+            tool, message) ||
+        !ReadArchiveDatabase(args, tool, database, errorName, message) ||
+        !ReadString(args, "snapshot_id", tool, true, "", snapshotId, message) ||
+        !ReadString(args, "destination", tool, true, "", destination,
+                    message) ||
+        !ReadBool(args, "keep_project_id", tool, false, keepProjectId,
+                  message)) {
+        return Fail(errorName, message, message);
+    }
+    if (!std::filesystem::path(destination).is_absolute()) {
+        return Fail(errorName, message,
+                    "'" + tool + ".destination' must be an absolute path");
+    }
+    return backend.RestoreProjectArchive(database, snapshotId, destination,
+                                         keepProjectId, resultJson, errorName,
+                                         message);
+}
+
 // DEC44 -- docs/roadmap/DONNEES-2026-10.md. The day's copy of the local
 // archive, written now into the configured folder. No project: the copy is
 // of the archive, and the folder is a machine setting, never an argument.
@@ -814,6 +844,45 @@ bool DispatchRemoveTimeline(McpBackend& backend, const IdResolver&,
                                     message);
 }
 
+// Issue #396 -- the clone's id of each track and clip of its source, for a
+// declination to edit its clones without reading each one again. The engine
+// copies the source and replaces its ids alone (CloneProjectTimeline), so
+// the two timelines pair track by track and clip by clip. Read after the
+// edit, from the project as it is then; a backend that cannot give it
+// answers the edit without them.
+void AttachCloneIds(McpBackend& backend, const Ulid& sourceId,
+                    std::string& resultJson) {
+    Value result;
+    std::string error;
+    if (!Value::Parse(resultJson, result, error) || !result.IsObject()) return;
+    const Value* created = result.Find("created_timeline_ids");
+    if (created == nullptr || !created->IsArray() ||
+        created->AsArray().size() != 1 || !created->AsArray()[0].IsString())
+        return;
+    Project project;
+    if (!backend.SnapshotProject(project, error)) return;
+    const DocumentSequence* source = project.FindTimeline(sourceId);
+    const DocumentSequence* clone =
+        project.FindTimeline(created->AsArray()[0].AsString());
+    if (source == nullptr || clone == nullptr ||
+        source->tracks.size() != clone->tracks.size())
+        return;
+    Value tracks = Value::MakeObject();
+    Value clips = Value::MakeObject();
+    for (size_t index = 0; index < source->tracks.size(); ++index) {
+        const DocumentTrack& from = source->tracks[index];
+        const DocumentTrack& to = clone->tracks[index];
+        if (from.clips.size() != to.clips.size()) return;
+        tracks.Set(from.id, Value::MakeString(to.id));
+        for (size_t clip = 0; clip < from.clips.size(); ++clip)
+            clips.Set(from.clips[clip].id,
+                      Value::MakeString(to.clips[clip].id));
+    }
+    result.Set("track_ids", std::move(tracks));
+    result.Set("clip_ids", std::move(clips));
+    resultJson = result.Dump();
+}
+
 bool DispatchCloneTimeline(McpBackend& backend, const IdResolver&,
                            const Value& args, std::string& resultJson,
                            std::string& errorName, std::string& message) {
@@ -850,8 +919,13 @@ bool DispatchCloneTimeline(McpBackend& backend, const IdResolver&,
                                errorName, message)) {
         return false;
     }
-    return backend.ApplyProjectEdit(std::move(operation), resultJson, errorName,
-                                    message);
+    const Ulid sourceId = operation.source_timeline_id;
+    if (!backend.ApplyProjectEdit(std::move(operation), resultJson, errorName,
+                                  message)) {
+        return false;
+    }
+    AttachCloneIds(backend, sourceId, resultJson);
+    return true;
 }
 
 // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md, DEC41. The person's choice
@@ -1186,6 +1260,41 @@ void RegisterProjectTools(const McpToolAdder& add) {
             .Build("import_project_archive arguments"),
         DispatchImportArchive);
 
+    add("restore_project_archive",
+        "Write one capture of the SQL archive as a new CUTMACHINE package: the "
+        "project as it was at that save. No open project required, and the "
+        "open one is left as it is. Find the capture with "
+        "query_project_archive (archive_snapshots: snapshot_id, project_id, "
+        "created_at, step). destination is the new package's absolute path "
+        "and must not exist. The package has no undo history and no derived "
+        "caches (transcripts, alignments, waveforms are recomputed); media "
+        "are not copied. Takes a new project ID unless keep_project_id, which "
+        "is for a lost package. Returns project_path, project_id, snapshot, "
+        "offline_media (rushes the new package does not reach: a relative "
+        "path resolves from destination, so restore beside the original "
+        "package or relink) and missing_looks (timelines whose LUT is not in "
+        "the package).",
+        SchemaBuilder()
+            .Field("database",
+                   StringSchema("Absolute local SQLite path; "
+                                "defaults to the local archive."),
+                   false)
+            .Field("snapshot_id", StringSchema("The capture's ULID."), true)
+            .Field(
+                "destination",
+                StringSchema("Absolute path of the new package, e.g. "
+                             "/Volumes/Projets/film/film-restored.cutmachine-"
+                             "project; must not exist."),
+                true)
+            .Field("keep_project_id",
+                   "{\"type\":\"boolean\",\"description\":\"Keep the "
+                   "capture's project ID (default false). What follows a "
+                   "project by its ID would take the copy for the original: "
+                   "only for a package that is lost.\"}",
+                   false)
+            .Build("restore_project_archive arguments"),
+        DispatchRestoreArchive);
+
     add("backup_project_archive",
         "Copy the local project archive now into the folder set by "
         "CUTMACHINE_ARCHIVE_BACKUP_DIR, as CUTMACHINE_projects_<YYYYMMDD>"
@@ -1458,7 +1567,8 @@ void RegisterProjectTools(const McpToolAdder& add) {
         "Duplicate a complete timeline with fresh object IDs, preserving exact "
         "timing, tracks, effects, captions, transitions, multicam and bin "
         "metadata. Sources are reused. In the project's journal: `undo` does "
-        "not reach it.",
+        "not reach it. Returns created_timeline_ids, and track_ids and "
+        "clip_ids: the clone's id of each track and clip of the source.",
         SchemaBuilder()
             .Field(
                 "source_timeline_id",

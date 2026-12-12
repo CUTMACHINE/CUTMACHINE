@@ -55,11 +55,13 @@
 
 #include "HttpServer.h"
 #include "McpBackend.h"
+#include "McpRequest.h"
 #include "McpSession.h"
 #include "McpTools.h"
 
 #include <cstdio>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -157,6 +159,7 @@ public:
     // and names in its instructions (McpToolProfiles.h).
     explicit McpServer(McpBackend& backend,
                        const McpToolProfile& profile = FullMcpToolProfile());
+    ~McpServer();
 
     // PF1 -- what the profile serves, for a relay in front of the server
     // (McpEndpoint.h) that answers for it what the app's catalog would not.
@@ -176,19 +179,30 @@ public:
     // body) for a notification, mirroring HTTP 202-with-no-body. PRD13b --
     // a batch with a request in it is answered (an array), a JSON-RPC
     // response from the client is not; the HTTP transport tells the two
-    // cases of false apart by HandleJsonRpcMessage.
+    // cases of false apart by HandleJsonRpcMessage. #423 -- `channel`, the
+    // connection's requests (McpRequest.h), when its transport reads the
+    // client while a request runs: a tools/call is then begun on it, which
+    // a cancellation stops and which reports its progress to the client.
     bool HandleJsonRpc(const std::string& requestBody,
-                       std::string& responseBody);
+                       std::string& responseBody,
+                       const McpTaskWaiter& waiter = {},
+                       McpRequestChannel* channel = nullptr);
     McpReply HandleJsonRpcMessage(const std::string& requestBody,
-                                  std::string& responseBody);
+                                  std::string& responseBody,
+                                  const McpTaskWaiter& waiter = {},
+                                  McpRequestChannel* channel = nullptr);
 
     // The stdio transport: reads `input` line by line until end of file,
     // handles each non-blank line as one JSON-RPC message and writes each
     // answer as one line on `output`, flushed at once; a notification gets
     // no line. Blocks the calling thread for the life of the connection, so
     // a client's requests are served one at a time in order, as over HTTP.
-    // Returns 0 when the client closed its end, 1 when `input` or `output`
-    // failed. Not to be combined with Start(): one transport per server.
+    // #423 -- `input` is read on a thread of its own meanwhile: a
+    // notifications/cancelled stops the call it names if that call reads
+    // its request's flag, and a cancelled call is not answered; a call
+    // with a progressToken reports its progress (McpRequest.h). Returns 0
+    // when the client closed its end, 1 when `input` or `output` failed.
+    // Not to be combined with Start(): one transport per server.
     int ServeStdio(std::FILE* input, std::FILE* output);
 
     // IA5 -- ROADMAP.md. How long a connection may stay silent before the
@@ -228,13 +242,16 @@ public:
 private:
     // The answer to one request, alone or in a batch (`inBatch`), where
     // `initialize` is refused.
-    std::string HandleRequest(const mcp_json::Value& request, bool inBatch);
+    std::string HandleRequest(const mcp_json::Value& request, bool inBatch,
+                              const McpTaskWaiter& waiter,
+                              McpRequestChannel* channel);
 
     McpBackend& backend_;
     McpToolRegistry tools_;
     // After tools_ and before http_: the HTTP thread is joined before the
     // session goes, and the session's worker before the catalog it runs.
     McpSession session_;
+    std::mutex http_request_mutex_;
     HttpServer http_;
     std::string path_;
     ToolCallObserver tool_call_observer_;

@@ -307,6 +307,39 @@ bool BuildEdit(const DocumentComposition& composition, const Value& edit,
         operation = UpdateMotionCompositionOperation{replaced};
         return true;
     }
+    // MOTION-WEB-2026-10 MW9 (DEC69) -- the directories the composition's
+    // fonts are in, its `fontDirs`, set whole: a relink, as a media's path
+    // is changed. An empty list removes the key.
+    if (op == "set_font_dirs") {
+        if (!Known(edit, {"op", "font_dirs"}, where, false, message)) {
+            return Invalid(errorName, message, message);
+        }
+        const Value* directories = edit.Find("font_dirs");
+        if (directories == nullptr || !directories->IsArray()) {
+            return Invalid(errorName, message,
+                           "'" + where +
+                               ".font_dirs' must be an array of directory "
+                               "paths (empty: none)");
+        }
+        const bool keep = !directories->AsArray().empty();
+        Value definition = Value::MakeObject();
+        bool placed = false;
+        for (const auto& entry : composition.definition.AsObject()) {
+            if (entry.first != "fontDirs") {
+                definition.Set(entry.first, entry.second);
+            } else if (keep) {
+                definition.Set(entry.first, *directories);
+                placed = true;
+            }
+        }
+        if (keep && !placed) {
+            definition.Set("fontDirs", *directories);
+        }
+        DocumentComposition replaced = composition;
+        replaced.definition = std::move(definition);
+        operation = UpdateMotionCompositionOperation{replaced};
+        return true;
+    }
     if (op == "set_node") {
         if (!Known(edit, {"op", "node", "parent", "before"}, where, false,
                    message)) {
@@ -570,7 +603,7 @@ bool BuildEdit(const DocumentComposition& composition, const Value& edit,
                    "'" + path +
                        ".op' must be replace, set_node, remove_node, "
                        "set_style, set_animation, set_keyframe, set_props, "
-                       "set_variant or set_format");
+                       "set_variant, set_format or set_font_dirs");
 }
 
 bool Snapshot(McpBackend& backend, Document& document, std::string& errorName,
@@ -592,7 +625,8 @@ bool DispatchList(McpBackend& backend, const IdResolver&, const Value& args,
     if (!Snapshot(backend, document, errorName, message)) {
         return false;
     }
-    resultJson = MotionCompositionListJson(document.compositions);
+    resultJson = MotionCompositionListJson(document.compositions,
+                                           backend.MotionMediaDirectory());
     return true;
 }
 
@@ -2422,8 +2456,9 @@ void RegisterMotionTools(const McpToolAdder& add) {
     add("list_motion_compositions",
         "List the project's motion compositions (title cards, lower thirds, "
         "animated text): id, name, size, frame rate, duration in frames and "
-        "their props with types. Compositions belong to the project, not to "
-        "a timeline.",
+        "their props with types; font_dirs, and missing_font_dirs for those "
+        "not found (relink with edit_motion_composition set_font_dirs). "
+        "Compositions belong to the project, not to a timeline.",
         Schema({}, {}, "list_motion_compositions takes no arguments"),
         DispatchList);
 
@@ -2489,7 +2524,9 @@ void RegisterMotionTools(const McpToolAdder& add) {
         "style can name on this machine. `families`: those Core Text finds, "
         "which lays out and draws motion and captions, in Record and in the "
         "file; a composition naming another is refused (FontMissing), a "
-        "caption is drawn in Helvetica Neue. `captions.missing`: those of "
+        "caption is drawn in Helvetica Neue. A weight a family lacks is drawn "
+        "in its nearest face, which a motion text names "
+        "(weights_substituted). `captions.missing`: those of "
         "`families` a caption is still not drawn in (rare: a family of italic "
         "faces only); `captions.checked` false gives the reason "
         "it could not tell. Fonts activated by Adobe Fonts are there only "
@@ -2749,12 +2786,16 @@ void RegisterMotionTools(const McpToolAdder& add) {
             "removes it (the last one removes the animation); ease {node, "
             "property, easing, frame?} sets the easing of every segment, or "
             "with `frame` of the one segment leaving the key at that frame (an "
-            "entrance and an exit of different curves in one animation). " +
+            "entrance and an exit of different curves in one animation). "
+            "set_font_dirs {font_dirs} sets the directories of the "
+            "composition's font files (its fontDirs, empty to remove): kept "
+            "with the project and registered by every render, export and "
+            "relaunch; how a font directory that moved is relinked. " +
             std::string(kNodeReference)) +
         ",\"properties\":{\"op\":{\"type\":\"string\",\"enum\":[\"replace\","
         "\"set_node\",\"remove_node\",\"set_style\",\"set_animation\","
         "\"set_keyframe\",\"key\",\"unkey\",\"ease\",\"set_props\","
-        "\"set_variant\",\"set_format\"]}},"
+        "\"set_variant\",\"set_format\",\"set_font_dirs\"]}},"
         "\"required\":[\"op\"]}";
     add("edit_motion_composition",
         "Edit one motion composition with a list of edits, applied in order "
@@ -2793,7 +2834,9 @@ void RegisterMotionTools(const McpToolAdder& add) {
         "Look at one frame of a motion composition. Returns the picture (PNG) "
         "and, as text, the geometry the engine computed for that same frame: "
         "the box of every node with its uid, and for text its lines, words and "
-        "characters with their baselines.",
+        "characters with their baselines; fontWeightDrawn when a text is drawn "
+        "at another weight than its fontWeight, its family lacking that "
+        "face.",
         Schema(
             {{"composition_id", compositionId},
              {"frame",
@@ -2822,7 +2865,10 @@ void RegisterMotionTools(const McpToolAdder& add) {
               "{\"type\":\"array\",\"items\":{\"type\":\"string\"},"
               "\"description\":" +
                   Quoted("Directories of .ttf/.otf files to register "
-                         "before rendering.") +
+                         "for this process before rendering. The "
+                         "composition's own fontDirs are registered "
+                         "anyway: set them (edit_motion_composition "
+                         "set_font_dirs) so the project keeps its fonts.") +
                   "}"}},
             {}, "render_motion_frame arguments"),
         DispatchRender);
@@ -2837,7 +2883,9 @@ void RegisterMotionTools(const McpToolAdder& add) {
         "`preview` is true by default: every destination is checked and every "
         "frame laid out, and the files that would be written are listed; set "
         "it to false to encode. Encoding is one file at a time; files "
-        "completed before a failure are kept and listed.",
+        "completed before a failure are kept and listed. A file whose texts "
+        "are drawn at another weight than asked lists them "
+        "(weights_substituted).",
         Schema(
             {{"composition_id", compositionId},
              {"output", Described("string",
@@ -2873,7 +2921,10 @@ void RegisterMotionTools(const McpToolAdder& add) {
              {"font_dirs",
               names +
                   Quoted("Directories of .ttf/.otf files to register "
-                         "before rendering.") +
+                         "for this process before rendering. The "
+                         "composition's own fontDirs are registered "
+                         "anyway: set them (edit_motion_composition "
+                         "set_font_dirs) so the project keeps its fonts.") +
                   "}"}},
             {"composition_id", "output"}, "render_motion_video arguments"),
         DispatchVideo);

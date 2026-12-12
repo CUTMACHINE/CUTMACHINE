@@ -27,7 +27,12 @@ using ui::inspector::GradeWheels;
 using ui::inspector::GradeWheelSpec;
 using ui::inspector::GradeWheelState;
 using ui::inspector::ReadGradeWheel;
+using ui::inspector::ReadWheelKnobs;
 using ui::inspector::ShownCurvePoints;
+using ui::inspector::WheelFieldScrubSpec;
+using ui::inspector::WheelKnobForShown;
+using ui::inspector::WheelShownValue;
+using ui::inspector::WithWheelKnob;
 
 const GradeWheelSpec& Wheel(GradeWheel wheel) {
     return GradeWheels().at(static_cast<size_t>(wheel));
@@ -848,8 +853,36 @@ void TestColorWorkspaceLayout() {
 
 }  // namespace
 
+// GL3 -- a wheel's field dragged across: in the unit it shows, by its
+// hundredths, and what it shows is what the release writes.
+void TestWheelFieldScrub() {
+    const GradeWheelSpec& lift = GradeWheels().at(0);
+    const GradeWheelSpec& gain = GradeWheels().at(2);
+    const ui::scrub::Spec liftScrub = WheelFieldScrubSpec(lift);
+    Check(liftScrub.step == 0.01 && *liftScrub.min == -1.0 &&
+              *liftScrub.max == 1.0,
+          "a lift field drags by hundredths, within a knob's limit");
+    const ui::scrub::Spec gainScrub = WheelFieldScrubSpec(gain);
+    Check(*gainScrub.min == 0.5 && *gainScrub.max == 2.0,
+          "a gain field drags its factor, between its two powers of two");
+    ui::scrub::State state = ui::scrub::Begin(gainScrub, 1.0);
+    const double shown = ui::scrub::Move(
+        state, gainScrub, 5 * ui::scrub::kPointsPerStep, false, false);
+    double knob = 0.0;
+    Check(WheelKnobForShown(gain, shown, knob),
+          "the factor reached names a knob");
+    const std::vector<ClipEffect> written = WithWheelKnob({}, gain, 3, knob);
+    const double back = WheelShownValue(gain, ReadWheelKnobs(written, gain)[3]);
+    Check(std::abs(shown - 1.05) < 1e-9 && std::abs(back - 1.05) < 0.005,
+          "five hundredths up from 1.00 show and read back as 1.05");
+    ui::scrub::State far = ui::scrub::Begin(liftScrub, 0.0);
+    Check(ui::scrub::Move(far, liftScrub, 1e6, false, true) == 1.0,
+          "far up, a lift stops at the knob's limit");
+}
+
 int main() {
     TestWheels();
+    TestWheelFieldScrub();
     TestCurves();
     TestHueCurves();
     TestCurveHistogram();

@@ -23,6 +23,51 @@ du texte monté restent aussi à l'agent qui a reçu la consigne, comme le brief
 précisé (étape 0, [brief.md](brief.md)), qui se fait avant la phase 1 et
 s'écrit dans l'état, sous `compte_rendu.brief`.
 
+## Charger d'un coup ce que la phase demande
+
+Chaque outil chargé un à un, chaque fichier lu un à un, coûte un tour de
+modèle : le temps d'un montage suit le nombre de tours, bien plus que la
+taille du contexte.
+Au début de chaque phase, en un seul tour :
+
+- lis **en parallèle** les fichiers de la ligne de la phase (par le dépôt,
+  ou par `get_procedure` hors du dépôt) ; un autre fichier du skill se lit
+  quand l'étape l'appelle, comme `resolve.md` pour un renvoi dans Resolve ;
+- dans Claude Code, qui diffère les outils MCP, charge ceux de la phase par
+  **un seul** appel `ToolSearch`, avec la requête de la ligne telle quelle.
+  Un outil qui manque encore se charge ensuite par son nom ; un client qui
+  donne tous les outils d'emblée saute cette étape.
+
+**Avant la phase 1 (le brief)** — SKILL.md, phases.md, brief.md, pilotage.md.
+
+```text
+select:mcp__cutmachine__open_project,mcp__cutmachine__create_project,mcp__cutmachine__ingest_media,mcp__cutmachine__describe,mcp__cutmachine__media_sheet,mcp__cutmachine__query_project_archive,mcp__cutmachine__list_motifs,mcp__cutmachine__get_procedure
+```
+
+**Phase 1** — SKILL.md, phases.md, mots-et-bornes.md, pilotage.md.
+
+```text
+select:mcp__cutmachine__analyze_speech_onset,mcp__cutmachine__analyze_shot_quality,mcp__cutmachine__transcribe_media,mcp__cutmachine__get_task,mcp__cutmachine__align_words,mcp__cutmachine__analyze_hesitations,mcp__cutmachine__analyze_speakers,mcp__cutmachine__list_speakers,mcp__cutmachine__list_source_words,mcp__cutmachine__measure_audio_offset,mcp__cutmachine__sync_audio
+```
+
+**Phase 2** — SKILL.md, phases.md, brief.md, mots-et-bornes.md.
+
+```text
+select:mcp__cutmachine__list_source_words,mcp__cutmachine__list_speech_blocks,mcp__cutmachine__inspect_speech_selection,mcp__cutmachine__get_timeline_transcript,mcp__cutmachine__list_motifs
+```
+
+**Phase 3** — SKILL.md, phases.md, mots-et-bornes.md, pilotage.md, resserrement-et-finition.md.
+
+```text
+select:mcp__cutmachine__list_source_words,mcp__cutmachine__list_speech_blocks,mcp__cutmachine__create_interview_short,mcp__cutmachine__trim_boundary_air,mcp__cutmachine__tighten_pauses,mcp__cutmachine__close_junction_air,mcp__cutmachine__list_speech_onsets,mcp__cutmachine__ripple_trim,mcp__cutmachine__roll_edit,mcp__cutmachine__remove_words,mcp__cutmachine__remove_source_ranges,mcp__cutmachine__list_disfluencies,mcp__cutmachine__clean_disfluencies,mcp__cutmachine__list_timeline_words,mcp__cutmachine__transcribe_timeline,mcp__cutmachine__get_timeline_transcript,mcp__cutmachine__prepare_edit_plan,mcp__cutmachine__apply_edit_plan,mcp__cutmachine__discard_edit_plan,mcp__cutmachine__get_task,mcp__cutmachine__begin_intervention,mcp__cutmachine__end_intervention
+```
+
+**Phase 4** — SKILL.md, phases.md, plans-de-coupe.md, couleur-et-export.md, sous-titres.md, livraison.md.
+
+```text
+select:mcp__cutmachine__list_stable_windows,mcp__cutmachine__read_frame,mcp__cutmachine__contact_sheet,mcp__cutmachine__insert_clip,mcp__cutmachine__paste_clips,mcp__cutmachine__set_clip_framing,mcp__cutmachine__add_motion_template,mcp__cutmachine__place_motion_clip,mcp__cutmachine__conform_color_management,mcp__cutmachine__propose_grade,mcp__cutmachine__add_caption_style,mcp__cutmachine__generate_captions,mcp__cutmachine__check_caption_legibility,mcp__cutmachine__check_timeline,mcp__cutmachine__review_cuts,mcp__cutmachine__inspect_cut,mcp__cutmachine__add_marker,mcp__cutmachine__analyze_shot_quality,mcp__cutmachine__analyze_timeline_audio,mcp__cutmachine__export_timeline,mcp__cutmachine__get_task,mcp__cutmachine__begin_intervention,mcp__cutmachine__end_intervention
+```
+
 ## Le fichier d'état
 
 **Où.** À côté du paquet, jamais dedans :
@@ -100,7 +145,8 @@ consigne coordonne :
 
 La consigne d'un sous-agent tient en cinq points : le chemin du fichier
 d'état ; le numéro de la phase ; les fichiers du skill à lire, `SKILL.md`
-compris (par le dépôt, ou par `get_procedure` hors du dépôt) ; « donne
+compris (par le dépôt, ou par `get_procedure` hors du dépôt), avec la
+requête `ToolSearch` de la phase ([plus haut](#charger-dun-coup-ce-que-la-phase-demande)) ; « donne
 `timeline_id` à chaque appel » ; « écris l'état, puis réponds en moins de
 300 mots : ce qui est fait, ce qui a coûté, ce qui reste ». Le sous-agent
 utilise le même serveur et le projet déjà ouvert : il ne le rouvre pas.

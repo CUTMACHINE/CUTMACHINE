@@ -704,6 +704,30 @@ public:
     Evaluator(const Evaluator&) = delete;
     Evaluator& operator=(const Evaluator&) = delete;
 
+    // MW9 -- the fonts of this composition and of every composition its
+    // instances may show, handed over before any text is laid out: a face
+    // an instance brings is then there before this composition's texts
+    // choose theirs, whichever order the tree measures them in.
+    bool UseFonts() {
+        std::vector<std::string> directories;
+        const auto add = [&directories](const MotionComposition& composition) {
+            for (const std::string& directory : composition.font_directories) {
+                if (std::find(directories.begin(), directories.end(),
+                              directory) == directories.end()) {
+                    directories.push_back(directory);
+                }
+            }
+        };
+        add(composition_);
+        if (context_.library != nullptr) {
+            for (const auto& entry : context_.library->compositions) {
+                add(entry.second);
+            }
+        }
+        return directories.empty() ||
+               measurer_.UseFontDirectories(directories, error_);
+    }
+
     bool Run(const Value& overrides, int64_t frame, MotionFrame& output) {
         return RunAt(overrides, Frames{frame, 1}, frame, output);
     }
@@ -717,7 +741,7 @@ public:
                         "frame must lie in [0, " +
                             std::to_string(composition_.duration) + ")");
         }
-        if (!ResolveProps(overrides)) {
+        if (!UseFonts() || !ResolveProps(overrides)) {
             return false;
         }
 
@@ -753,7 +777,9 @@ public:
 
     // REM2 -- an instance's composition at `local`, a frame of its own
     // cadence that may be a fraction; `props` are the instance's values,
-    // already checked against this composition's props.
+    // already checked against this composition's props. Its fonts were
+    // handed over by the outer evaluation, which reaches the same library
+    // (UseFonts).
     bool RunInstance(const Frames& local, const Value& props,
                      MotionEvaluatedNode& root) {
         if (!ResolveProps(props)) {
@@ -3400,8 +3426,15 @@ void DumpText(const MotionEvaluatedNode& node, std::string& out) {
     const MotionTextStyle& style = node.text_style;
     out += ",\"text\":{\"content\":" + Quote(node.text) +
            ",\"fontFamily\":" + Quote(style.font_family) +
-           ",\"fontWeight\":" + Number(style.font_weight) +
-           ",\"fontSize\":" + Number(style.font_size) +
+           ",\"fontWeight\":" + Number(style.font_weight);
+    // MW8 -- written only when the face drawn stands at another weight, so
+    // that every frame dumped before keeps its bytes.
+    const int drawn = node.text_layout.drawn_weight;
+    if (drawn != 0 &&
+        drawn != static_cast<int>(std::lround(style.font_weight))) {
+        out += ",\"fontWeightDrawn\":" + std::to_string(drawn);
+    }
+    out += ",\"fontSize\":" + Number(style.font_size) +
            ",\"lineHeight\":" + Number(style.line_height) +
            ",\"letterSpacing\":" + Number(style.letter_spacing);
     if (style.word_spacing != 0.0) {
@@ -3844,6 +3877,11 @@ bool MotionMeasurer::MediaSound(const std::string& src,
     return false;
 }
 
+bool MotionMeasurer::UseFontDirectories(
+    const std::vector<std::string>& /*directories*/, MotionError& /*error*/) {
+    return true;
+}
+
 bool MotionMeasurer::NumericVariantChanges(const std::string& text,
                                            const MotionTextStyle& style) {
     return (!style.numeric_figures.empty() || !style.numeric_spacing.empty()) &&
@@ -3960,6 +3998,107 @@ bool BindMotionInstance(const MotionComposition& composition,
     Evaluator evaluator(composition, measurer, error, MotionEvaluationContext{},
                         {});
     return evaluator.BindInstance(props, out);
+}
+
+namespace {
+
+void CollectWeights(const MotionEvaluatedNode& node, int64_t frame,
+                    std::vector<MotionWeightSubstitution>& found) {
+    const int drawn = node.text_layout.drawn_weight;
+    const int asked =
+        static_cast<int>(std::lround(node.text_style.font_weight));
+    if (node.type == MotionNodeType::Text && !node.text_layout.lines.empty() &&
+        drawn != 0 && drawn != asked) {
+        const MotionTextStyle& style = node.text_style;
+        const auto same = [&](const MotionWeightSubstitution& known) {
+            return known.uid == node.uid && known.node_id == node.id &&
+                   (!node.uid.empty() || known.path == node.path) &&
+                   known.family == style.font_family &&
+                   known.italic == style.italic && known.asked == asked &&
+                   known.drawn == drawn;
+        };
+        const auto known = std::find_if(found.begin(), found.end(), same);
+        if (known != found.end()) {
+            known->first_frame = std::min(known->first_frame, frame);
+            known->last_frame = std::max(known->last_frame, frame);
+        } else {
+            MotionWeightSubstitution substitution;
+            substitution.node_id = node.id;
+            substitution.uid = node.uid;
+            substitution.path = node.path;
+            substitution.text = node.text;
+            substitution.family = style.font_family;
+            substitution.italic = style.italic;
+            substitution.asked = asked;
+            substitution.drawn = drawn;
+            substitution.first_frame = frame;
+            substitution.last_frame = frame;
+            found.push_back(std::move(substitution));
+        }
+    }
+    for (const MotionEvaluatedNode& child : node.instance_root) {
+        CollectWeights(child, frame, found);
+    }
+    for (const MotionEvaluatedNode& child : node.children) {
+        CollectWeights(child, frame, found);
+    }
+}
+
+}  // namespace
+
+void CollectMotionWeightSubstitutions(
+    const MotionFrame& frame, std::vector<MotionWeightSubstitution>& found) {
+    CollectWeights(frame.root, frame.frame, found);
+}
+
+Value MotionWeightSubstitutionsValue(
+    const std::vector<MotionWeightSubstitution>& found) {
+    Value list = Value::MakeArray();
+    for (const MotionWeightSubstitution& substitution : found) {
+        Value entry = Value::MakeObject();
+        if (!substitution.node_id.empty()) {
+            entry.Set("node", Value::MakeString(substitution.node_id));
+        }
+        if (!substitution.uid.empty()) {
+            entry.Set("uid", Value::MakeString(substitution.uid));
+        }
+        if (substitution.node_id.empty() && substitution.uid.empty()) {
+            entry.Set("path", Value::MakeString(substitution.path));
+        }
+        entry.Set("text", Value::MakeString(substitution.text));
+        entry.Set("family", Value::MakeString(substitution.family));
+        if (substitution.italic) {
+            entry.Set("italic", Value::MakeBool(true));
+        }
+        entry.Set("asked", Value::MakeInt(substitution.asked));
+        entry.Set("drawn", Value::MakeInt(substitution.drawn));
+        entry.Set("first_frame", Value::MakeInt(substitution.first_frame));
+        entry.Set("last_frame", Value::MakeInt(substitution.last_frame));
+        list.Push(std::move(entry));
+    }
+    return list;
+}
+
+std::string DescribeMotionWeightSubstitutions(
+    const std::vector<MotionWeightSubstitution>& found) {
+    std::string text;
+    for (size_t index = 0; index < found.size(); ++index) {
+        if (index == 3) {
+            text += "; and " + std::to_string(found.size() - index) + " more";
+            break;
+        }
+        const MotionWeightSubstitution& substitution = found[index];
+        text += index == 0 ? "" : "; ";
+        text += "'" + substitution.text + "'";
+        if (!substitution.node_id.empty()) {
+            text += " (node " + substitution.node_id + ")";
+        }
+        text += " asks " + substitution.family + " " +
+                std::to_string(substitution.asked) +
+                (substitution.italic ? " italic" : "") + " and is drawn at " +
+                std::to_string(substitution.drawn);
+    }
+    return text;
 }
 
 std::string DumpMotionFrame(const MotionFrame& frame) {

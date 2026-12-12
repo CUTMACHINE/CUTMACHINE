@@ -7,7 +7,10 @@ test. The module is `tests/golden_image.h` (taken from FilmCraft,
 `crates/testkit/src/golden.rs`, MIT or Apache-2.0); it tests itself in
 `cutmachine_golden_image_tests`, and is used today for the motion effects
 (blur, drop shadow, glow, displacement; grain, goo and slices from MA7) in
-`cutmachine_motion_parity_tests`.
+`cutmachine_motion_parity_tests`, and for the shapes of the interface's
+display list drawn on the GPU (rounded rectangle, pill, clip, border:
+`ui_shapes_*`)
+in `cutmachine_ui_shapes_render_tests`.
 
 ## Using it
 

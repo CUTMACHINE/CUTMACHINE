@@ -650,6 +650,30 @@ bool FieldEdit(const Field& field, const std::string& typedText,
     return Refuse(messageFr, "Ce champ ne prend pas de valeur.");
 }
 
+bool FieldScrub(const Field& field, ui::scrub::Spec& spec, double& start) {
+    if (field.kind != FieldKind::Number && field.kind != FieldKind::Integer) {
+        return false;
+    }
+    spec.min = field.min;
+    spec.max = field.max;
+    spec.step =
+        field.kind == FieldKind::Number && field.step > 0.0 ? field.step : 1.0;
+    double shown = 0.0;
+    if (ReadNumber(field.value, shown)) {
+        start = shown;
+    } else {
+        start = field.min.value_or(0.0);
+    }
+    return true;
+}
+
+std::string FieldScrubText(const Field& field, double value) {
+    if (field.kind == FieldKind::Integer) {
+        return std::to_string(std::llround(value));
+    }
+    return MotionKitNumber(value, field.step).Dump();
+}
+
 std::vector<MotionKitEdit> WithBrandFormat(const mcp_json::Value& kitFile,
                                            std::vector<MotionKitEdit> edits) {
     const Value* format = kitFile.Find("format");

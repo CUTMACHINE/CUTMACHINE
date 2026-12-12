@@ -16,7 +16,8 @@ ce qu'elle lui a confié, il le décide seul. Cinq gestes en découlent :
   deux ou trois questions : la suite de ce fichier.
 - **Avant de reprendre un montage, lis ses marqueurs** (`describe`,
   `only: ["markers"]`) et dis dans le compte rendu ce que tu as fait de
-  chacun ; pour demander un regard, pose un marqueur `question`.
+  chacun ; pour demander un regard, pose un marqueur `question`. Des
+  retours sur une version livrée se traitent par [retours.md](retours.md).
 - **Quand le résultat n'est pas sûr, avance sur une copie**
   (`clone_timeline`) : `undo` défait ton dernier geste, il ne sert pas à
   revenir à une version.

@@ -8,9 +8,11 @@
 #include "CanonicalHash.h"
 #include "CaptionBreakModel.h"
 #include "ClipAnimation.h"
+#include "ClipEnabled.h"
 #include "ClipSpeed.h"
 #include "ColorMeasure.h"
 #include "CutInspectionRender.h"
+#include "CutMeasure.h"
 #include "CutReview.h"
 #include "Document.h"
 #include "DocumentDelta.h"
@@ -19,6 +21,7 @@
 #include "Export.h"
 #include "FfmpegBinary.h"
 #include "FfmpegCapabilities.h"
+#include "FrameCapture.h"
 #include "IdResolver.h"
 #include "Ingest.h"
 #include "InterviewShort.h"
@@ -34,6 +37,7 @@
 #include "Procedures.h"
 #include "ProcessLauncher.h"
 #include "Project.h"
+#include "ProjectEditAnswer.h"
 #include "ProjectStorage.h"
 #include "SeparateSound.h"
 #include "SequenceFormat.h"
@@ -48,10 +52,12 @@
 #include "TimelineSheets.h"
 #include "TimelineStats.h"
 #include "TimelineTranscription.h"
+#include "TimelineWords.h"
 #include "TranscriptAlignment.h"
 #include "Transcription.h"
 #include "Ulid.h"
 #include "WordAlignment.h"
+#include "WordBoundaries.h"
 #include "WorkCounters.h"
 
 #include <fcntl.h>
@@ -124,7 +130,6 @@ MediaRate PresentationRate(const Document& document) {
 //   Document::version        the file format, not the edit
 //   DocumentSource::path     shown as `file`; the library has the full path
 //   ClipEffect::id           set_clip_effects assigns new IDs on every call
-//   LibraryMedia::proxy_path derived and local to the machine
 //   Document::compositions   project-wide, not the timeline: read by
 //                            --describe-compositions and the MCP tools
 //                            list_motion_compositions and
@@ -135,7 +140,7 @@ static_assert(AggregateMemberCount<DocumentSequence>::value == 11,
               "DocumentSequence gained a member: describe it or say why not");
 static_assert(AggregateMemberCount<DocumentTrack>::value == 9,
               "DocumentTrack gained a member: describe it or say why not");
-static_assert(AggregateMemberCount<DocumentClip>::value == 26,
+static_assert(AggregateMemberCount<DocumentClip>::value == 28,
               "DocumentClip gained a member: describe it or say why not");
 // R1 -- docs/roadmap/REEL-2026-09.md. What set_clip_framing sets, read back
 // by WriteClipSettings below; a member added here is a compile error until
@@ -169,7 +174,7 @@ static_assert(AggregateMemberCount<DocumentMarker>::value == 6,
 // color_input in the library, beside the tags it was read from. PL4 --
 // shots as their count, described_shots: search_shots reads them whole.
 // GN3 -- generation in the library, on a media a service made.
-static_assert(AggregateMemberCount<LibraryMedia>::value == 28,
+static_assert(AggregateMemberCount<LibraryMedia>::value == 27,
               "LibraryMedia gained a member: describe it or say why not");
 static_assert(AggregateMemberCount<DocumentBin>::value == 3,
               "DocumentBin gained a member: describe it or say why not");
@@ -347,6 +352,12 @@ void WriteClipSettings(std::ostringstream& output, const DocumentClip& clip) {
         WriteExactTime(output, clip.audio_fade_in);
         output << ",\"fade_out\":";
         WriteExactTime(output, clip.audio_fade_out);
+        // Issue #398 -- a curve only when it is not the linear default, so
+        // the description of a clip without one keeps its bytes.
+        if (clip.audio_fade_in_curve == AudioFadeCurve::EqualPower)
+            output << ",\"fade_in_curve\":\"equal_power\"";
+        if (clip.audio_fade_out_curve == AudioFadeCurve::EqualPower)
+            output << ",\"fade_out_curve\":\"equal_power\"";
         output << '}';
     }
 }
@@ -927,16 +938,34 @@ int ProjectArchiveMaintenanceCommand(const std::vector<std::string>& arguments,
     // DEC44 -- the copy names no project: the archive and its folder are
     // the machine's.
     const bool copying = tool == "backup_project_archive";
+    // DB4 -- nor does a restore: it writes a new package.
+    const bool restoring = tool == "restore_project_archive";
+    const bool keepProjectId = restoring && !arguments.empty() &&
+                               arguments.back() == "--keep-project-id";
     if ((importing && (arguments.size() < 2 || arguments.size() > 101)) ||
         (copying && !arguments.empty()) ||
-        (!importing && !copying && arguments.size() != 1)) {
+        (restoring && arguments.size() != (keepProjectId ? 4u : 3u)) ||
+        (!importing && !copying && !restoring && arguments.size() != 1)) {
         return FailCliCommand("ValidationFailed", "invalid archive arguments",
                               output, 2);
     }
     Value args = Value::MakeObject();
     std::error_code pathError;
     std::string projectPath;
-    if (importing) {
+    if (restoring) {
+        const auto database =
+            std::filesystem::absolute(arguments[0], pathError);
+        const auto destination =
+            pathError ? std::filesystem::path()
+                      : std::filesystem::absolute(arguments[2], pathError);
+        if (pathError) {
+            return FailCliCommand("IoError", pathError.message(), output, 1);
+        }
+        args.Set("database", Value::MakeString(database.string()));
+        args.Set("snapshot_id", Value::MakeString(arguments[1]));
+        args.Set("destination", Value::MakeString(destination.string()));
+        args.Set("keep_project_id", Value::MakeBool(keepProjectId));
+    } else if (importing) {
         const auto database =
             std::filesystem::absolute(arguments[0], pathError);
         if (pathError) {
@@ -958,7 +987,7 @@ int ProjectArchiveMaintenanceCommand(const std::vector<std::string>& arguments,
         projectPath = ProjectPathOfPackage(arguments[0]);
     }
     ProjectSessionLock lock;
-    if (!importing && !copying &&
+    if (!importing && !copying && !restoring &&
         !LockProjectForCliWriter(projectPath, lock, output)) {
         return 1;
     }
@@ -1176,6 +1205,8 @@ bool CliCommandWritesProject(const std::vector<std::string>& arguments) {
         "--trim-boundary-air", "--close-junction-air", "--import-resolve",
         "--transcribe", "--transcribe-timeline", "--shot-quality",
         "--speech-onset",
+        // REFERENCE-2026-11 RF3: its cache, and the beats of the sound.
+        "--measure-cuts",
         // SYNCHRO-2026-10 SY2.
         "--sync-audio", "--sync-audio-clip", "--import-resolve-timeline",
         "--align-words"};
@@ -1605,6 +1636,11 @@ std::string MediaTaskFailure(const MediaTaskSnapshot& task,
     return what + ' ' + (task.error.empty() ? "cancelled" : task.error);
 }
 
+// How many rushes a batch of Whisper work holds, as the task bar says it.
+std::string CountedMedia(size_t count) {
+    return std::to_string(count) + (count == 1 ? " média" : " médias");
+}
+
 }  // namespace
 
 int TranscribeTimelineCommand(const std::string& projectPath,
@@ -1915,7 +1951,7 @@ int TranscribeMediaCommand(const std::string& projectPath,
         std::string batchError;
         const MediaTaskSnapshot task = RunCommandMediaTask(
             runner, MediaTaskKind::Transcription,
-            "Whisper " + std::to_string(jobs.size()) + " media",
+            "Whisper " + CountedMedia(jobs.size()),
             [&jobs, &outcomes, &batchError, &choice, &resolved, &profile,
              &hesitationsModel](MediaTaskContext& context,
                                 std::string& taskError) {
@@ -2057,8 +2093,7 @@ int TranscribeMediaCommand(const std::string& projectPath,
         std::string batchError;
         const MediaTaskSnapshot task = RunCommandMediaTask(
             runner, MediaTaskKind::Transcription,
-            "Whisper " + std::to_string(plainJobs.size()) +
-                " media sans verbatim",
+            "Whisper " + CountedMedia(plainJobs.size()) + " sans verbatim",
             [&plainJobs, &plainOutcomes, &batchError, plainSettings](
                 MediaTaskContext& context, std::string& taskError) {
                 const bool started =
@@ -2167,10 +2202,9 @@ int TranscribeMediaCommand(const std::string& projectPath,
         std::string batchError;
         const MediaTaskSnapshot task = RunCommandMediaTask(
             runner, MediaTaskKind::Transcription,
-            "Whisper " + std::to_string(ellipsisJobs.size()) +
-                (verbatimRedo ? " media sans points de suspension"
-                              : " media sans points de suspension ni "
-                                "verbatim"),
+            "Whisper " + CountedMedia(ellipsisJobs.size()) +
+                (verbatimRedo ? " sans points de suspension"
+                              : " sans points de suspension ni verbatim"),
             [&ellipsisJobs, &ellipsisOutcomes, &batchError, ellipsisSettings](
                 MediaTaskContext& context, std::string& taskError) {
                 const bool started = GenerateAudioTranscripts(
@@ -2409,7 +2443,8 @@ int TranscribeMediaCommand(const std::string& projectPath,
 int AnalyzeShotQualityCommand(const std::string& projectPath,
                               const std::string& mediaId, std::string& output,
                               const MediaTaskRunner& runner,
-                              const Project* stored) {
+                              const Project* stored,
+                              const std::vector<ShotQualityRange>& ranges) {
     Project parsed;
     std::string error;
     if (stored == nullptr && !LoadStoredProject(projectPath, parsed, error)) {
@@ -2443,12 +2478,42 @@ int AnalyzeShotQualityCommand(const std::string& projectPath,
     input = input.lexically_normal();
     const std::filesystem::path reportPath =
         base / ".cutmachine" / "shotquality" / (mediaId + ".json");
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. Ranges are checked here, not
+    // an hour into a batch: each inside the source, none empty.
+    for (size_t index = 0; index < ranges.size(); ++index) {
+        const ShotQualityRange& range = ranges[index];
+        const std::string field = "ranges[" + std::to_string(index) + "]";
+        if (range.source_in.rate <= 0 || range.duration.rate <= 0 ||
+            range.source_in.value < 0 || range.duration.value <= 0) {
+            output = ErrorJson(EditError::ValidationFailed,
+                               field +
+                                   " needs a source_in at or after 0 and "
+                                   "a positive duration");
+            return 1;
+        }
+        if (source->duration.value > 0 &&
+            source->duration < range.source_in.add(range.duration)) {
+            std::string detail = field;
+            detail += " ends past the end of media '";
+            detail += mediaId;
+            detail += '\'';
+            output = ErrorJson(EditError::ValidationFailed, detail);
+            return 1;
+        }
+    }
     // IA5 -- through the runner, as the transcriptions: a background MCP
     // task has to be able to stop this decode from outside.
+    ShotQualityRangeOutcome outcome;
     const MediaTaskSnapshot task = RunCommandMediaTask(
         runner, MediaTaskKind::ShotQuality, "Analyse image " + media->filename,
-        [input, reportPath, mediaId, duration = source->duration](
-            MediaTaskContext& context, std::string& taskError) {
+        [input, reportPath, mediaId, duration = source->duration, &ranges,
+         &outcome](MediaTaskContext& context, std::string& taskError) {
+            if (!ranges.empty()) {
+                return GenerateShotQualityRanges(
+                    input.string(), reportPath.string(), mediaId, duration,
+                    ranges, ShotQualitySettings{}, context, taskError,
+                    &outcome);
+            }
             return GenerateShotQuality(input.string(), reportPath.string(),
                                        mediaId, duration, ShotQualitySettings{},
                                        context, taskError);
@@ -2461,13 +2526,103 @@ int AnalyzeShotQualityCommand(const std::string& projectPath,
     ShotQualityReport report;
     std::string loadError;
     const bool loaded = LoadShotQuality(reportPath.string(), report, loadError);
-    output =
-        "{\"ok\":true,\"media_id\":\"" + mcp_json::EscapeJsonString(mediaId) +
-        "\",\"path\":\"" + mcp_json::EscapeJsonString(reportPath.string()) +
-        "\",\"samples\":" + std::to_string(loaded ? report.samples.size() : 0) +
-        ",\"median_sharpness\":" +
-        std::to_string(loaded ? report.median_sharpness : 0) + "}\n";
+    std::ostringstream json;
+    json << "{\"ok\":true,\"media_id\":\""
+         << mcp_json::EscapeJsonString(mediaId) << "\",\"path\":\""
+         << mcp_json::EscapeJsonString(reportPath.string())
+         << "\",\"samples\":" << (loaded ? report.samples.size() : 0)
+         << ",\"median_sharpness\":" << (loaded ? report.median_sharpness : 0);
+    if (!ranges.empty()) {
+        // Each stretch from its first sample to its last, in source time on
+        // the analysis grid (4 samples a second), as list_shot_quality and
+        // list_stable_windows give what a cache measured.
+        const int32_t rate =
+            static_cast<int32_t>(loaded ? report.samples_per_second : 0);
+        const auto writeSpans = [&](const std::vector<ShotQualitySpan>& spans) {
+            json << '[';
+            for (size_t index = 0; index < spans.size() && rate > 0; ++index) {
+                json << (index > 0 ? "," : "") << "{\"start\":";
+                WriteExactTime(json, {spans[index].first, rate});
+                json << ",\"end\":";
+                WriteExactTime(json, {spans[index].end - 1, rate});
+                json << '}';
+            }
+            json << ']';
+        };
+        json << ",\"complete\":"
+             << (loaded && report.complete ? "true" : "false")
+             << ",\"decoded\":";
+        writeSpans(outcome.decoded);
+        json << ",\"measured\":";
+        writeSpans(loaded ? ShotQualityCoverage(report)
+                          : std::vector<ShotQualitySpan>{});
+    }
+    json << "}\n";
+    output = json.str();
     return 0;
+}
+
+int AnalyzeTimelineShotQualityCommand(const std::string& projectPath,
+                                      const std::string& timelineId,
+                                      const RationalTime& margin,
+                                      std::string& output,
+                                      const MediaTaskRunner& runner) {
+    Project project;
+    std::string error;
+    if (!LoadStoredProject(projectPath, project, error)) {
+        output = ErrorJson(EditError::ParseError, error);
+        return 1;
+    }
+    if (!timelineId.empty() && project.FindTimeline(timelineId) == nullptr) {
+        output = ErrorJson(EditError::UnknownSequence,
+                           "unknown timeline_id '" + timelineId + "'");
+        return 1;
+    }
+    const Document document = timelineId.empty()
+                                  ? project.MakeActiveDocument()
+                                  : project.MakeDocument(timelineId);
+    std::vector<ShotQualityMediaRanges> plan;
+    if (!PlanTimelineShotQualityRanges(document, margin, plan, error)) {
+        output = ErrorJson(EditError::ValidationFailed, error);
+        return 1;
+    }
+    // The entries of the MCP tool's batch (RunAnalysisBatch): the rush's
+    // answer, or its failure's detail.
+    mcp_json::Value results = mcp_json::Value::MakeArray();
+    int64_t analyzed = 0;
+    int64_t failed = 0;
+    for (const ShotQualityMediaRanges& media : plan) {
+        std::string one;
+        const int result = AnalyzeShotQualityCommand(
+            projectPath, media.media_id, one, runner, &project, media.ranges);
+        mcp_json::Value parsed;
+        std::string parseError;
+        mcp_json::Value::Parse(one, parsed, parseError);
+        mcp_json::Value entry = mcp_json::Value::MakeObject();
+        entry.Set("media_id", mcp_json::Value::MakeString(media.media_id));
+        entry.Set("ok", mcp_json::Value::MakeBool(result == 0));
+        if (result == 0) {
+            entry.Set("result", std::move(parsed));
+            ++analyzed;
+        } else {
+            const mcp_json::Value* detail =
+                parsed.IsObject() ? parsed.Find("detail") : nullptr;
+            entry.Set("error", mcp_json::Value::MakeString(
+                                   detail != nullptr && detail->IsString()
+                                       ? detail->AsString()
+                                       : one));
+            ++failed;
+        }
+        results.Push(std::move(entry));
+    }
+    mcp_json::Value root = mcp_json::Value::MakeObject();
+    root.Set("ok", mcp_json::Value::MakeBool(failed == 0));
+    root.Set("timeline_id", mcp_json::Value::MakeString(document.sequence.id));
+    root.Set("analyzed", mcp_json::Value::MakeInt(analyzed));
+    root.Set("failed", mcp_json::Value::MakeInt(failed));
+    root.Set("results", std::move(results));
+    output = root.Dump() + "\n";
+    return failed == 0 ? 0 : 1;
 }
 
 // F1.6 -- source identity, media path and cache ownership are resolved in
@@ -2865,6 +3020,102 @@ int IsolatedFramesCommand(const std::string& projectPath,
     return 0;
 }
 
+// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md.
+int MeasureCutsCommand(const std::string& projectPath,
+                       const std::string& mediaId, std::string& output,
+                       const MediaTaskRunner& runner, const Project* stored) {
+    Project parsed;
+    std::string error;
+    if (stored == nullptr && !LoadStoredProject(projectPath, parsed, error)) {
+        output = ErrorJson(EditError::ParseError, error);
+        return 1;
+    }
+    const Project& project = stored != nullptr ? *stored : parsed;
+    const auto media = std::find_if(
+        project.rushes.begin(), project.rushes.end(),
+        [&](const LibraryMedia& item) { return item.id == mediaId; });
+    const auto source = std::find_if(
+        project.sources.begin(), project.sources.end(),
+        [&](const DocumentSource& item) { return item.id == mediaId; });
+    if (media == project.rushes.end() || source == project.sources.end()) {
+        output = ErrorJson(EditError::UnknownMedia,
+                           "unknown media_id '" + mediaId + "'");
+        return 1;
+    }
+    if (!media->has_video) {
+        output = ErrorJson(
+            EditError::InvalidOperation,
+            "media_id '" + mediaId + "' has no picture to measure the cuts of");
+        return 1;
+    }
+    const std::filesystem::path base =
+        std::filesystem::absolute(projectPath).parent_path();
+    std::filesystem::path input(media->path);
+    if (input.is_relative()) input = base / input;
+    input = input.lexically_normal();
+    std::error_code sizeError;
+    const int64_t fileSize =
+        static_cast<int64_t>(std::filesystem::file_size(input, sizeError));
+    if (sizeError) {
+        output = ErrorJson(EditError::IoError,
+                           "source media is missing: " + input.string());
+        return 1;
+    }
+    const std::filesystem::path cachePath =
+        base / ".cutmachine" / "cuts" / (mediaId + ".json");
+    const std::filesystem::path beatsPath =
+        base / ".cutmachine" / "beats" / (mediaId + ".beats");
+    // The report of this file, measured once; a cache of another build's
+    // format, or of another file (the media relinked), is measured again.
+    std::string report;
+    if (ReadCutMeasureCache(cachePath.string(), fileSize, report)) {
+        output = report + "\n";
+        return 0;
+    }
+    CutMeasureMedia measured;
+    measured.path = input.string();
+    // The rate the source is counted at: the grid read_frame and a clip's
+    // source_in number frames on (SourceGrid.h).
+    measured.rate = source->rate.num > 0 ? source->rate : media->rate;
+    const bool turned = media->rotation_degrees % 180 != 0;
+    measured.width = turned ? media->height : media->width;
+    measured.height = turned ? media->width : media->height;
+    measured.has_audio = media->has_audio;
+    measured.duration = source->duration;
+    // IA5 -- through the runner, as the other analyses; the task writes the
+    // cache, and the answer is read back from it.
+    const MediaTaskSnapshot task = RunCommandMediaTask(
+        runner, MediaTaskKind::CutMeasure, "Découpage " + media->filename,
+        [mediaId, measured, beatsPath, cachePath, fileSize](
+            MediaTaskContext& context, std::string& taskError) {
+            std::string measuredReport;
+            if (!MeasureCuts(mediaId, measured, beatsPath.string(),
+                             CutMeasureSettings{}, context, measuredReport,
+                             taskError))
+                return false;
+            std::error_code directoryError;
+            std::filesystem::create_directories(cachePath.parent_path(),
+                                                directoryError);
+            std::filesystem::remove(cachePath, directoryError);
+            return WriteDurableFile(
+                cachePath, CutMeasureCacheContents(measuredReport, fileSize),
+                taskError);
+        });
+    if (task.state != MediaTaskState::Succeeded) {
+        output = ErrorJson(EditError::IoError,
+                           MediaTaskFailure(task, "cut measure"));
+        return 1;
+    }
+    if (!ReadCutMeasureCache(cachePath.string(), fileSize, report)) {
+        output = ErrorJson(EditError::IoError,
+                           "unable to read the cut measure just written: " +
+                               cachePath.string());
+        return 1;
+    }
+    output = report + "\n";
+    return 0;
+}
+
 int TimelineStatsCommand(const std::string& projectPath, std::string& output,
                          const std::string& timelineId) {
     Project project;
@@ -2888,6 +3139,139 @@ int TimelineStatsCommand(const std::string& projectPath, std::string& output,
     }
     output = "{\"ok\":true,\"stats\":" + SerializeTimelineStats(stats) + "}\n";
     return 0;
+}
+
+// GF1 to GF5, RT1 -- the words of every source an audio clip plays, from
+// the stored project's caches (those list_timeline_words reads over MCP),
+// projected onto the montage: what check_timeline and review_cuts read.
+static bool LoadCliTimelineWords(const std::filesystem::path& package,
+                                 const Document& document,
+                                 CutReviewWords& words, std::string& error) {
+    words = CutReviewWords{};
+    const std::filesystem::path cache = package / ".cutmachine";
+    std::map<Ulid, std::string> unreadable;
+    const SpeechOnsetThresholds thresholds;
+    const WordBoundaryRules rules;
+    for (const DocumentTrack& track : document.sequence.tracks) {
+        if (!AudioTrackIsHeard(document.sequence, track)) {
+            continue;
+        }
+        for (const DocumentClip& clip : track.clips) {
+            if (!ClipIsHeard(clip)) {
+                continue;
+            }
+            if (words.sources.count(clip.source_id) != 0 ||
+                unreadable.count(clip.source_id) != 0)
+                continue;
+            TimelineWordSource source;
+            std::string detail;
+            if (!LoadSourceWords(cache, clip.source_id, source.transcript,
+                                 detail)) {
+                unreadable[clip.source_id] = detail;
+                continue;
+            }
+            std::string envelopeError;
+            source.has_envelope = LoadSpeechOnset(
+                (cache / "speechonset" / (clip.source_id + ".json")).string(),
+                source.envelope, envelopeError);
+            if (!ResolveWordBoundaries(
+                    source.transcript,
+                    source.has_envelope ? &source.envelope : nullptr,
+                    thresholds, rules, source.boundaries, error)) {
+                error = "source '" + clip.source_id + "': " + error;
+                return false;
+            }
+            words.sources[clip.source_id] = std::move(source);
+        }
+    }
+    if (!ResolveTimelineWords(document, words.sources, words.clips, error))
+        return false;
+    words.measured = true;
+    words.unreadable.assign(unreadable.begin(), unreadable.end());
+    return true;
+}
+
+// GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. What check_timeline
+// reads beside the document, from the stored project: the words of every
+// source an audio clip plays (the caches list_timeline_words reads over
+// MCP), and a print of every visible shot, rendered as read_frame renders
+// it. Only what the policy names is measured.
+static bool MeasureCheckContent(const std::string& projectPath,
+                                const Document& document,
+                                const TimelinePolicy& policy,
+                                TimelineContentMeasures& content,
+                                std::string& error) {
+    const std::filesystem::path package =
+        std::filesystem::absolute(projectPath).parent_path();
+    if (PolicyReadsWords(policy)) {
+        CutReviewWords words;
+        if (!LoadCliTimelineWords(package, document, words, error))
+            return false;
+        content.words = words.clips;
+        content.words_measured = true;
+        content.unreadable_word_sources = words.unreadable;
+        // RT5 -- docs/roadmap/RETOURS-2026-12.md. The film's last word, its
+        // window rendered here as --review-cuts renders one.
+        if (PolicyReadsSentenceEnd(policy)) {
+            const std::filesystem::path projectFile =
+                std::filesystem::absolute(projectPath);
+            const CutInspectionRenderer render =
+                [&](const CutInspectionPlan& plan,
+                    const CutInspectionRenderSettings& settings,
+                    CutInspectionResult& result, std::string& renderError) {
+                    return RenderCutInspection(document, projectFile, plan,
+                                               settings, result, renderError);
+                };
+            content.sentence_end_measured = MeasureFilmSentenceEnd(
+                document, words, render, SentenceEndThresholds{},
+                content.sentence_end, content.sentence_end_error);
+        }
+    }
+    if (PolicyReadsShots(policy)) {
+        const ShotFrameRenderer render = [&](const TimelineVisibleShot& shot,
+                                             std::string& encoded,
+                                             std::string& detail) {
+            const LibraryMedia* media =
+                document.FindLibraryMedia(shot.source_id);
+            const DocumentSource* source = document.FindSource(shot.source_id);
+            std::filesystem::path path(
+                media != nullptr
+                    ? media->path
+                    : (source != nullptr ? source->path : std::string()));
+            if (path.empty()) {
+                detail = "no file for media '" + shot.source_id + "'";
+                return false;
+            }
+            if (path.is_relative()) path = package / path;
+            FrameCaptureSettings settings;
+            settings.color_management =
+                document.ColorManagementFor(shot.source_id);
+            settings.package_directory = package.string();
+            if (!ApplyClipFramingToCapture(document, shot.clip_id,
+                                           shot.middle_source_time, settings,
+                                           detail))
+                return false;
+            return CaptureSourceFrame(path.lexically_normal().string(),
+                                      shot.middle_source_time, settings,
+                                      encoded, detail);
+        };
+        if (!MeasureTimelineShots(document, render, content, error))
+            return false;
+    }
+    // RT2 -- docs/roadmap/RETOURS-2026-12.md. The caches the cutaways'
+    // steadiness is judged on, as list_stable_windows reads them.
+    if (PolicyReadsShotQuality(policy)) {
+        const std::filesystem::path cache = package / ".cutmachine";
+        ReadTimelineShotQuality(
+            document,
+            [&cache](const Ulid& sourceId, ShotQualityReport& report) {
+                return ReadShotQualityCache(
+                    (cache / "shotquality" / (sourceId + ".json")).string(),
+                    report);
+            },
+            content);
+    }
+    return true;
 }
 
 int CheckTimelineCommand(const std::string& projectPath,
@@ -2939,15 +3323,32 @@ int CheckTimelineCommand(const std::string& projectPath,
             return 1;
         }
         // PRD1 -- the binary FfmpegBinary.h resolves.
-        if (!MeasureDeliveredFile(document, policy, filePath, std::string(),
-                                  measures, error)) {
+        if (!MeasureDeliveredFile(
+                document, policy, filePath, std::string(), measures, error,
+                std::filesystem::absolute(projectPath).parent_path())) {
             output = ErrorJson(EditError::IoError, error);
             return 1;
         }
     }
+    TimelineContentMeasures content;
+    if (!MeasureCheckContent(projectPath, document, policy, content, error)) {
+        output = ErrorJson(EditError::ValidationFailed, error);
+        return 1;
+    }
+    // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without --file, the cartons
+    // are measured on the timeline, as the MCP tool measures them.
+    if (filePath.empty()) {
+        MeasureTimelineCaptions(
+            document, std::filesystem::absolute(projectPath).parent_path(),
+            std::string(), content);
+    }
+    // MOTION-WEB-2026-10 MW8 -- as the MCP tool measures them.
+    MeasureTimelineMotionWeights(
+        document, std::filesystem::absolute(projectPath).parent_path(),
+        content);
     TimelineCheckReport report;
     if (!CheckTimeline(document, policy, filePath.empty() ? nullptr : &measures,
-                       report, error)) {
+                       report, error, &content)) {
         output = ErrorJson(EditError::ValidationFailed, error);
         return 1;
     }
@@ -3101,6 +3502,13 @@ int ReviewCutsCommand(const std::string& projectPath,
     CutReviewRequest request;
     request.frames = frames;
     request.max_bands = maximumBands;
+    // RT1, RT5 -- docs/roadmap/RETOURS-2026-12.md. The words place the
+    // film's speech edges; without them the review says why.
+    CutReviewWords words;
+    std::string wordsError;
+    if (!LoadCliTimelineWords(projectFile.parent_path(), document, words,
+                              wordsError))
+        words = CutReviewWords{};
     bool renderFailed = false;
     const CutInspectionRenderer render =
         [&](const CutInspectionPlan& plan,
@@ -3113,7 +3521,7 @@ int ReviewCutsCommand(const std::string& projectPath,
         };
     CutReviewReport report;
     std::vector<std::string> bands;
-    if (!ReviewCuts(document, request, render, report, bands, error)) {
+    if (!ReviewCuts(document, request, render, report, bands, error, &words)) {
         output = ErrorJson(
             renderFailed ? EditError::IoError : EditError::ValidationFailed,
             error);
@@ -4761,6 +5169,20 @@ int ApplyOperationToLoadedProject(const std::string& documentPath,
         output = ErrorJson(error, message);
         return 1;
     }
+    const auto hasLegacyProxy = [](const auto& self,
+                                   const Operation& value) -> bool {
+        if (std::holds_alternative<SetMediaProxyOperation>(value)) return true;
+        if (const auto* batch = std::get_if<BatchOperation>(&value))
+            for (const auto& member : batch->operations)
+                if (self(self, member)) return true;
+        return false;
+    };
+    if (hasLegacyProxy(hasLegacyProxy, operation)) {
+        output = ErrorJson(
+            EditError::ValidationFailed,
+            "SetMediaProxy is a legacy journal entry; proxies are caches");
+        return 1;
+    }
     // What is stored, for the commit to compare with.
     const Project stored = project;
     const Ulid selectedTimeline =
@@ -4838,9 +5260,8 @@ int MutateLoadedProjectLog(
         output = ErrorJson(error, message);
         return 1;
     }
-    std::vector<Ulid> timelinesBefore;
-    for (const DocumentSequence& timeline : project.timelines)
-        timelinesBefore.push_back(timeline.id);
+    const std::vector<Ulid> timelinesBefore =
+        project_edit_answer::TimelineIds(project);
     bool changed = false;
     // MOTIF6 -- the call's motif rides on the entry the edit writes.
     if (operation)
@@ -4867,25 +5288,8 @@ int MutateLoadedProjectLog(
     }
     // ITW7 -- ROADMAP.md. add_timeline answered with a hash alone, so the
     // timeline just created could only be addressed after list_timelines.
-    // Diffed, like DocumentDelta, rather than reported by each operation.
-    mcp_json::Value created = mcp_json::Value::MakeArray();
-    mcp_json::Value removed = mcp_json::Value::MakeArray();
-    for (const DocumentSequence& timeline : project.timelines) {
-        if (std::find(timelinesBefore.begin(), timelinesBefore.end(),
-                      timeline.id) == timelinesBefore.end())
-            created.Push(mcp_json::Value::MakeString(timeline.id));
-    }
-    for (const Ulid& id : timelinesBefore) {
-        if (project.FindTimeline(id) == nullptr)
-            removed.Push(mcp_json::Value::MakeString(id));
-    }
-    output = "{\"ok\":true,\"project_hash\":\"" +
-             CanonicalHash(project.SaveToString()) + '"';
-    if (!created.AsArray().empty())
-        output += ",\"created_timeline_ids\":" + created.Dump();
-    if (!removed.AsArray().empty())
-        output += ",\"removed_timeline_ids\":" + removed.Dump();
-    output += "}\n";
+    // The window that relays an agent answers with the same writer (AX1).
+    output = project_edit_answer::ResultJson(timelinesBefore, project) + "\n";
     return 0;
 }
 

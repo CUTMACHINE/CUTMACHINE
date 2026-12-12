@@ -68,7 +68,7 @@ const std::vector<McpToolProfile>& McpToolProfiles() {
           // clip
           "set_clip_framing", "set_clip_mask", "analyze_person_matte",
           "track_subject_framing", "stabilize_clip", "set_clip_audio",
-          "set_clip_enabled",
+          "set_clip_enabled", "paste_clip_attributes",
           // picture: the cutaways and the look at a cut
           "analyze_shot_quality", "describe_shots", "inspect_cut",
           "list_stable_windows", "media_sheet", "read_frame", "review_cuts",
@@ -99,15 +99,15 @@ const std::vector<McpToolProfile>& McpToolProfiles() {
           "get_procedure", "create_project", "open_project", "ingest_media",
           "describe", "list_timelines", "add_timeline", "clone_timeline",
           "remove_timeline", "rename_timeline", "set_active_timeline",
-          "get_editor_view",
+          "choose_timeline_variant", "get_editor_view",
           // edit
           "insert_clip", "move_clip", "trim_clip", "remove_clip", "split_clip",
           "roll_edit", "ripple_trim", "split_at_interval", "slip_edit",
           "delete_gap", "edit_source_range", "paste_clips",
-          // sequence
+          // sequence: a declined format's clone keeps its locked tracks
           "add_track", "add_transition", "update_transition",
           "remove_transition", "conform_sequence", "update_sequence",
-          "add_marker",
+          "set_track_lock", "add_marker",
           // colour
           "conform_color_management", "propose_exposure", "propose_grade",
           "set_sequence_lut", "match_color",

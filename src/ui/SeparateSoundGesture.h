@@ -241,4 +241,26 @@ inline std::string OffsetText(const RationalTime& offset,
     }
 }
 
+// The status line once the recorder's sound lies under the picture. What
+// changed and how to undo it come first, the measured offset last: the line
+// is cut at its tail when it runs past the room the bar leaves it (QA of
+// 4 December 2026, `sy2-son-cale`: the offset in samples took the room and
+// « coupée. ⌘Z annule tout. » was cut). `offset` is OffsetText's;
+// `mutedTrack` names the camera sound's track the edit turned off, empty
+// when it turned none off. No closing period: an offset in samples ends
+// with « éch. ».
+inline std::string AlignedText(const std::string& offset,
+                               const std::string& mutedTrack) {
+    return std::string("Son calé sous le plan et lié") +
+           (mutedTrack.empty() ? ""
+                               : ", son caméra (" + mutedTrack + ") coupé") +
+           ". ⌘Z annule tout. Décalage " + offset;
+}
+
+// The status line when the sound already lies there, linked.
+inline std::string AlreadyAlignedText(const std::string& offset) {
+    return "Son déjà calé sous le plan et lié : rien à faire. Décalage " +
+           offset;
+}
+
 }  // namespace ui::separate_sound

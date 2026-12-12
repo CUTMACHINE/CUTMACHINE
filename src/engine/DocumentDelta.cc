@@ -160,7 +160,7 @@ DeltaClip Describe(const Placed& placed, bool created,
 // them: a clip whose sound changed read as untouched, and a clip moved and
 // re-leveled folded into a plain shift. A member added to the struct is a
 // compile error here until it is compared below.
-static_assert(AggregateMemberCount<DocumentClip>::value == 26,
+static_assert(AggregateMemberCount<DocumentClip>::value == 28,
               "DocumentClip gained a member: compare it in ClipsEqual");
 
 bool ClipsEqual(const DocumentClip& left, const DocumentClip& right) {
@@ -179,7 +179,10 @@ bool ClipsEqual(const DocumentClip& left, const DocumentClip& right) {
         left.timeline_in.compare(right.timeline_in) != 0 ||
         left.sync_reference_delta.compare(right.sync_reference_delta) != 0 ||
         left.audio_fade_in.compare(right.audio_fade_in) != 0 ||
-        left.audio_fade_out.compare(right.audio_fade_out) != 0)
+        left.audio_fade_out.compare(right.audio_fade_out) != 0 ||
+        // Issue #398 -- a fade that changed its curve is a clip that changed.
+        left.audio_fade_in_curve != right.audio_fade_in_curve ||
+        left.audio_fade_out_curve != right.audio_fade_out_curve)
         return false;
     if (left.opacity.num != right.opacity.num ||
         left.opacity.den != right.opacity.den ||

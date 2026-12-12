@@ -6,6 +6,7 @@
 
 #include "AppDelegatePrivate.h"
 #include "ResolveSend.h"
+#include "WindowCommands.h"
 
 @implementation AppDelegate (Export)
 
@@ -333,10 +334,8 @@
     save.title = @"Collecter le projet et ses médias";
     save.prompt = @"Collecter";
     save.canCreateDirectories = YES;
-    NSString* projectName =
-        [NSString stringWithUTF8String:self.state->project.name.c_str()];
-    save.nameFieldStringValue =
-        [projectName stringByAppendingString:@".cutmachine-project"];
+    save.nameFieldStringValue = CMStringFromUtf8(
+        ui::window_commands::CollectedPackageName(self.state->project.name));
     [save
         beginSheetModalForWindow:self.window
                completionHandler:^(NSModalResponse response) {
@@ -371,30 +370,12 @@
                              return;
                          }
                          finished.messageText = @"Projet portable créé";
-                         // FI12 -- docs/roadmap/FIABILITE-2026-10.md. A
-                         // journal whose rewrite could not be proven is
-                         // copied as it was: undoing there can reach the
-                         // source's files, and the person is told.
-                         const size_t verbatim =
-                             result->verbatim_histories.size();
-                         NSString* history =
-                             verbatim == 0
-                                 ? @""
-                                 : [NSString
-                                       stringWithFormat:
-                                           @"\n%zu historique%@ copié%@ tel "
-                                           @"quel : y annuler peut ramener "
-                                           @"un fichier du projet source.",
-                                           verbatim, verbatim == 1 ? @"" : @"s",
-                                           verbatim == 1 ? @"" : @"s"];
-                         finished.informativeText = [NSString
-                             stringWithFormat:
-                                 @"%llu média%@ · %.2f Go copiés\n%@%@",
-                                 static_cast<unsigned long long>(
-                                     result->media_count),
-                                 result->media_count == 1 ? @"" : @"s",
-                                 result->media_bytes / 1000000000.0,
-                                 destination, history];
+                         // DC3 -- the counts, the destination and the
+                         // journals copied as they were (FI12), as
+                         // WindowCommands.h words them.
+                         finished.informativeText = CMStringFromUtf8(
+                             ui::window_commands::CollectionSummary(
+                                 *result, destination.UTF8String ?: ""));
                          [finished
                              addButtonWithTitle:@"Révéler dans le Finder"];
                          [finished addButtonWithTitle:@"Fermer"];

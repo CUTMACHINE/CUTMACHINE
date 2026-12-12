@@ -210,6 +210,28 @@ ResolvedColorGrade ResolveColorGrade(const std::vector<ClipEffect>& effects,
 // Inspector says it of the clip it shows.
 bool ColorStackFits(const std::vector<ClipEffect>& effects, std::string& error);
 
+// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. Whether a stage changes the
+// picture, which is not whether it is there. A grading tool added from the
+// Effets tab is its stage at its neutral value, and a slider brought back to
+// its neutral leaves its stage in place: the clip carries the tool (its
+// section stays in the Inspector) without being graded, as an empty node of
+// Resolve is no grade. What says "graded" -- the timeline's badge, what an
+// EDL, OTIO, FCPXML or Resolve route counts as left behind, the export's
+// refusal of a grade on a graphic -- asks this, never the stack's size.
+//
+// Neutral is what the renderer draws as nothing, decided with it: a stage
+// ResolveColorGrade drops (a white balance at the as-shot value, a whole
+// turn of hue, wheels, curves, hue curves or a Resolve node at identity),
+// and a scalar stage whose one knob is at its registry default (a contrast
+// of 0 whatever its pivot). An unregistered stage renders nothing either.
+bool ColorStageChangesPicture(const ClipEffect& effect,
+                              const ColorGradeContext& context);
+bool ColorStackChangesPicture(const std::vector<ClipEffect>& effects,
+                              const ColorGradeContext& context);
+// The stack of `clip` in its own context (ColorGradeContextFor).
+bool ClipGradeChangesPicture(const Document& document,
+                             const DocumentClip& clip);
+
 // --- Canonical order (GR1 -- docs/roadmap/GRADE-RESOLVE-2026-10.md) -------
 //
 // A stack is an ordered list and renders in its order, whatever it is: an

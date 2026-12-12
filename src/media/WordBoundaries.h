@@ -37,6 +37,22 @@
 //          so: it is misaligned, not a place to cut.
 // Without an envelope every word keeps the aligner's frames and says so.
 //
+// MS2 -- docs/roadmap/MESURE-2026-11.md. The rules were written for NeMo,
+// whose starts landed late on silence. Scored against C-PROM's hand-checked
+// words with MFA's (MS1), the two that narrow a word -- a silent start
+// advanced to the attack, a silent end pulled back to the voice -- repaired
+// nothing and clipped 81 words at a pause: a voiceless fricative, a /ʁ/ or
+// a voiceless stop is under the voice line, so the envelope reads it as
+// silence. And inside a phrase a voiced start backed up into the previous
+// word, by 80 ms or more for 43 % of the words. So for words a forced
+// aligner placed (IsForcedAlignedTiming), on voiced words, after the rules:
+//   entry: never after the aligner's own start (TranscriptWord's
+//          `aligned_start`, else s): "aligner_start"; never before the
+//          previous word's aligned end, unless the aligner's own start is:
+//          "previous_word";
+//   exit:  never before e: "aligner_end".
+// Whisper's words keep the rules as they were.
+//
 // Read-only and pure: no filesystem, no operation. What to do with a
 // boundary stays the caller's.
 
@@ -64,11 +80,11 @@ struct WordBoundary {
     // Where to cut: in at entry_frame, out before exit_frame.
     int64_t entry_frame = 0;
     int64_t exit_frame = 0;
-    // "attack_ahead", "silence_before", "start_kept", "no_voice" or
-    // "no_envelope".
+    // "attack_ahead", "silence_before", "start_kept", "aligner_start",
+    // "previous_word", "no_voice" or "no_envelope".
     std::string entry_rule;
-    // "drop_ahead", "next_word", "voice_before", "end_kept", "no_voice" or
-    // "no_envelope".
+    // "drop_ahead", "next_word", "voice_before", "end_kept", "aligner_end",
+    // "no_voice" or "no_envelope".
     std::string exit_rule;
     // Whether any frame of [start_frame, end_frame) is voiced; true without
     // an envelope, since nothing says otherwise.

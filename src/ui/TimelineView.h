@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MarkerStyle.h"
+
 #include "Document.h"
 #include "EditLog.h"
 
@@ -385,7 +387,6 @@ constexpr double kTimelineMarkerHitSlop = 3.0;
 // The colour of a marker dropped in the window, as the document spells one.
 // Blue, as in that other program: the playhead is orange, and the document's
 // own default (#f5c542, a yellow) sits too close to it.
-inline constexpr char kTimelineMarkerEditorColor[] = "#4da3ff";
 
 // DIALOGUE-2026-10 D4 -- decided by the author on 8 October 2026: an agent
 // points at a moment ("look here") with a marker of a category kept for it,
@@ -394,8 +395,6 @@ inline constexpr char kTimelineMarkerEditorColor[] = "#4da3ff";
 // either back. Orange, apart from the editor's blue and the document's
 // yellow. A marker the editor files in this category reads as the agent's,
 // which was accepted.
-inline constexpr char kTimelineMarkerAgentCategory[] = "question";
-inline constexpr char kTimelineMarkerAgentColor[] = "#ff8a3d";
 
 // The colour a marker of `category` keeps, given the one asked (empty when
 // none was): the agent's question takes its colour, and no other category
@@ -484,7 +483,7 @@ std::optional<RationalTime> AdjacentTimelineMarker(const Document& document,
 // becomes: Document::Validate takes neither an empty name, nor a control
 // character (a pasted line break), nor more than 4096 bytes, and a note
 // refused after it was typed is a note lost.
-inline constexpr char kTimelineMarkerDefaultName[] = "Marqueur";
+
 std::string TimelineMarkerNameFromNote(const std::string& typed);
 
 // Builds the canonical blade operation. With linked selection enabled, every
@@ -702,8 +701,9 @@ TimelineTrimMode TimelineTrimModeFor(TimelinePointerTool tool,
 enum class TimelinePointerTargetKind {
     // Nothing a press takes hold of: the ruler, a gap, an empty row, the
     // space under the tracks -- or any point for the Hand and Zoom tools,
-    // which act on the view. A press there moves the playhead (and, with
-    // Select, may start a lasso).
+    // which act on the view. A press on the ruler moves the playhead; in the
+    // tracks' zone it does not, and with Select it may start a lasso
+    // (TimelinePointerTarget::lasso).
     None,
     // The zoom strip along the bottom. Its part may be None: a press there
     // still belongs to the strip, and does nothing.
@@ -720,6 +720,11 @@ enum class TimelinePointerTargetKind {
     // is the fade in, Tail the fade out. It wins over the edge and the body
     // it lies on, in the top corner where Resolve puts it.
     FadeHandle,
+    // Out of lot -- the author, 4 December 2026. An audio clip's gain line
+    // (TimelineGainLineOffset), Select and Trim, where it is drawn flat
+    // between the fades and outside the edges' zones: the edges still trim,
+    // a fade handle over it wins.
+    GainLine,
 };
 
 struct TimelinePointerTarget {
@@ -731,8 +736,16 @@ struct TimelinePointerTarget {
     bool marker_stretch = false;
     Ulid clip_id;
     // The clip's track; for None, the track whose row is under the pointer,
-    // if any (where a gap is selected, where a lasso may start).
+    // if any (where a gap is selected).
     Ulid track_id;
+    // Out of lot -- the author, 7 December 2026: "clicking above the timeline
+    // always moves the playhead where I only want the lasso". Select tool,
+    // None in the tracks' zone -- an empty stretch of a row, a gap, or the
+    // space under the last track, which started no lasso before: a drag
+    // there draws one. As in Resolve (manual 21.1, p. 719, 853 and 899), a
+    // press in that zone leaves the playhead where it is; only the ruler
+    // moves it (TimelineInteraction::PointerDown).
+    bool lasso = false;
     TimelineHitEdge edge = TimelineHitEdge::None;
     // TimelineTrimModeFor(tool, modifiers), for every kind.
     TimelineTrimMode trim_mode = TimelineTrimMode::Normal;
@@ -856,6 +869,14 @@ struct TimelineFadeStep {
     double width = 0.0;
     // In [0, 1): what the ramp leaves of the sound there.
     double gain = 1.0;
+    // Out of lot -- the author, 4 December 2026. The column's veil hangs from
+    // the gain line (TimelineAudioFadeRect::gain_y), as deep as the ramp takes
+    // the sound down toward the bottom of the body; the ramp's line is its
+    // lower edge, held inside the body. A ramp thus rises from the bottom
+    // of the clip to its gain line and joins it, as Resolve draws a fade
+    // into its volume line.
+    double veil_height = 0.0;
+    double line_y = 0.0;
 };
 
 struct TimelineAudioFadeRect {
@@ -881,23 +902,71 @@ struct TimelineAudioFadeRect {
     double in_handle_width = 0.0;
     double out_handle_x = 0.0;
     double out_handle_width = 0.0;
-};
-
-// A fade handle being dragged: the clip's fades as the pointer has them so
-// far. Nothing is in the document until the release.
-struct TimelineFadePreview {
-    Ulid clip_id;
-    RationalTime fade_in{0, 1};
-    RationalTime fade_out{0, 1};
+    // Out of lot -- the author, 4 December 2026: "une ligne pour le gain sur
+    // les clips audio comme dans Resolve". The gain line's y
+    // (TimelineGainLineOffset under the clip's rectangle), drawn flat
+    // between where the fade in ends and the fade out starts, clipped to
+    // the view: no width where the two ramps meet or out of view. Drawn on
+    // every audio clip, a locked one's included; where it is pressed is
+    // TimelineHitAt's.
+    double gain_y = 0.0;
+    double gain_x = 0.0;
+    double gain_width = 0.0;
+    // "... et la waveform qui grossit": what the gain multiplies the sound
+    // by, 10^(dB/20), and so the height of the waveform drawn on the clip.
+    double level = 1.0;
 };
 
 // Every audio clip of `clips`, with or without fades (its handles sit at its
-// corners then). `preview` replaces the fades of the clip it names.
+// corners then). `preview` -- the settings a fade handle or the gain line
+// being dragged has reached -- replaces the gain and fades of the clip it
+// names.
 std::vector<TimelineAudioFadeRect> VisibleTimelineAudioFades(
     const Document& document, const TimelineViewport& viewport, double width,
     const std::vector<TimelineClipRect>& clips,
     const std::vector<Ulid>& retimeClipIds = {},
-    const std::optional<TimelineFadePreview>& preview = std::nullopt);
+    const std::optional<SetClipAudioOperation>& preview = std::nullopt);
+
+// Out of lot -- the author, 4 December 2026. Where an audio clip's gain line
+// sits: 0 at the top of its travel, +12 dB, to 1 at its bottom, -60 dB --
+// the travel of the Inspector's gain slider (InspectorSound.h), a gain
+// past either end held at that end. A fader's law rather than a straight
+// scale of decibels: 0 dB a fifth of the way down, and the travel widest
+// from 0 to -30 dB, where a mix is set.
+double TimelineGainLinePosition(double gainDb);
+// The gain at `position`, held in [0, 1]: the inverse of the above.
+double TimelineGainAtLinePosition(double position);
+// The line's y under the top of the clip's rectangle (TimelineClipRect::y),
+// for the drawing and for the press alike.
+double TimelineGainLineOffset(const EffectParamValue& gainDb);
+
+// A press on a gain line: the clip's settings at the press, and where the
+// line has been taken so far, before rounding, as NumberScrub.h keeps its
+// raw value: a modifier changes the rate from the next motion on, never the
+// gain already reached.
+struct TimelineGainDrag {
+    Ulid clip_id;
+    SetClipAudioOperation start;
+    double position = 0.0;
+    double last_y = 0.0;
+    bool moved = false;
+};
+
+// Empty for a clip the document does not hold, or one not on an audio track.
+std::optional<TimelineGainDrag> BeginTimelineGainDrag(const Document& document,
+                                                      const Ulid& clipId,
+                                                      double y);
+
+// The settings the pointer at `y` reaches. The line follows the pointer's
+// travel since the last call, point for point along its travel (down
+// lowers), or ui::scrub::kFineFactor times slower with Option (`fine`).
+// The gain is the line's, to the nearest decibel, or to the nearest tenth
+// with Option, which the Inspector writes too: a plain drag lands on 0 dB
+// and reads "-18 dB", Option reaches every value the Inspector types. The
+// fades are the press's; a press that has not moved keeps the gain it
+// found, one past the travel included.
+SetClipAudioOperation UpdateTimelineGainDrag(TimelineGainDrag& drag, double y,
+                                             bool fine);
 
 struct TimelineFadeHandleHit {
     Ulid clip_id;

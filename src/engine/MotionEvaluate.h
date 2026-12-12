@@ -77,6 +77,12 @@ struct MotionTextLayout {
     double width = 0.0;
     double height = 0.0;
     std::vector<MotionTextLine> lines;
+    // MOTION-WEB-2026-10 MW8 -- ROADMAP.md. The weight of the face the
+    // measurer laid the text out in: the family's own, never another
+    // family's (FontMissing), but not always the weight asked -- a family
+    // without that face draws the nearest one CSS Fonts 4 matches (MW7).
+    // 0 when the measurer does not say (fake metrics).
+    int drawn_weight = 0;
 };
 
 class MotionMeasurer {
@@ -128,6 +134,15 @@ public:
     // digit and a variant.
     virtual bool NumericVariantChanges(const std::string& text,
                                        const MotionTextStyle& style);
+
+    // MOTION-WEB-2026-10 MW9 -- the composition's fontDirs, handed over by
+    // every evaluation before it lays out a text: a measurer that sets text
+    // in real fonts makes them available, a relative directory resolved as
+    // an image's src is, and refuses one that is gone (FontDirectoryMissing,
+    // naming it). The default, for measurers of made-up metrics, takes them
+    // and does nothing.
+    virtual bool UseFontDirectories(const std::vector<std::string>& directories,
+                                    MotionError& error);
 };
 
 // REM2 -- the compositions of a project an instance may name, parsed once,
@@ -469,8 +484,49 @@ bool BindMotionInstance(const MotionComposition& composition,
 
 // Canonical JSON of an evaluated frame: fixed key order, numbers rounded to a
 // thousandth of a pixel for reading. This is what a caller inspects instead of
-// measuring rendered pixels.
+// measuring rendered pixels. MW8 -- a text drawn at another weight than its
+// fontWeight also gives fontWeightDrawn.
 std::string DumpMotionFrame(const MotionFrame& frame);
+
+// MOTION-WEB-2026-10 MW8 -- a text drawn at another weight than its style
+// asks. On 28 October 2026 labels asked in Light (300) were drawn in Medium
+// (500), the only face of the family left on the machine after a restart:
+// one of them, measured in the Light to fit its box, wrapped and lost its
+// last letter, and no tool said why. The family is never substituted
+// (FontMissing); the weight can be, and is then named.
+struct MotionWeightSubstitution {
+    // The node's id, its document ULID and its place in the tree, as a
+    // safe-area issue names them.
+    std::string node_id;
+    std::string uid;
+    std::string path;
+    std::string text;
+    std::string family;
+    bool italic = false;
+    int asked = 0;
+    int drawn = 0;
+    // The composition frames it was drawn on, first and last.
+    int64_t first_frame = 0;
+    int64_t last_frame = 0;
+};
+
+// MW8 -- adds every text of `frame` whose measurer drew it at another weight
+// than asked to `found`, in tree order, merging one already there (same
+// node, family, slope and both weights) into its frames. Every text counts,
+// seen or not: the weight is the font's, not the frame's.
+void CollectMotionWeightSubstitutions(
+    const MotionFrame& frame, std::vector<MotionWeightSubstitution>& found);
+
+// MW8 -- `found` as a JSON array, one object per text: node (or uid, or
+// path), text, family, italic when set, asked, drawn, first_frame and
+// last_frame.
+mcp_json::Value MotionWeightSubstitutionsValue(
+    const std::vector<MotionWeightSubstitution>& found);
+
+// MW8 -- the first three of `found` in a sentence a refusal can carry:
+// "'Bonjour' (node title) asks Inter 300 and is drawn at 500; and 2 more".
+std::string DescribeMotionWeightSubstitutions(
+    const std::vector<MotionWeightSubstitution>& found);
 
 // MOTION-AFTER-2026-09 -- what a timecode binding shows for composition
 // frame `frame` (its offset added; a negative frame reads as 0): HH:MM:SS:FF

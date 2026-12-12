@@ -2,6 +2,7 @@
 
 #include "ClipBadges.h"
 #include "ClipSpeed.h"
+#include "InspectorSound.h"
 #include "MotionClip.h"
 #include "TransitionRender.h"
 #include "UiTheme.h"
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
@@ -1143,7 +1145,11 @@ void TimelineInteraction::PointerDown(double x, double y, double width,
     if (!hit) {
         selected_gap_ =
             HitTestTimelineGap(document_, viewport_, x, y, width, timeRate);
-        if (x >= viewport_.header_width && y >= 0.0) {
+        // Out of lot -- the author, 7 December 2026. Only the ruler moves the
+        // playhead, as in Resolve: a press in the tracks' zone selects a gap
+        // or nothing, and may start a lasso (TimelinePointerTarget::lasso).
+        if (x >= viewport_.header_width && y >= 0.0 &&
+            y < kTimelineRulerHeight) {
             requested_playhead_ = viewport_.XToTime(x, timeRate);
         }
         selected_clip_id_.clear();
@@ -2345,7 +2351,7 @@ std::vector<TimelineAudioFadeRect> VisibleTimelineAudioFades(
     const Document& document, const TimelineViewport& viewport, double width,
     const std::vector<TimelineClipRect>& clips,
     const std::vector<Ulid>& retimeClipIds,
-    const std::optional<TimelineFadePreview>& preview) {
+    const std::optional<SetClipAudioOperation>& preview) {
     std::vector<TimelineAudioFadeRect> fades;
     const double handle = ui::theme::kTimelineFadeHandleSize;
     const double step = ui::theme::kTimelineFadeStepWidth;
@@ -2359,6 +2365,18 @@ std::vector<TimelineAudioFadeRect> VisibleTimelineAudioFades(
             previewed ? preview->fade_in : clip->audio_fade_in;
         const RationalTime fadeOut =
             previewed ? preview->fade_out : clip->audio_fade_out;
+        const EffectParamValue gainDb =
+            previewed ? preview->gain_db : clip->audio_gain_db;
+        // Issue #398 -- each ramp on its curve, as playback plays it: the
+        // dragged operation's when it sets one, else the clip's.
+        const bool equalPowerIn =
+            (previewed && preview->fade_in_curve
+                 ? *preview->fade_in_curve
+                 : clip->audio_fade_in_curve) == AudioFadeCurve::EqualPower;
+        const bool equalPowerOut =
+            (previewed && preview->fade_out_curve
+                 ? *preview->fade_out_curve
+                 : clip->audio_fade_out_curve) == AudioFadeCurve::EqualPower;
         const double left = std::min(rect.x, rect.x + rect.width);
         const double right = std::max(rect.x, rect.x + rect.width);
         const double span = right - left;
@@ -2372,6 +2390,23 @@ std::vector<TimelineAudioFadeRect> VisibleTimelineAudioFades(
         fade.body_height = ui::theme::kTimelineClipBodyHeight;
         fade.fade_in_end_x = left + inWidth;
         fade.fade_out_start_x = right - outWidth;
+        fade.gain_y = rect.y + TimelineGainLineOffset(gainDb);
+        fade.level =
+            gainDb.den > 0
+                ? std::pow(
+                      10.0,
+                      (static_cast<double>(gainDb.num) / gainDb.den) / 20.0)
+                : 1.0;
+        // The ramps hang from the gain line down to the bottom of the body,
+        // their line held inside it.
+        const double rampDepth = (fade.body_y + fade.body_height) - fade.gain_y;
+        const double lowestLine =
+            fade.body_y + fade.body_height - ui::theme::kTimelineFadeLineHeight;
+        if (fade.fade_out_start_x > fade.fade_in_end_x) {
+            fade.gain_x = std::max(fade.fade_in_end_x, viewport.header_width);
+            fade.gain_width = std::max(
+                0.0, std::min(fade.fade_out_start_x, width) - fade.gain_x);
+        }
 
         // The attenuated stretches, one when the two ramps meet, clipped to
         // the view.
@@ -2390,13 +2425,22 @@ std::vector<TimelineAudioFadeRect> VisibleTimelineAudioFades(
             for (double x = shownFrom; x < shownTo; x += step) {
                 const double columnWidth = std::min(step, shownTo - x);
                 const double middle = x + (columnWidth / 2.0);
+                constexpr double kQuarterTurn = 1.57079632679489661923;
+                const auto shaped = [](double ramp, bool equalPower) {
+                    return equalPower ? std::sin(ramp * kQuarterTurn) : ramp;
+                };
                 double gain = 1.0;
                 if (inWidth > 0.0)
-                    gain *= std::min(1.0, (middle - left) / inWidth);
+                    gain *= shaped(std::min(1.0, (middle - left) / inWidth),
+                                   equalPowerIn);
                 if (outWidth > 0.0)
-                    gain *= std::min(1.0, (right - middle) / outWidth);
+                    gain *= shaped(std::min(1.0, (right - middle) / outWidth),
+                                   equalPowerOut);
+                gain = std::clamp(gain, 0.0, 1.0);
+                const double veil = (1.0 - gain) * rampDepth;
                 fade.steps.push_back(
-                    {x, columnWidth, std::clamp(gain, 0.0, 1.0)});
+                    {x, columnWidth, gain, veil,
+                     std::min(fade.gain_y + veil, lowestLine)});
             }
         }
 
@@ -2418,6 +2462,101 @@ std::vector<TimelineAudioFadeRect> VisibleTimelineAudioFades(
         fades.push_back(std::move(fade));
     }
     return fades;
+}
+
+namespace {
+
+// The gain line's fader law (TimelineGainLinePosition): decibels and the
+// position each sits at, top to bottom, straight between two.
+struct GainLineMark {
+    double db;
+    double position;
+};
+constexpr GainLineMark kGainLineLaw[] = {
+    {12.0, 0.00},  {6.0, 0.10},   {0.0, 0.22},   {-6.0, 0.34},  {-12.0, 0.46},
+    {-20.0, 0.60}, {-30.0, 0.74}, {-40.0, 0.85}, {-60.0, 1.00},
+};
+
+}  // namespace
+
+double TimelineGainLinePosition(double gainDb) {
+    if (!(gainDb < kGainLineLaw[0].db)) return 0.0;
+    for (size_t index = 1; index < std::size(kGainLineLaw); ++index) {
+        const GainLineMark& upper = kGainLineLaw[index - 1];
+        const GainLineMark& lower = kGainLineLaw[index];
+        if (gainDb >= lower.db)
+            return upper.position +
+                   ((upper.db - gainDb) / (upper.db - lower.db) *
+                    (lower.position - upper.position));
+    }
+    return 1.0;
+}
+
+double TimelineGainAtLinePosition(double position) {
+    if (!(position > 0.0)) return kGainLineLaw[0].db;
+    for (size_t index = 1; index < std::size(kGainLineLaw); ++index) {
+        const GainLineMark& upper = kGainLineLaw[index - 1];
+        const GainLineMark& lower = kGainLineLaw[index];
+        if (position <= lower.position)
+            return upper.db -
+                   ((position - upper.position) /
+                    (lower.position - upper.position) * (upper.db - lower.db));
+    }
+    return kGainLineLaw[std::size(kGainLineLaw) - 1].db;
+}
+
+double TimelineGainLineOffset(const EffectParamValue& gainDb) {
+    const double db =
+        gainDb.den > 0 ? static_cast<double>(gainDb.num) / gainDb.den : 0.0;
+    return ui::theme::kTimelineGainLineTop +
+           (TimelineGainLinePosition(db) * (ui::theme::kTimelineGainLineBottom -
+                                            ui::theme::kTimelineGainLineTop));
+}
+
+std::optional<TimelineGainDrag> BeginTimelineGainDrag(const Document& document,
+                                                      const Ulid& clipId,
+                                                      double y) {
+    const DocumentClip* clip = document.FindClip(clipId);
+    const DocumentTrack* track = document.FindTrackForClip(clipId);
+    if (clip == nullptr || track == nullptr || track->kind != "audio")
+        return std::nullopt;
+    TimelineGainDrag drag;
+    drag.clip_id = clipId;
+    drag.start =
+        SetClipAudioOperation{clip->id, clip->audio_gain_db,
+                              clip->audio_fade_in, clip->audio_fade_out};
+    drag.position = TimelineGainLinePosition(
+        clip->audio_gain_db.den > 0
+            ? static_cast<double>(clip->audio_gain_db.num) /
+                  clip->audio_gain_db.den
+            : 0.0);
+    drag.last_y = y;
+    return drag;
+}
+
+SetClipAudioOperation UpdateTimelineGainDrag(TimelineGainDrag& drag, double y,
+                                             bool fine) {
+    const double travel =
+        ui::theme::kTimelineGainLineBottom - ui::theme::kTimelineGainLineTop;
+    const double delta = y - drag.last_y;
+    drag.last_y = y;
+    if (delta != 0.0) drag.moved = true;
+    if (!drag.moved) return drag.start;
+    drag.position =
+        std::clamp(drag.position +
+                       (delta / travel / (fine ? ui::scrub::kFineFactor : 1.0)),
+                   0.0, 1.0);
+    const double db = TimelineGainAtLinePosition(drag.position);
+    SetClipAudioOperation reached = drag.start;
+    if (fine) {
+        reached.gain_db =
+            ui::inspector::QuantizeClipGain(static_cast<float>(db));
+    } else {
+        const auto whole = static_cast<int32_t>(std::lround(db));
+        reached.gain_db =
+            whole == 0 ? EffectParamValue{0, 1} : EffectParamValue{whole, 1};
+    }
+    return reached;
 }
 
 std::optional<TimelineFadeHandleHit> HitTestTimelineFadeHandle(
@@ -2582,6 +2721,8 @@ TimelinePointerTarget TimelineHitAt(const Document& document,
             const size_t index = static_cast<size_t>(
                 std::floor((y - kTimelineRulerHeight) / viewport.track_height));
             if (index < tracks.size()) target.track_id = tracks[index]->id;
+            target.lasso = tool == TimelinePointerTool::Select &&
+                           x >= viewport.header_width;
         }
         return target;
     }
@@ -2591,6 +2732,45 @@ TimelinePointerTarget TimelineHitAt(const Document& document,
     target.kind = hit->edge == TimelineHitEdge::None
                       ? TimelinePointerTargetKind::ClipBody
                       : TimelinePointerTargetKind::ClipEdge;
+    // Out of lot -- the author, 4 December 2026. An audio clip's gain line,
+    // where it is drawn flat between the fades (VisibleTimelineAudioFades): its
+    // edges keep their trims, and a clip whose Retime controls are shown
+    // keeps its band.
+    if ((tool == TimelinePointerTool::Select ||
+         tool == TimelinePointerTool::Trim) &&
+        hit->edge == TimelineHitEdge::None &&
+        std::find(retimeClipIds.begin(), retimeClipIds.end(), hit->clip_id) ==
+            retimeClipIds.end()) {
+        const DocumentTrack* track = document.FindTrack(hit->track_id);
+        const DocumentClip* clip = document.FindClip(hit->clip_id);
+        if (track != nullptr && clip != nullptr && track->kind == "audio" &&
+            !track->locked) {
+            const double rowTop =
+                kTimelineRulerHeight + (std::floor((y - kTimelineRulerHeight) /
+                                                   viewport.track_height) *
+                                        viewport.track_height);
+            const double lineY = rowTop + kTimelineClipRowInset +
+                                 TimelineGainLineOffset(clip->audio_gain_db);
+            const double left = viewport.TimeToX(clip->timeline_in);
+            const double right =
+                viewport.TimeToX(clip->timeline_in.add(clip->duration));
+            const double span = std::max(0.0, right - left);
+            const double flatFrom =
+                left + std::clamp(SecondsOf(clip->audio_fade_in) *
+                                      viewport.pixels_per_second,
+                                  0.0, span);
+            const double flatTo =
+                right - std::clamp(SecondsOf(clip->audio_fade_out) *
+                                       viewport.pixels_per_second,
+                                   0.0, span);
+            if (x >= flatFrom && x <= flatTo &&
+                std::abs(y - lineY) <=
+                    ui::theme::kTimelineGainLineHitHalfHeight) {
+                target.kind = TimelinePointerTargetKind::GainLine;
+                return target;
+            }
+        }
+    }
     // ON9 -- the centre of a cut between two clips rolls it, with the
     // Selection tool as with the Trim tool, no modifier needed.
     if ((tool == TimelinePointerTool::Select ||

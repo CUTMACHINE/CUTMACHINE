@@ -140,6 +140,16 @@ public:
         message = "this backend cannot import stored projects";
         return false;
     }
+    // DB4 -- docs/roadmap/DONNEES-2026-10.md. A capture written as a new
+    // package; the open project, if any, is left as it is.
+    virtual bool RestoreProjectArchive(const std::string&, const std::string&,
+                                       const std::string&, bool, std::string&,
+                                       std::string& errorName,
+                                       std::string& message) {
+        errorName = "UnsupportedOperation";
+        message = "this backend cannot restore stored projects";
+        return false;
+    }
 
     // IA7 -- ROADMAP.md. A run that starts from a folder of rushes has no
     // project yet, so a server can be started with none, then create or
@@ -277,9 +287,9 @@ public:
     // a plan on a copy of it -- without making it the active one: nothing
     // navigates, nothing is written, strict mode does not apply to a read.
     // EndTimelineEdit ends the scope as it does an edit's. The default holds
-    // one document and reads only that one; a backend that switches
-    // timelines to edit them (the app) keeps this default rather than
-    // switching to read. McpProjectBackend reads any timeline of its project.
+    // one document and reads only that one. McpProjectBackend reads any
+    // timeline of its project, and the app (McpLiveBackend) any timeline of
+    // the project its window holds, without switching to it (issue #396).
     virtual bool SelectTimelineForRead(const std::string& timelineId,
                                        std::string& errorName,
                                        std::string& message) {
@@ -293,8 +303,7 @@ public:
         errorName = "UnknownSequence";
         message = "timeline_id '" + timelineId +
                   "' is not the timeline open here ('" + document.sequence.id +
-                  "'), and reading it would mean switching to it; read it "
-                  "through the project (--mcp-serve, --call-tool) instead";
+                  "'), the only one this backend holds";
         return false;
     }
 
@@ -562,9 +571,12 @@ public:
     // read. Without it the tool catalog could report grades and never make
     // one, so an agent depended on a human running the CLI first -- the
     // engine-first rule broken at the last step (PHILOSOPHY.md principle 3).
-    // Long-running by nature: it decodes the whole source.
-    virtual bool AnalyzeSourceShotQuality(const Ulid&, std::string&,
-                                          std::string& message) {
+    // Long-running by nature: it decodes the whole source -- or, RT3
+    // (docs/roadmap/RETOURS-2026-12.md), only `ranges` of it when they are
+    // given (GenerateShotQualityRanges).
+    virtual bool AnalyzeSourceShotQuality(const Ulid&,
+                                          const std::vector<ShotQualityRange>&,
+                                          std::string&, std::string& message) {
         message = "this backend cannot run a shot quality analysis";
         return false;
     }
@@ -630,6 +642,14 @@ public:
     virtual bool ScanIsolatedFrames(bool, const std::vector<Ulid>&,
                                     std::string&, std::string& message) {
         message = "this backend cannot scan for isolated frames";
+        return false;
+    }
+
+    // REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where one
+    // media cuts and how: a cache artifact of the open project, never
+    // document state, measured by the command `--measure-cuts` runs.
+    virtual bool MeasureCuts(const Ulid&, std::string&, std::string& message) {
+        message = "this backend cannot measure the cuts of a media";
         return false;
     }
 
@@ -814,6 +834,22 @@ public:
     // McpSession.cc.
     virtual bool Revision(std::string& revision, std::string& message);
 
+    // FIABILITE-2026-10 -- a call's optimistic precondition travels to the
+    // writer. A live adapter checks and writes in one main-queue block;
+    // checking only in McpSession leaves mouse edits between the two.
+    const std::optional<std::string>& WriteRevision() const {
+        return write_revision_;
+    }
+    void SetWriteRevision(std::optional<std::string> revision) {
+        write_revision_ = std::move(revision);
+    }
+    // The caller owns state's edit thread/lock throughout this function.
+    // Each successful write advances the precondition, so another write
+    // of this call accepts its own changes, but refuses intervening edits.
+    bool RunRevisionCheckedWrite(McpBackend& state,
+                                 const std::function<bool()>& write,
+                                 std::string& errorName, std::string& message);
+
     // IA5 -- a second backend on the same open project, for one background
     // task: it runs on the task's worker thread, never on the caller's, so it
     // shares no mutable state with this one, and it runs its media work
@@ -912,4 +948,24 @@ protected:
 
 private:
     EditMotifs edit_motifs_;
+    std::optional<std::string> write_revision_;
+};
+
+// A nested tool call restores the enclosing call's precondition.
+class McpWriteRevisionScope {
+public:
+    McpWriteRevisionScope(McpBackend& backend,
+                          std::optional<std::string> revision)
+        : backend_(backend), previous_(backend.WriteRevision()) {
+        backend_.SetWriteRevision(std::move(revision));
+    }
+    ~McpWriteRevisionScope() {
+        backend_.SetWriteRevision(std::move(previous_));
+    }
+    McpWriteRevisionScope(const McpWriteRevisionScope&) = delete;
+    McpWriteRevisionScope& operator=(const McpWriteRevisionScope&) = delete;
+
+private:
+    McpBackend& backend_;
+    std::optional<std::string> previous_;
 };

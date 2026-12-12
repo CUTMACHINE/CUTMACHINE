@@ -44,6 +44,15 @@ at the call; `stale: true` says that the timeline changed before the end. A
 relative output path is resolved against the folder that contains the project
 package; `--call-tool` keeps the current folder.
 
+`get_task` accepts `wait_seconds` from 0 to 240. Over HTTP or through the
+app's relay, a waiting poll leaves other connections free to edit or cancel
+the task. A single stdio stream still reads its next request after the
+current answer.
+
+Timeline and motion exports refuse an output that names source media,
+including through symbolic links, hard links or another spelling on a
+case-insensitive volume. `overwrite` does not bypass this protection.
+
 Both export tools take `idempotency_key` (and `expected_revision`): sent again
 under the same key, the call returns its first response, and with
 `async: true` the same `task_id` (PRD40). A source clip that cannot be found is
@@ -94,6 +103,20 @@ The ambiguous frames of a still clip count as verified: `exact: true` there
 means "consistent with the document", and `ambiguous_frames` says how many
 frames are not proven to the frame.
 
+The `delivery` object measures the encoded file independently: its dimensions,
+pixel aspect ratio, decoded frame count and presentation timestamps must match
+the timeline. Timestamp comparisons use integer arithmetic, allowing at most
+half a tick of the file's time base for container quantization. The encoded
+clock must resolve individual frames; no accepted error reaches half a frame.
+The encoded video duration is checked when the stream declares it, and the
+container duration when available, allowing at most one millisecond of
+container rounding and always less than half a frame. A mix that the shared
+timeline audio plan says should play requires an audio stream carrying packets.
+A declared but empty audio stream is also refused. A mismatch
+keeps `exact` false even when every thumbnail matches; `delivery.issues` names
+the failed checks. This does not compare the audio samples with the mix:
+`audio_content_compared` is false. Loudness remains a separate policy check.
+
 ```sh
 ./build/cutmachine --call-tool Projet.cutmachine-project/project.cutmachine.json \
   verify_export '{"timeline_id":"<timeline-id>","path":"sortie.mp4"}'
@@ -114,24 +137,154 @@ the LangGraph driver did in Python before it was removed: seven checks, each
 `passed`, `failed` or `not_run` with its reason. A check that was not run is
 never counted as passed.
 
+In a server, `check_timeline` and `check_caption_legibility` take
+`async: true`, as an export does (issue #423): on a film of a minute they
+render frames for one or several minutes, and a client that hears nothing for
+30 minutes gives up on the call. The response carries a `task_id`; `get_task`
+names the measure that runs (`words`, `shots`, `cartons: frames 28/80
+rendered`…) and then gives the tool's response, and `cancel_task` stops the
+check, and the FFmpeg it runs, without judging anything. The check works on
+the project as it was at the call; `stale: true` says that the timeline, or
+what it reads, changed before the end. Without `async` both answer in the
+call; over stdio, and relayed to the window, the client's
+`notifications/cancelled` stops them there just as well, and a
+`progressToken` receives the measure that runs as `notifications/progress`
+(see [Headless commands](commandes-headless.md)). Each measure's time is also
+written in the engine log
+(`step tool=check_timeline …`, see
+[Headless commands](commandes-headless.md)).
+
 | Check | Judged on | Fails when |
 |---|---|---|
 | `links` | the document | the picture and sound of the same source clip play together without being linked; each pair is named with its drift |
 | `sync` | the document (`timeline_stats`) | a linked pair does not read its source clip at the same offset |
 | `duration` | the document | the duration falls outside `duration_min` or `duration_max`; not run without a bound |
 | `final_black` | the document, and the file if given | a frame at the end is black or on its way to black |
-| `caption_contrast` | the file only | a caption is under the minimum contrast, measured like `check_caption_legibility`; not run without a file |
+| `caption_contrast` | the file if given, otherwise the timeline | a caption is under the minimum contrast, measured like `check_caption_legibility`; `measured_on` says which; not run when the captions could not be measured (no caption renderer, as without a window, or a project never saved) |
 | `charter` | the document | a font or a colour falls outside the brand kit that `kit` names; not run without `kit` (MOTION-BIBLIOTHEQUE-2026-10, DEC6) |
 | `jump_cuts` | the document | a cut inside a single source clip shows as it is; not run unless `jump_cuts` is `forbidden` |
 
+With a file, the mandatory `delivery_format` check also compares its actual
+dimensions, frame count, video duration and presentation times with the
+timeline, and checks that required audio is present. Its evidence is the same
+`delivery` measurement as `verify_export`. An unmeasured delivery is `not_run`
+and leaves the verdict incomplete; a measured mismatch fails the verdict.
+
 Two more checks appear in the report only if the policy asks for them (PA2 and
-PA11, PARITE-2026-11), so that a report without
-them keeps its seven checks:
+PA11, PARITE-2026-11), so that a document-only
+report without them keeps its seven checks:
 
 | Check | Judged on | Fails when |
 |---|---|---|
 | `loudness` | the file only | the file's integrated loudness differs by more than one unit (1 LU) from `loudness_target`, its true peak exceeds `true_peak_max` (−1 dBTP by default), or the file is silent; not run without a file |
 | `format` | the document | the sequence does not have the shape of `aspect_ratio` (`"9:16"`) |
+
+Seven more judge an edit's own defects, the ones a film edited in one pass by
+a model leaves and no other check counts
+(GARDE-FOUS-2026-11,
+RETOURS-2026-12 for `suspended_ending`). Each
+appears only if the policy names it:
+
+| Check | Judged on | Fails when |
+|---|---|---|
+| `cuts_in_words` | the words of the montage (`list_timeline_words`) | a clip starts or ends inside a word whose voice the dropped frames carry; with `allowed`, listed and not judged |
+| `ending_air` | the words | the film ends fewer than `ending_air_min` after the end of its last word heard |
+| `final_speech` | the words | the last clip that plays a word lasts less than `final_speech_min`: a fragment left at the end |
+| `suspended_ending` | the words, and a render of the film's last word | the measures read the film's last sentence as going on: the `sentence_end` of `review_cuts` at its tail is `suspended`; `unknown` is `not_run`, for a person to listen to; with `allowed`, listed and not judged |
+| `short_shots` | the document | a picture stays alone on screen for less than `shot_min`, such as a few frames of the interview between two cutaways |
+| `repeated_shots` | the pictures of the shots | two shots, one of them a cutaway, come from the same source clip, or show the same picture; with `allowed`, listed and not judged |
+| `uncovered_edges` | the document, every frame | a picture is on screen and the pictures drawn opaque leave part of the frame black: a framing past the picture's reach, a `fit` that leaves bands; with `allowed`, listed and not judged |
+
+The four checks of the words read the transcripts and forced alignments in the
+project's cache, as `list_timeline_words` does (`suspended_ending` also renders
+a window around the film's last word, as `review_cuts` does); a source without them is named
+under `unchecked_sources`. Disabled clips and muted or excluded audio tracks
+contribute no words. Constant clip speed maps the source bounds and word times
+onto the sequence. When audible clips have unreadable words, `ending_air`,
+`final_speech` and `suspended_ending` are `not_run`; `cuts_in_words` still fails on a cut it proves,
+but cannot pass on a partial reading. The report's top-level `passed` means
+that no check failed. Use `verdict` for the overall decision: `failed` when a
+check proves a defect, `incomplete` when a required check could not run and
+none failed, `passed` only when every required check ran and passed.
+`complete` records whether all required checks ran, independently of their
+success. Unrequested duration bounds or charter, and explicitly allowed
+findings, do not block completeness. Caption contrast still needs the file.
+For an interview: `cuts_in_words` and `repeated_shots` `forbidden`,
+`ending_air_min` `{"value":12,"rate":25}`, `final_speech_min`
+`{"value":1,"rate":1}`, `shot_min` `{"value":1,"rate":3}`, and
+`suspended_ending` `forbidden`.
+
+Three more judge the cutaways, the shots played without their own sound,
+each listed only if the policy names it:
+
+| Check | Judged on | Fails when |
+|---|---|---|
+| `short_cutaways` | the document | a cutaway stays alone on screen for less than `cutaway_min` |
+| `unsteady_cutaways` | the shot quality caches | the first or the last half second of a cutaway, in its source, lies outside every stable window that `list_stable_windows` finds with its default limits; with `allowed`, listed and not judged |
+| `opening_cutaway` | the document | the film's first shot is a cutaway; with `allowed`, listed and not judged |
+
+**Cutaways** (`short_cutaways`, `unsteady_cutaways`, `opening_cutaway`).
+`shot_min` judges every picture between two others with one minimum;
+`cutaway_min` gives the cutaways their own, since a cutaway is read where a
+face between two of them is only glimpsed. No value fits every shot: what a
+cutaway shows sets how long it needs, so the interview procedure leaves
+`cutaway_min` out. A cutaway's frames are those where
+it is alone on screen, as for `short_shots`: the frames of a dissolve are not
+counted. `unsteady_cutaways` judges the entry and the exit of each cutaway,
+not the whole shot: a move that is meant, a pan or a follow, shows on the
+picture and is the author's, while a cutaway that comes in or goes out on a
+jolt reads as a mistake whatever it does in between. The source frames of
+each end are read back through the timeline, speed included; an end that
+holds a single source frame (a still, a freeze) is steady (`held`). Each
+cutaway is listed with its source range and its `entry` and `exit`
+(`steady`, `unsteady`, `held` or `unmeasured`); an unsteady one also gives
+`nearest_window`, the stable window of its source that its range overlaps
+most, or else the closest, to slip it into. A cutaway whose source was never
+analysed, whose cache this build cannot read, or whose end lies outside what
+an analysis of ranges measured is `unmeasured`: never a failure. With
+unmeasured cutaways and no unsteady one, the check is `not_run`, and
+`to_analyze` gives the range of each unmeasured cutaway, as
+`analyze_shot_quality` takes it in `ranges` (its `timeline_id` covers them
+all). The check reads the caches as they are and analyses nothing itself.
+
+**Bare edges** (`uncovered_edges`). Every frame of the film is read, each
+clip's framing sampled at it, so an animated reframe that drifts past the
+picture's reach fails only on the frames where it does. A frame is bare when a
+picture is on screen there and the union of the rectangles drawn opaque leaves
+part of the frame to the composite's black. Opaque means a media clip at full
+opacity without an alpha channel or a mask, or the clips of a dissolve
+together. A motion clip hides nothing and is not judged; a clip at part
+opacity outside a dissolve is a fade, not judged itself, the tracks under it
+are; a graphic with alpha or a masked clip hides nothing but counts as a
+picture on screen; a `dip_to_color` veils the clip's own rectangle and changes
+nothing here. Each stretch is named under the lowest picture on screen, the
+one outside whose rectangle the black shows, with its first frame, its length,
+the bands wholly bare along each edge in sequence pixels (`uncovered`) and the
+box around every bare pixel (`bare_box`). A frame where a clip cannot be
+measured (its media never probed) is not judged: the clip is named under
+`not_measured`, and with nothing bare found the check is not run. For a reel
+and for every format declined from it: `uncovered_edges` `forbidden`.
+
+**Shots** (`short_shots`, `repeated_shots`). A shot is a stretch of the film
+where one clip's picture alone is on screen, composed as the export composes
+it: from the highest visible video track down, a motion clip drawn over it
+does not break it, a dissolve, a `dip_to_color` or a clip at partial opacity
+does. The interview seen again after a cutaway is a new shot of the same clip.
+A shot whose clip is linked to a sound is an interview's; the others are
+cutaways.
+
+**Repeated shots** (`repeated_shots`). Two shots repeat when one of them at
+least is a cutaway and they come from the same source clip (an illustration
+serves once per film), or when their pictures look alike: the middle frame of
+each shot is rendered as `read_frame` renders it (the clip as the sequence
+frames it, in its media's declared colour) and printed by Vision's image
+feature print (revision 2), and two prints closer than 0.55 show the same
+picture. Two takes of the interview look alike and are not judged against each
+other. Each pair is listed with its reason (`same_rush` or `look_alike`) and
+its distance; `nearest` gives every cutaway the shot it looks most like, under
+the threshold or not. The printer exists only on macOS: without it, a cutaway
+reused from the same source clip still fails, and otherwise the check is not
+run (`not_printed` says why).
 
 The default policy is called `default`: final black forbidden, captions at
 3:1, jump cuts allowed, no duration bound. All its keys are optional: `name`,
@@ -140,9 +293,13 @@ The default policy is called `default`: final black forbidden, captions at
 second by default, rounded up to the frame: 30 frames at 29.97),
 `minimum_contrast` and `kit`, the name of a brand kit from the library
 (`list_motion_templates`, `kits`), `loudness_target` (whole LUFS, from −40 to
-−5), `true_peak_max` (whole dBTP, from −20 to 0, with `loudness_target` only)
-and `aspect_ratio`. A policy changed without a name is called `custom`, and the
-report repeats it at the top.
+−5), `true_peak_max` (whole dBTP, from −20 to 0, with `loudness_target` only),
+`aspect_ratio`, `cuts_in_words`, `suspended_ending`, `repeated_shots`,
+`uncovered_edges`, `unsteady_cutaways` and `opening_cutaway` (`forbidden` or
+`allowed`), and `ending_air_min`, `final_speech_min`, `shot_min` and
+`cutaway_min` (times
+longer than zero, judged in whole frames of the sequence). A policy changed
+without a name is called `custom`, and the report repeats it at the top.
 
 **Jump cuts** (`jump_cuts`, outside the batch, from the benchmark against
 another editor). A cut inside a single source clip is a jump cut when the film
@@ -154,8 +311,10 @@ it, hides it. A dissolve, a `dip_to_color` or a partial-opacity clip mix two
 images and hide it too. A reframing on one side breaks it, animated frame
 included: this is the zoom an editor adds in Resolve to break a jump without an
 illustration. A motion clip is drawn over the cut, not in its place: a title or
-a logo does not hide a jump. The cuts are those of `review_cuts`, which judges
-the jump on the pixels; this check counts them all on the document. The report
+a logo does not hide a jump. The cuts are those of the tracks, which
+`review_cuts` reviews too and judges on the pixels (it adds the cuts the
+composed picture shows between two tracks, which this check does not count);
+this check counts them all on the document. The report
 always lists them under `jump_cuts` (frame, position, track, the two clips, the
 source clip), whatever the policy. The check judges them only if the policy
 forbids them: a jump cut can be a choice (principle 12), and it is the rule for
@@ -278,7 +437,10 @@ Record draws it, and a 10-bit delivery keeps its 10 bits up to the output
 format, reached only once at the end of the chain. An untagged BT.601 source
 comes out tagged BT.709, its values passing as they are: this is the rule. It
 first writes a neighbouring temporary file and replaces the destination only
-after a successful encode.
+after a successful encode. A destination that is one of the project's source
+media is refused, even with `overwrite`: the same file reached through a
+symbolic link, named in another case on a volume that ignores case, or a hard
+link to it is still that file.
 
 Under colour management, each clip receives before composition a single 65³ 3D
 LUT built with OpenColorIO from the built-in ACES Studio configuration: input
@@ -464,11 +626,29 @@ track's Track Style. The **Légendes** (Captions) tab of the **Média** panel
 keeps the list of styles, their creation, their deletion and the dressing of
 the captions. None of this has yet been looked at on screen.
 
-`check_caption_legibility` measures legibility in the exported file. On the
-middle frame of each caption, it finds the letters with the export's drawing
-and compares the text colour with the ring of pixels around them (the outline
-if there is one, the image otherwise): median WCAG contrast ratio and tenth
-percentile for the worst passage, 3:1 minimum by default (`minimum_contrast`).
+`check_caption_legibility` measures legibility on the timeline, or in the
+exported file when `path` names it. On the middle frame of each caption, it
+finds the letters with the export's drawing and compares the text colour with
+the ring of pixels around them (the outline if there is one, the image
+otherwise): median WCAG contrast ratio and tenth percentile for the worst
+passage, 3:1 minimum by default (`minimum_contrast`).
+Without `path`, each caption's frame is rendered by the export's own graph,
+without loss and at the timeline's size, the way `inspect_cut` renders a
+window: the picture, its grade, the framing and the caption burned in once,
+then measured exactly as a file is (RT4,
+`RETOURS-2026-12`). Only the encoding is
+missing: on a test timeline exported by the four encoders an export uses, every
+verdict matched and the medians differed by at most 3.8 %; the declared
+tolerance is 5 % (`kCaptionLegibilityEncodingTolerance`), so at 3:1 a caption
+the timeline reads between 3.00 and 3.15 may fall under the minimum in the
+file. Call it without `path` before handing a timeline over, then with `path`
+on the final file. `measured_on` says which was measured. Caption frames
+close together are rendered in one pass (at most 2 s apart, 10 s per pass,
+issue #423): the 80 captions of a 61 s film in 1080x1920 cut from a 4K rush
+took 52 s, against 149 s one frame at a time. In a server, `async: true` runs
+the measure as a task (see `check_timeline` above). Without the caption
+renderer (the build without a window) or for a project never saved, the call
+is refused by name.
 White text on a white shirt measures about 2:1; an outline brings it above
 10:1. On a real edit, it found by itself 11 captions out of 58 under 3:1.
 An animated caption is read where every word is on screen: under `reveal`, on
@@ -545,9 +725,15 @@ a motion clip and a film rendered in segments are in it. The response carries
 `loudness`: the target, the mix's loudness and peak before the gain (`mix_lufs`,
 `mix_true_peak_dbfs`), the gain (`gain_db`), then the loudness and peak of the
 delivered file, measured again (`delivered_lufs`, `delivered_true_peak_dbfs`).
-An upward gain can make the limiter work: the file then comes out a little
-under the target, and `delivered_lufs` says so. A silent film is delivered as it
-is (`silent: true`).
+An upward gain can make the limiter work: the file then comes out under the
+target. `limited_db` is the gain the limiter held back, the gain applied less
+what the file gained from `mix_lufs` to `delivered_lufs`: a few tenths for a
+mix with headroom, several decibels when the gain lifted short peaks (clicks,
+pops) into the limiter, which then changes the mix's balance. When the
+delivered file is more than 1 LU from its target, the tolerance `check_timeline`
+judges it by, `loudness.warning` says so, with the shortfall and the gain held
+back. With `loudness_strict: true`, such a delivery is refused instead, and no
+file is written. A silent film is delivered as it is (`silent: true`).
 
 `check_timeline` then judges the file: see `loudness_target` in the policy,
 above.

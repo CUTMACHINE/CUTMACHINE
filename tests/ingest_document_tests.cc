@@ -133,8 +133,7 @@ int main() {
                   media.id != document.library[1].id,
               "each new entry has its own id, reported in the order given");
         Check(media.path == "../rushes/C0001.MP4" &&
-                  media.filename == "C0001.MP4" && media.bin_id.empty() &&
-                  media.proxy_path.empty(),
+                  media.filename == "C0001.MP4" && media.bin_id.empty(),
               "an entry is stored relative to the project, at the root: " +
                   media.path);
         Check(media.metadata_complete && media.audio_level_measured &&
@@ -297,7 +296,6 @@ int main() {
     unprobed.rate = {25, 1};
     unprobed.duration = {250, 25};
     unprobed.bin_id = bin.id;
-    unprobed.proxy_path = "proxies/C0001.mov";
     unprobed.metadata_complete = false;
     legacy.library.push_back(unprobed);
     Check(CompleteLibraryPaths(legacy, project).empty(),
@@ -317,9 +315,8 @@ int main() {
     if (legacy.library.size() == 1) {
         const LibraryMedia& media = legacy.library[0];
         Check(media.id == unprobed.id && media.path == unprobed.path &&
-                  media.bin_id == bin.id &&
-                  media.proxy_path == "proxies/C0001.mov",
-              "completing an entry keeps its id, path, bin and proxy");
+                  media.bin_id == bin.id,
+              "completing an entry keeps its id, path and bin");
         Check(media.metadata_complete && media.filename == "C0001.MP4" &&
                   media.codec == "h264" && media.audio_level_measured &&
                   media.audio_level == 88000,
@@ -400,7 +397,6 @@ int main() {
         unread.filename = "old name";
         unread.rate = {25, 1};
         unread.duration = {250, 25};
-        unread.proxy_path = "proxies/C0001.mov";
         unread.metadata_complete = false;
         stale.library.push_back(unread);
         const std::string before = stale.SaveToString();
@@ -421,7 +417,6 @@ int main() {
         Check(log.Apply(stale, plan.operation, error, message) &&
                   log.AppliedCount() == 1 &&
                   stale.library[0].metadata_complete &&
-                  stale.library[0].proxy_path == "proxies/C0001.mov" &&
                   stale.FindSource(unread.id) != nullptr &&
                   stale.Validate(reason),
               "the repairs apply as one journal entry: " + message + reason);

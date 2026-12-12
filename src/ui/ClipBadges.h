@@ -56,6 +56,17 @@
 // person reviewing an agent's mix looks for first ("-18 dB" on the music),
 // and nothing else said it on the timeline. Its fades are drawn on the
 // body instead (TimelineView.h, VisibleTimelineAudioFades).
+//
+// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. « FX », as Resolve marks a clip
+// that carries an effect: a blur, a mask or a person matte (CarriedEffects.h)
+// -- what the screen pass of 25 November 2026 saw unsaid on the timeline
+// while a graded clip had its badge. Just before the grade, which it says
+// more of: an effect changes what is seen, and in a graded film every shot
+// is graded. A stabilisation is keys of the framing, which the animation's
+// badge already says; the document keeps no trace that they are one.
+// « ÉTALO » now says a grade that changes the picture
+// (ClipGradeChangesPicture): a tool laid at its neutral is carried, not a
+// grade.
 enum class ClipBadgeKind : std::uint8_t {
     Agent,
     Generated,
@@ -64,13 +75,14 @@ enum class ClipBadgeKind : std::uint8_t {
     Motion,
     Animation,
     Framing,
+    Effects,
     Grade
 };
 
 struct ClipBadge {
     ClipBadgeKind kind = ClipBadgeKind::Speed;
-    // What the badge reads, in glyphs the Metal atlas holds (Latin-1,
-    // MetalUiAtlas.mm) and encoded as UTF-8.
+    // What the badge reads, in glyphs the Metal atlas holds (MetalGlyphs.h)
+    // and encoded as UTF-8.
     std::string label;
 };
 

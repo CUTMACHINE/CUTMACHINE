@@ -115,6 +115,10 @@ The script reads the models in `models/` next to the environment
 (`build/mfa/models`): for each language, the acoustic model, the
 pronunciation dictionary and the G2P model for the words the dictionary does
 not have (see [Aligned boundaries](transcription.md#aligned-boundaries-and-unheard-words)).
+It extracts each source clip's sound with the FFmpeg the engine resolved (see
+[Which FFmpeg](#which-ffmpeg)), handed to it as `--ffmpeg`, so an application
+opened from the Finder, whose PATH does not hold FFmpeg, still aligns; with
+no FFmpeg resolved, it looks for `ffmpeg` on PATH.
 
 When not found, the tool refuses with the error `MfaNotFound`, which says
 where each file was searched and which variable to set. Nothing is downloaded

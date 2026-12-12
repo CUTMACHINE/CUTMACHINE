@@ -37,7 +37,6 @@ int main() {
     project.settings.color_management.enabled = true;
     project.settings.color_management.input_gamut = "sony_sgamut3_cine";
     project.settings.color_management.input_transfer = "sony_slog3";
-    project.rushes[3].proxy_path = ".cutmachine/proxies/C8003.mov";
     project.rushes[4].metadata_complete = false;
     project.bin_metadata[project.rushes[5].id] = {
         "retenue\nplan 2", 4, {"itw", "é"}, 7, "Nadia"};

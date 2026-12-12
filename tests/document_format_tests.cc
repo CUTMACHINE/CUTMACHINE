@@ -686,7 +686,6 @@ void Settle(LibraryMedia& media) {
         unprobed.rate = media.rate;
         unprobed.duration = media.duration;
         unprobed.bin_id = media.bin_id;
-        unprobed.proxy_path = media.proxy_path;
         unprobed.metadata_complete = false;
         media = unprobed;
     }

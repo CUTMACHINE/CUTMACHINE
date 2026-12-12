@@ -93,6 +93,15 @@
 - (BOOL)agentWindowShown;
 - (void)setAgentWindowShown:(BOOL)shown;
 
+// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. The boxes
+// « Coller les attributs » was last accepted with, as ClipAttributeName
+// spells them, nil until it was first accepted (PasteAttributesForm.h then
+// checks every box but the speed); and whether it stretched the keys.
+- (nullable NSArray<NSString*>*)pastedClipAttributes;
+- (void)setPastedClipAttributes:(NSArray<NSString*>* _Nonnull)names;
+- (BOOL)pasteStretchesKeyframes;
+- (void)setPasteStretchesKeyframes:(BOOL)stretch;
+
 // CH6 -- docs/roadmap/CHARTE-2026-11.md. Where the Charte panel was left,
 // in screen coordinates (CharterWindow.h, whose Rect is the Agent window's),
 // none until it was first shown. Not whether it was shown: a charter is set

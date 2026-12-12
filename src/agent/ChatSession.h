@@ -2,10 +2,9 @@
 
 // The chat panel's tool-calling loop (ROADMAP.md F2.4): the piece that
 // takes one user instruction, talks to the LLM, and dispatches whatever
-// tool calls it asks for -- through McpToolRegistry::Call, the exact same
-// entry point McpServer.cc's `tools/call` JSON-RPC handler uses. There is
-// no second tool-execution path here: every mutation this class causes is
-// `registry.Call(backend, name, arguments)`, i.e. McpTools.cc's dispatch
+// tool calls it asks for -- through McpSession and McpToolRegistry::Call,
+// the same revision checks and dispatch as the MCP server. Every mutation
+// reaches McpTools.cc's dispatch
 // for `name` constructing an Operation and handing it to `backend`, which
 // for the running app (McpLiveBackend.h) means EditLog::Apply against the
 // same in-memory Document a mouse gesture edits. See PHILOSOPHY.md
@@ -21,6 +20,7 @@
 #include "ChatLlmClient.h"
 #include "ChatTranscript.h"
 #include "McpBackend.h"
+#include "McpSession.h"
 #include "McpTools.h"
 
 #include <atomic>
@@ -139,6 +139,10 @@ private:
     std::vector<ChatMessage> messages_;
     std::vector<ChatTranscriptEntry> transcript_;
     ChatUsageTotals usage_;
+    // FIABILITE-2026-10 -- the panel uses the server's revision handling.
+    // The last state shown to the model protects its next mutation.
+    std::string observed_revision_;
+    McpSession tool_session_;
     std::atomic_bool stop_requested_{false};
 };
 

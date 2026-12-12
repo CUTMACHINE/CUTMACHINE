@@ -8,7 +8,8 @@
 bool RenderMotionFramesToFiles(
     const MotionFrameRequest& base, const std::vector<int64_t>& frames,
     const std::function<std::string(int64_t)>& pathFor,
-    const std::atomic_bool* cancel, std::string& error) {
+    const std::atomic_bool* cancel, std::string& error,
+    const std::function<bool(const MotionFrame&, MotionError&)>& validate) {
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
         error = std::string(
@@ -55,7 +56,8 @@ bool RenderMotionFramesToFiles(
             MotionFrameImage image;
             MotionError motionError;
             std::string message;
-            if (!render(request, image, motionError)) {
+            if (!render(request, image, motionError) ||
+                (validate && !validate(image.evaluated, motionError))) {
                 message =
                     "frame " + std::to_string(frames[index]) + ": " +
                     motionError.code +

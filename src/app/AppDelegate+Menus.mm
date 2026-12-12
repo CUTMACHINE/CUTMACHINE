@@ -4,6 +4,7 @@
 // the bindings). Moved out of main.mm unchanged.
 
 #include "AppDelegatePrivate.h"
+#include "WindowCommands.h"
 
 @implementation AppDelegate (Menus)
 
@@ -349,12 +350,25 @@
         NSEventModifierFlagCommand | NSEventModifierFlagShift;
     [edit addItem:redo];
     [edit addItem:NSMenuItem.separatorItem];
+    // Out of lot -- the author, 7 December 2026. Resolve's Cut and Ripple Cut.
+    [edit addItem:[self shortcutMenuItem:@"Couper les clips"
+                                  action:@selector(menuCutTimelineClips:)
+                                 command:@"edit.cut"]];
+    [edit addItem:[self shortcutMenuItem:@"Couper les clips en ripple"
+                                  action:@selector(menuRippleCutTimelineClips:)
+                                 command:@"edit.cut.ripple"]];
     [edit addItem:[self shortcutMenuItem:@"Copier les clips"
                                   action:@selector(menuCopyTimelineClips:)
                                  command:@"edit.copy"]];
     [edit addItem:[self shortcutMenuItem:@"Coller les clips"
                                   action:@selector(menuPasteTimelineClips:)
                                  command:@"edit.paste"]];
+    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Resolve's
+    // Paste Attributes (Alt+V): some of the copied clip's attributes on the
+    // selection; paste_clip_attributes builds the same step.
+    [edit addItem:[self shortcutMenuItem:@"Coller les attributs…"
+                                  action:@selector(pasteClipAttributes:)
+                                 command:@"edit.paste.attributes"]];
     [edit addItem:NSMenuItem.separatorItem];
     [edit addItem:[self shortcutMenuItem:@"Supprimer la sélection"
                                   action:@selector(menuDeleteSelection:)
@@ -738,16 +752,11 @@
         return self.state && self.state->referenceStill != nullptr;
     // GR11 -- one graded shot to copy from; a copied grade and a selection
     // to paste on.
-    if (action == @selector(copyClipGrade:)) {
-        if (!self.state || !self.state->interaction) return NO;
-        const std::vector<Ulid> selected =
-            self.state->interaction->SelectedClipIds();
-        if (selected.size() != 1) return NO;
-        const DocumentClip* clip =
-            self.state->document.FindClip(selected.front());
-        return clip != nullptr &&
-               ClipGradeRefusal(self.state->document, *clip).empty();
-    }
+    if (action == @selector(copyClipGrade:))
+        return self.state && self.state->interaction &&
+               ui::menu_rules::GradeSourceClip(
+                   self.state->document,
+                   self.state->interaction->SelectedClipIds()) != nullptr;
     if (action == @selector(pasteClipGrade:))
         return self.state && self.state->interaction &&
                self.state->gradeClipboard.has_value() &&
@@ -759,33 +768,41 @@
     if (action == @selector(setSelectedMediaColorInput:) ||
         action == @selector(rereadSelectedMediaColorInput:)) {
         if (!self.state) return NO;
-        size_t pictures = 0;
-        size_t matching = 0;
-        for (NSString* identifier in [self selectedMediaIds]) {
-            const LibraryMedia* media = self.state->document.FindLibraryMedia(
-                identifier.UTF8String ?: "");
-            if (!media || (media->metadata_complete && !media->has_video))
-                continue;
-            ++pictures;
-            if (static_cast<NSInteger>(
-                    ui::media_panel::ColorInputChoiceOf(*media)) == item.tag)
-                ++matching;
-        }
+        std::vector<Ulid> mediaIds;
+        for (NSString* identifier in [self selectedMediaIds])
+            mediaIds.emplace_back(identifier.UTF8String ?: "");
+        // A negative tag names no choice: nothing matches it.
+        const ui::menu_rules::ColorInputCount count =
+            ui::menu_rules::CountColorInput(
+                self.state->document, mediaIds,
+                item.tag < 0 ? SIZE_MAX : static_cast<size_t>(item.tag));
+        const ui::menu_rules::CheckMark check =
+            ui::menu_rules::ColorInputMark(count);
         if (action == @selector(setSelectedMediaColorInput:))
-            item.state = matching == 0          ? NSControlStateValueOff
-                         : matching == pictures ? NSControlStateValueOn
-                                                : NSControlStateValueMixed;
-        return pictures > 0;
+            item.state = check == ui::menu_rules::CheckMark::Off
+                             ? NSControlStateValueOff
+                         : check == ui::menu_rules::CheckMark::On
+                             ? NSControlStateValueOn
+                             : NSControlStateValueMixed;
+        return count.pictures > 0;
     }
     if (action == @selector(exportFinalVideo:))
         return self.state && !self.state->exportRunning;
     if (action == @selector(menuUndo:))
-        return self.state && (self.state->editLog.AppliedCount() > 0 ||
-                              self.state->projectEditLog.AppliedCount() > 0);
+        return self.state && ui::menu_rules::UndoHistory(
+                                 self.state->lastHistoryDomain,
+                                 self.state->editLog.AppliedCount(),
+                                 self.state->projectEditLog.AppliedCount())
+                                 .has_value();
     if (action == @selector(menuRedo:))
-        return self.state && (self.state->editLog.UndoneCount() > 0 ||
-                              self.state->projectEditLog.UndoneCount() > 0);
-    if (action == @selector(menuCopyTimelineClips:))
+        return self.state && ui::menu_rules::RedoHistory(
+                                 self.state->lastHistoryDomain,
+                                 self.state->editLog.UndoneCount(),
+                                 self.state->projectEditLog.UndoneCount())
+                                 .has_value();
+    if (action == @selector(menuCopyTimelineClips:) ||
+        action == @selector(menuCutTimelineClips:) ||
+        action == @selector(menuRippleCutTimelineClips:))
         return self.state && self.state->interaction &&
                !self.state->interaction->SelectedClipIds().empty();
     if (action == @selector(menuToggleClipsEnabled:))
@@ -795,6 +812,11 @@
                     .clips.empty();
     if (action == @selector(menuPasteTimelineClips:))
         return self.state && !self.state->timelineClipboard.empty();
+    // IE8 -- a clip copied, and a selection to paste its attributes on.
+    if (action == @selector(pasteClipAttributes:))
+        return self.state && self.state->interaction &&
+               !self.state->timelineClipboard.empty() &&
+               !self.state->interaction->SelectedClipIds().empty();
     // D7 -- one carton selected, and nothing else.
     if (action == @selector(menuEditCartonText:))
         return self.state && self.state->interaction &&
@@ -892,26 +914,21 @@
             self.state ? self.state->document.FindLibraryMedia(
                              [self selectedMediaId].UTF8String ?: "")
                        : nullptr;
-        return media && !media->proxy_path.empty();
+        return media && CMHasMediaProxy(self.documentPath, media->id);
     }
     if (action == @selector(removeContextTrackPressed:))
         return self.state &&
                self.state->document.FindTrack(self.state->contextTrackId);
     if (action == @selector(removeEmptyTracksPressed:))
         return self.state &&
-               std::any_of(self.state->document.sequence.tracks.begin(),
-                           self.state->document.sequence.tracks.end(),
-                           [](const DocumentTrack& track) {
-                               return track.clips.empty();
-                           });
-    if (action == @selector(menuCutSelectedAtPlayhead:)) {
-        if (!self.state || !self.state->interaction) return NO;
-        const DocumentClip* clip = self.state->document.FindClip(
-            self.state->interaction->SelectedClipId());
-        return clip && self.state->requestedPosition > clip->timeline_in &&
-               self.state->requestedPosition <
-                   clip->timeline_in.add(clip->duration);
-    }
+               !ui::window_commands::EmptyTrackIds(self.state->document)
+                    .empty();
+    if (action == @selector(menuCutSelectedAtPlayhead:))
+        return self.state && self.state->interaction &&
+               ui::menu_rules::ClipToCutAt(
+                   self.state->document,
+                   self.state->interaction->SelectedClipId(),
+                   self.state->requestedPosition) != nullptr;
     return YES;
 }
 
@@ -935,13 +952,19 @@
             : @"Génération automatique des proxies désactivée";
 }
 
-- (void)menuCopyTimelineClips:(id)sender {
-    if ([self charterRefusesMontageCommand:sender]) return;
+// The clips Copy and Cut take: the selection, with its linked partners
+// when linked selection is on.
+- (std::vector<Ulid>)clipboardSelection {
     std::vector<Ulid> clipIds = self.state->interaction->SelectedClipIds();
     if (self.state->linkedSelection)
         clipIds = ExpandLinkedClipSelection(self.state->document, clipIds);
+    return clipIds;
+}
+
+- (void)menuCopyTimelineClips:(id)sender {
+    if ([self charterRefusesMontageCommand:sender]) return;
     self.state->timelineClipboard =
-        CopyTimelineClips(self.state->document, clipIds);
+        CopyTimelineClips(self.state->document, [self clipboardSelection]);
     if (self.state->timelineClipboard.empty()) {
         self.infoLabel.stringValue = @"Aucun clip à copier";
         return;
@@ -952,6 +975,66 @@
                          self.state->timelineClipboard.size() == 1 ? @"" : @"s",
                          self.state->timelineClipboard.size() == 1 ? @""
                                                                    : @"s"];
+}
+
+- (void)menuCutTimelineClips:(id)sender {
+    if ([self charterRefusesMontageCommand:sender]) return;
+    [self cutTimelineClipsRipple:NO];
+}
+
+- (void)menuRippleCutTimelineClips:(id)sender {
+    if ([self charterRefusesMontageCommand:sender]) return;
+    [self cutTimelineClipsRipple:YES];
+}
+
+// Out of lot -- the author, 7 December 2026. Resolve's Cut and Ripple Cut
+// (manual 21.1, p. 953): the selected clips are copied, then removed as Delete
+// and Shift+Delete remove them -- one undo step. Only the clips: an In/Out
+// range or a selected gap, which Delete would take first, is left alone,
+// since what goes to the clipboard is clips. A removal refused leaves the
+// clipboard as it was.
+- (void)cutTimelineClipsRipple:(BOOL)ripple {
+    const std::vector<Ulid> clipIds = [self clipboardSelection];
+    std::vector<TimelineClipboardClip> clipboard =
+        CopyTimelineClips(self.state->document, clipIds);
+    if (clipboard.empty()) {
+        self.infoLabel.stringValue = @"Aucun clip à couper";
+        return;
+    }
+    Operation operation =
+        clipIds.size() == 1 ? Operation{ClearClipOperation{clipIds.front(), {}}}
+                            : Operation{ClearClipsOperation{clipIds, {}}};
+    if (ripple) {
+        const auto rippleOperation =
+            BuildTimelineRippleDeleteSelection(self.state->document, clipIds);
+        if (!rippleOperation) {
+            self.infoLabel.stringValue =
+                @"Coupe en ripple impossible sur cette sélection";
+            return;
+        }
+        operation = *rippleOperation;
+    }
+    EditError error = EditError::None;
+    std::string message;
+    const RationalTime playhead = self.state->requestedPosition;
+    if (![self applyAndPersistTimelineOperation:std::move(operation)
+                                          error:error
+                                        message:message]) {
+        self.infoLabel.stringValue =
+            [NSString stringWithFormat:@"Coupe refusée (%@) : %@",
+                                       CMStringFromUtf8(EditErrorName(error)),
+                                       CMStringFromUtf8(message)];
+        return;
+    }
+    const size_t count = clipboard.size();
+    self.state->timelineClipboard = std::move(clipboard);
+    self.state->interaction->SelectClip("");
+    [self refreshTimelineAfterEditFromPosition:playhead];
+    [self updateSelectionInfo];
+    self.infoLabel.stringValue = [NSString
+        stringWithFormat:@"%lu clip%@ coupé%@", (unsigned long)count,
+                         count == 1 ? @"" : @"s", count == 1 ? @"" : @"s"];
+    self.state->overlayDirty = true;
 }
 
 - (void)menuPasteTimelineClips:(id)sender {
@@ -985,12 +1068,12 @@
     [self leaveTrimMode];
     EditError error = EditError::None;
     std::string message;
-    const bool projectHistory =
-        (self.state->lastHistoryDomain == HistoryDomain::Project &&
-         self.state->projectEditLog.AppliedCount() > 0) ||
-        (self.state->editLog.AppliedCount() == 0 &&
-         self.state->projectEditLog.AppliedCount() > 0);
-    if (projectHistory) {
+    // DC3 -- the history last edited, otherwise the one with an entry.
+    const std::optional<HistoryDomain> history = ui::menu_rules::UndoHistory(
+        self.state->lastHistoryDomain, self.state->editLog.AppliedCount(),
+        self.state->projectEditLog.AppliedCount());
+    if (!history) return;
+    if (*history == HistoryDomain::Project) {
         const bool renameOnly =
             std::holds_alternative<RenameProjectItemOperation>(
                 self.state->projectEditLog.AppliedEntries().back().op);
@@ -1053,12 +1136,11 @@
     [self leaveTrimMode];      // FC4, as for an undo.
     EditError error = EditError::None;
     std::string message;
-    const bool projectHistory =
-        (self.state->lastHistoryDomain == HistoryDomain::Project &&
-         self.state->projectEditLog.UndoneCount() > 0) ||
-        (self.state->editLog.UndoneCount() == 0 &&
-         self.state->projectEditLog.UndoneCount() > 0);
-    if (projectHistory) {
+    const std::optional<HistoryDomain> history = ui::menu_rules::RedoHistory(
+        self.state->lastHistoryDomain, self.state->editLog.UndoneCount(),
+        self.state->projectEditLog.UndoneCount());
+    if (!history) return;
+    if (*history == HistoryDomain::Project) {
         const bool renameOnly =
             std::holds_alternative<RenameProjectItemOperation>(
                 self.state->projectEditLog.UndoneEntries().back().op);

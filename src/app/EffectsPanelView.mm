@@ -5,6 +5,8 @@
 #include "UiTheme.h"
 #include "UiThemeAppKit.h"
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 NSPasteboardType const kCutmachineEffectPasteboardType =
@@ -38,6 +40,8 @@ std::vector<EffectRow> BuildRows() {
 @implementation CMEffectsPanelView {
     std::vector<EffectRow> _rows;
     NSTableView* _table;
+    NSScrollView* _scroll;
+    NSTextField* _hint;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame {
@@ -71,7 +75,8 @@ std::vector<EffectRow> BuildRows() {
     _table.accessibilityLabel = @"Effets";
 
     NSScrollView* scroll = [[NSScrollView alloc]
-        initWithFrame:NSMakeRect(12.0, 56.0, width - 24.0, height - 100.0)];
+        initWithFrame:NSMakeRect(12.0, 70.0, width - 24.0, height - 114.0)];
+    _scroll = scroll;
     scroll.autoresizingMask = NSViewHeightSizable | NSViewWidthSizable;
     scroll.documentView = _table;
     scroll.hasVerticalScroller = YES;
@@ -80,16 +85,50 @@ std::vector<EffectRow> BuildRows() {
     scroll.backgroundColor = CMSurfacePanelColor();
     [self addSubview:scroll];
 
+    // IE1 -- docs/roadmap/INSPECTEUR-2026-11.md. The screen pass of 25
+    // November 2026 read « sur un raccord » above the blur, which goes on a
+    // shot: a transition goes on a cut, an effect on a shot or the
+    // Inspector.
     NSTextField* hint = [NSTextField
-        wrappingLabelWithString:@"Glissez un effet sur un raccord de la "
-                                @"timeline. Double-clic : au raccord le plus "
-                                @"proche de la tête de lecture."];
-    hint.frame = NSMakeRect(14.0, 8.0, width - 28.0, 40.0);
+        wrappingLabelWithString:@"Glissez une transition sur un raccord, un "
+                                @"effet sur un plan ou dans l’Inspecteur. "
+                                @"Double-clic : sur le plan sélectionné, ou "
+                                @"au raccord le plus proche de la tête de "
+                                @"lecture."];
+    hint.frame = NSMakeRect(14.0, 8.0, width - 28.0, 54.0);
     hint.autoresizingMask = NSViewMaxYMargin | NSViewWidthSizable;
     hint.font = CMFont(ui::theme::kFontSizeSmall, NSFontWeightRegular);
     hint.textColor = NSColor.secondaryLabelColor;
     [self addSubview:hint];
+    _hint = hint;
+    [self layOutHint];
     return self;
+}
+
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
+    [super resizeSubviewsWithOldSize:oldSize];
+    [self layOutHint];
+}
+
+// VQA3, 4 December 2026 -- the hint as tall as its lines at the panel's
+// width, the list above it: in a frame of a fixed 54 points, its last word,
+// « lecture. », fell below the frame's edge.
+- (void)layOutHint {
+    if (_hint == nil || _scroll == nil) return;
+    const double width = std::max(0.0, NSWidth(self.bounds) - 28.0);
+    const double height = std::ceil(
+        [_hint.cell cellSizeForBounds:NSMakeRect(0.0, 0.0, width, 10000.0)]
+            .height);
+    _hint.frame = NSMakeRect(14.0, 8.0, width, height);
+    const double bottom = 8.0 + height + 8.0;
+    const double top = NSHeight(self.bounds) - 44.0;
+    _scroll.frame =
+        NSMakeRect(12.0, bottom, std::max(0.0, NSWidth(self.bounds) - 24.0),
+                   std::max(0.0, top - bottom));
+}
+
+- (NSTextField*)hintField {
+    return _hint;
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView*)tableView {

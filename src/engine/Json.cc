@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cerrno>
+#include <cstddef>
 #include <cstdlib>
 #include <limits>
 
@@ -15,13 +16,22 @@ namespace {
 // wrong" check, not an attempt to reproduce IEEE 754 rounding.
 constexpr int kMaxDecimalExponent = 300;
 
+// Audit of 22 November 2026 (P2). The parser descends once per array or
+// object, on the calling thread's stack: a JSON-RPC ping of 40 052 bytes,
+// 20 000 arrays deep, made the MCP server crash (SIGSEGV) instead of
+// answering a parse error. Real documents stay far below this -- 29 levels
+// at most across 2 684 project, motion and journal files measured that day
+// -- and the bound is parsed safely on a secondary thread's default stack
+// (512 KiB on macOS, tests/json_depth_tests.cc).
+constexpr size_t kMaxNestingDepth = 512;
+
 class Parser {
 public:
     explicit Parser(const std::string& text) : text_(text) {}
 
     bool ParseDocument(Value& output, std::string& error) {
         SkipWhitespace();
-        if (!ParseValue(output, error)) return false;
+        if (!ParseValue(output, error, 0)) return false;
         SkipWhitespace();
         if (position_ != text_.size()) {
             error = "unexpected trailing content at byte " +
@@ -52,12 +62,17 @@ private:
         return false;
     }
 
-    bool ParseValue(Value& output, std::string& error) {
+    // `depth`: the arrays and objects this value is inside.
+    bool ParseValue(Value& output, std::string& error, size_t depth) {
         SkipWhitespace();
         if (AtEnd()) return Fail("unexpected end of JSON", error);
         const char lead = Peek();
-        if (lead == '{') return ParseObject(output, error);
-        if (lead == '[') return ParseArray(output, error);
+        if ((lead == '{' || lead == '[') && depth >= kMaxNestingDepth)
+            return Fail("JSON nests deeper than " +
+                            std::to_string(kMaxNestingDepth) + " levels",
+                        error);
+        if (lead == '{') return ParseObject(output, error, depth);
+        if (lead == '[') return ParseArray(output, error, depth);
         if (lead == '"') return ParseString(output, error);
         if (lead == 't' || lead == 'f') return ParseBool(output, error);
         if (lead == 'n') return ParseNull(output, error);
@@ -66,7 +81,7 @@ private:
         return Fail("unexpected character", error);
     }
 
-    bool ParseObject(Value& output, std::string& error) {
+    bool ParseObject(Value& output, std::string& error, size_t depth) {
         output = Value::MakeObject();
         ++position_;  // consume '{'
         SkipWhitespace();
@@ -85,7 +100,7 @@ private:
                 return Fail("expected ':' after object key", error);
             ++position_;
             Value value;
-            if (!ParseValue(value, error)) return false;
+            if (!ParseValue(value, error, depth + 1)) return false;
             for (const auto& existing : output.AsObject()) {
                 if (existing.first == key.AsString()) {
                     return Fail("duplicate object key '" + key.AsString() + "'",
@@ -107,7 +122,7 @@ private:
         }
     }
 
-    bool ParseArray(Value& output, std::string& error) {
+    bool ParseArray(Value& output, std::string& error, size_t depth) {
         output = Value::MakeArray();
         ++position_;  // consume '['
         SkipWhitespace();
@@ -117,7 +132,7 @@ private:
         }
         while (true) {
             Value value;
-            if (!ParseValue(value, error)) return false;
+            if (!ParseValue(value, error, depth + 1)) return false;
             output.Push(std::move(value));
             SkipWhitespace();
             if (AtEnd()) return Fail("unterminated array", error);

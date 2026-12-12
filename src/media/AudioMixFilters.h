@@ -52,8 +52,8 @@ inline bool WantsEdgeFade(const DocumentClip& clip) {
 // `lead` before its first frame, `tail` past its last, the handles of
 // TransitionRender.h's span -- and ramps over the whole span on an equal
 // power curve (FFmpeg's `qsin`: sin of a quarter turn, so the two sides'
-// powers add to one). An edge without one keeps the clip's own fade, or the
-// 3 ms one.
+// powers add to one). An edge without one keeps the clip's own fade, on the
+// curve the clip gives it (issue #398), or the 3 ms one, linear.
 struct ClipAudioEdges {
     RationalTime lead{0, 1};
     RationalTime tail{0, 1};
@@ -76,6 +76,13 @@ inline ClipAudioEdges ClipOwnAudioEdges(const DocumentClip& clip) {
     edges.fade_out = clip.audio_fade_out.value != 0 ? clip.audio_fade_out
                      : edge                         ? kAudioEdgeFade
                                                     : RationalTime{0, 1};
+    // Issue #398 -- the clip's own fade on its own curve. Document::Validate
+    // keeps a curve off an edge without a fade, so the 3 ms one stays
+    // linear.
+    edges.equal_power_in =
+        clip.audio_fade_in_curve == AudioFadeCurve::EqualPower;
+    edges.equal_power_out =
+        clip.audio_fade_out_curve == AudioFadeCurve::EqualPower;
     return edges;
 }
 
@@ -116,7 +123,7 @@ inline bool ResolveClipAudioEdges(const Document& document,
 
 // The gain at `offset` samples into a chain of `length` samples, as the
 // export's `afade` computes it: what playback multiplies by. Linear ramps,
-// or a quarter sine on a cross fade's side.
+// or a quarter sine on a cross fade's side or an equal power fade.
 inline float ClipAudioEnvelopeAt(int64_t offset, int64_t length, int64_t fadeIn,
                                  int64_t fadeOut, bool equalPowerIn,
                                  bool equalPowerOut) {

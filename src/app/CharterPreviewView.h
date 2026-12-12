@@ -73,6 +73,9 @@ typedef NS_ENUM(NSInteger, CMCharterBackground) {
 // zone it snaps to; empty quad: no drag.
 - (void)setDragOutline:(const std::vector<ui::charter::Point>&)quad
               safeZone:(const std::vector<ui::charter::Point>&)zone;
+// The frame's safe zone (FrameSafeZone), drawn at rest, fainter than
+// during a drag: a charter's pieces and subtitle keep to it.
+- (void)setRestSafeZone:(const std::vector<ui::charter::Point>&)zone;
 
 // View points per composition pixel.
 - (double)pointsPerPixel;

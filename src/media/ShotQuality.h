@@ -92,15 +92,53 @@ struct ShotQualitySample {
     int32_t motion_blocks = 0;
 };
 
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. A stretch of the analysis grid,
+// as sample indices: [first, end). Sample k sits at {k, samples_per_second}.
+struct ShotQualitySpan {
+    int64_t first = 0;
+    int64_t end = 0;
+};
+
+// RT3 -- a stretch of a source to measure, in the source's own time domain
+// (DocumentClip::source_in's).
+struct ShotQualityRange {
+    RationalTime source_in;
+    RationalTime duration;
+};
+
 struct ShotQualityReport {
     std::string media_id;
     uint32_t samples_per_second = 0;
     int32_t analysis_width = 0;
     int32_t analysis_height = 0;
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. What was measured. On a series
+    // of 210 rushes 4K, decoding every rush whole held the task queue for as
+    // long as it took, and the cutaways were chosen without it; an analysis
+    // of the stretches a cut reads (ranges, or a timeline's cutaways with a
+    // margin to slip) is a few seconds of decode per rush instead.
+    //
+    // A whole analysis, and every cache of versions 3 and 4, is complete:
+    // `samples` is the grid from 0, one per index, and `coverage` is ignored.
+    // A partial one lists in `coverage` the spans it measured, ascending,
+    // disjoint and not touching, and `samples` holds theirs only, ascending,
+    // each at its own grid time: sample i is no longer at index i. Every
+    // measured sample past the source's first has its change metrics (each
+    // stretch is decoded from one sample before it), so they equal what a
+    // whole analysis gives the same sample.
+    bool complete = true;
+    std::vector<ShotQualitySpan> coverage;
+    // RT3 -- one past the source's last grid sample, when an analysis
+    // reached the end of the media; 0 while none did. A whole analysis
+    // always does.
+    int64_t end_sample = 0;
     // Median sharpness and median motion across every sample of the source.
     // Both grades are relative to these (see ShotQualityThresholds), so they
     // are stored rather than recomputed: a caller holding one clip's summary
     // must not need the whole source's samples to interpret it.
+    //
+    // RT3 -- of a partial report, across the samples measured only: a grade
+    // against them compares a stretch with its neighbours, not with the
+    // whole take, which is said wherever a partial report is described.
     int64_t median_sharpness = 0;
     int64_t median_motion = 0;
     // Stored for the same reason the other two are: DetectSourceShots grades
@@ -181,6 +219,10 @@ struct ClipShotQuality {
     int64_t motion_peak = 0;
     int64_t source_median_sharpness = 0;
     int64_t source_median_motion = 0;
+    // RT3 -- grid samples inside the clip's source range that a partial
+    // report did not measure: the grades read the others only. Always 0 for
+    // a complete report.
+    int32_t unmeasured_samples = 0;
     SharpnessGrade sharpness = SharpnessGrade::Sharp;
     SteadinessGrade steadiness = SteadinessGrade::Steady;
     // True when both grades are the good one. A caller picking illustration
@@ -311,9 +353,34 @@ struct RushStillness {
     RationalTime longest_still;
 };
 
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. The grid index of a sample, and
+// the spans a report measured: [0, samples) for a complete one.
+int64_t ShotQualitySampleIndex(const ShotQualityReport& report,
+                               const ShotQualitySample& sample);
+std::vector<ShotQualitySpan> ShotQualityCoverage(
+    const ShotQualityReport& report);
+// Whether every grid sample of [first, end) was measured.
+bool ShotQualityCovers(const ShotQualityReport& report, int64_t first,
+                       int64_t end);
+// The grid samples a stretch of source time reads: from the one at or
+// before its start to the one at or after its end, [first, end + 1) --
+// the change a sample carries is measured since the one before it, so a
+// stretch is known only once both samples around it are. `last` is the
+// highest index the source holds (the media's duration on the grid, or
+// end_sample - 1 once known); the span never passes it.
+ShotQualitySpan ShotQualityGridSpan(const RationalTime& start,
+                                    const RationalTime& end,
+                                    uint32_t samplesPerSecond, int64_t last);
+// The highest grid index a source of `duration` holds, for `report`'s grid
+// (end_sample - 1 once an analysis reached the end of the media).
+int64_t ShotQualityLastSample(const ShotQualityReport& report,
+                              const RationalTime& duration);
+
 // Windows of a rush where the camera holds still and the picture stays
 // sharp. Refuses a report without global motion rather than calling every
 // window stable. `stillness`, when given, receives the rush's summary.
+// RT3 -- on a partial report, windows lie inside the spans measured: two
+// samples are joined only when they are neighbours on the grid.
 bool ListStableWindows(const ShotQualityReport& report, MediaRate sourceRate,
                        int32_t displayWidth, int32_t displayHeight,
                        const StableWindowSettings& settings,
@@ -507,6 +574,52 @@ bool GenerateShotQuality(const std::string& inputPath,
                          const ShotQualitySettings& settings,
                          MediaTaskContext& context, std::string& error);
 
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. What an analysis of ranges did.
+struct ShotQualityRangeOutcome {
+    // Grid spans decoded by this call, and those asked for that the cache
+    // already held (the whole media, or an earlier analysis of ranges).
+    std::vector<ShotQualitySpan> decoded;
+    std::vector<ShotQualitySpan> already_measured;
+};
+
+// Measures only `ranges` of the source: each stretch is sought to and
+// decoded on its own, from one grid sample before it (FFmpeg's input
+// seeking lands on the frames a whole analysis decodes: compared byte for
+// byte at 25 and 29.97 i/s, with and without a start offset). The cache at
+// `outputPath` keeps what it held: a complete analysis on the same grid
+// answers without decoding, a partial one has only what it lacks decoded
+// and is merged with it, anything else (absent, unreadable, version 3,
+// another grid) is replaced by the ranges alone. A whole analysis later
+// replaces the partial one. Writes a version 5 cache, through the same
+// neighbouring temporary as GenerateShotQuality.
+bool GenerateShotQualityRanges(const std::string& inputPath,
+                               const std::string& outputPath,
+                               const std::string& mediaId,
+                               const RationalTime& duration,
+                               const std::vector<ShotQualityRange>& ranges,
+                               const ShotQualitySettings& settings,
+                               MediaTaskContext& context, std::string& error,
+                               ShotQualityRangeOutcome* outcome = nullptr);
+
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. The ranges a timeline's pictures
+// read, per media, in the order the media first appear: the source extent
+// of every clip on its video tracks -- cutaways and the interview's own
+// picture alike, transition handles and clip speed included, motion clips
+// left out -- the extents PlanIsolatedFrameScan names, widened by `margin`
+// on each side and clamped to the source. The margin is room to slip a
+// cutaway or lengthen it without analysing again: the lengthenings of a
+// review of a series of interviews moved cutaway edges by 1.5 to 2 s.
+// Fails as PlanIsolatedFrameScan does, and on a negative margin.
+struct ShotQualityMediaRanges {
+    Ulid media_id;
+    std::vector<ShotQualityRange> ranges;
+};
+inline constexpr RationalTime kTimelineShotQualityMargin{2, 1};
+bool PlanTimelineShotQualityRanges(const Document& document,
+                                   const RationalTime& margin,
+                                   std::vector<ShotQualityMediaRanges>& plan,
+                                   std::string& error);
+
 bool LoadShotQuality(const std::string& path, ShotQualityReport& report,
                      std::string& error);
 
@@ -533,8 +646,10 @@ struct ShotQualityCacheRead {
     std::string detail;
 };
 
-// The cache versions DeserializeShotQuality reads.
-inline constexpr int64_t kReadableShotQualityVersions[] = {3, 4};
+// The cache versions DeserializeShotQuality reads. RT3 -- version 5 is a
+// partial analysis; a whole one is still written as version 4, which the
+// builds before it read.
+inline constexpr int64_t kReadableShotQualityVersions[] = {3, 4, 5};
 
 // LoadShotQuality with the absent/unreadable distinction kept. Reads
 // nothing but `path`, and never re-runs an analysis.

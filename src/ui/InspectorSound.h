@@ -15,6 +15,7 @@
 // view of the edit come with it.
 
 #include "Document.h"
+#include "NumberScrub.h"
 #include "Operations.h"
 
 #include <cstdint>
@@ -102,5 +103,20 @@ std::optional<SetClipAudioOperation> WithClipFade(const DocumentClip& clip,
 // `clip`'s settings with its gain set to `gainDb`.
 SetClipAudioOperation WithClipGain(const DocumentClip& clip,
                                    const EffectParamValue& gainDb);
+
+// CH9 -- the three fields dragged across (NumberScrub.h, CMScrubNumberField).
+// A drag shows its value as the field writes it, and its release is one
+// SetClipAudioOperation, as the slider's release is: one Cmd+Z.
+//
+// The gain moves by tenths of a decibel, the grid a typed gain is rounded
+// to, inside the engine's range (-120 to +48, wider than the slider's), from
+// the gain the clip holds; a value reached is QuantizeClipGain's.
+ui::scrub::Spec ClipGainScrubSpec();
+// A fade moves by whole frames, from none to the room the other fade leaves
+// (FadeRoomFrames), as the stepper does; it starts from the fade the clip
+// holds, to the nearest frame, and a value reached is FadeOfFrames of it,
+// rounded.
+ui::scrub::Spec FadeScrubSpec(const DocumentClip& clip, bool fadeIn,
+                              const MediaRate& rate);
 
 }  // namespace ui::inspector

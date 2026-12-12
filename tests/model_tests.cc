@@ -1046,7 +1046,7 @@ int main() {
               "sync lock state survives canonical JSON");
     });
 
-    Test("derived proxy path persists without replacing the original", [] {
+    Test("legacy proxy paths are ignored without replacing the original", [] {
         Document document = ValidDocument();
         LibraryMedia media;
         media.id = document.sources[0].id;
@@ -1060,16 +1060,22 @@ int main() {
         media.orientation = "landscape";
         document.library.push_back(std::move(media));
         const std::string original = document.library[0].path;
-        document.library[0].proxy_path =
-            ".cutmachine/proxies/01K00000000000000000000001.mov";
         Document loaded;
         std::string error;
-        Check(Document::LoadFromString(document.SaveToString(), loaded, error),
-              "document with proxy loads: " + error);
-        Check(
-            loaded.library[0].path == original &&
-                loaded.library[0].proxy_path == document.library[0].proxy_path,
-            "proxy remains derived metadata beside the original path");
+        const std::string canonical = document.SaveToString();
+        for (const std::string path :
+             {"proxies/legacy.mov", "/outside/legacy.mov"}) {
+            std::string legacy = canonical;
+            const auto field = legacy.find("\"filename\":");
+            Check(field != std::string::npos, "library entry is serialized");
+            if (field == std::string::npos) continue;
+            legacy.insert(field, "\"proxy_path\":\"" + path + "\",");
+            Check(Document::LoadFromString(legacy, loaded, error),
+                  "document with legacy proxy loads: " + error);
+            Check(loaded.library[0].path == original &&
+                      loaded.SaveToString() == canonical,
+                  "legacy cache path is discarded in canonical output");
+        }
     });
 
     if (failures != 0) {

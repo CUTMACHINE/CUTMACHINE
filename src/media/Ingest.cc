@@ -678,15 +678,14 @@ IngestPlan PlanProbedMedia(const Document& document,
             if (!complete && file.media &&
                 completedIds.insert(existing.id).second) {
                 // What the probe read replaces the entry; what the document
-                // decided about it stays. The bin and the proxy were lost
-                // here before PRD7, with the rest of the entry.
+                // decided about it stays. The bin was lost here before
+                // PRD7, with the rest of the entry.
                 // COLOR-T -- and so would the reading of its picture be.
                 LibraryMedia completed = *file.media;
                 completed.id = existing.id;
                 completed.path = existing.path;
                 completed.filename = file.path.filename().string();
                 completed.bin_id = existing.bin_id;
-                completed.proxy_path = existing.proxy_path;
                 KeepMediaReading(existing, completed);
                 plan.operation.completed.push_back(std::move(completed));
                 outcome.completed_ids.push_back(existing.id);
@@ -722,7 +721,6 @@ IngestPlan PlanProbedMedia(const Document& document,
         media.path = StoredMediaPath(
             file.given.empty() ? file.path : file.given, projectDirectory);
         media.bin_id = targetBin ? *targetBin : Ulid{};
-        media.proxy_path.clear();
         known.emplace(file.path.string(),
                       libraryCount + plan.operation.added.size());
         outcome.added_ids.push_back(media.id);
@@ -802,8 +800,11 @@ bool ProbeIngestFiles(const std::vector<std::filesystem::path>& candidates,
 }
 
 std::string IngestTaskLabel(size_t count) {
-    return "Import " + std::to_string(count) +
-           (count == 1 ? " file" : " files");
+    // The task bar shows this name as it is: the QA of 4 December 2026 read
+    // "annulée · Import 12 files" there, the state in French and the name in
+    // English.
+    if (count == 1) return "Import d'un fichier";
+    return "Import de " + std::to_string(count) + " fichiers";
 }
 
 int IngestCommandAnswer(const IngestOutcome& outcome, size_t ignored,

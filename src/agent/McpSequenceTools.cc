@@ -301,21 +301,6 @@ bool DispatchSetMediaBin(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-bool DispatchSetMediaProxy(McpBackend& backend, const IdResolver& resolver,
-                           const Value& args, std::string& resultJson,
-                           std::string& errorName, std::string& message) {
-    static const std::vector<std::string> kAllowed = {"media_id", "proxy_path"};
-    if (!CheckKnownKeys(args, kAllowed, "set_media_proxy", message))
-        return Fail(errorName, message, message);
-    SetMediaProxyOperation op;
-    if (!ReadId(args, "media_id", "set_media_proxy", resolver, true,
-                op.media_id, message) ||
-        !ReadString(args, "proxy_path", "set_media_proxy", false, "",
-                    op.proxy_path, message))
-        return Fail(errorName, message, message);
-    return backend.ApplyOperation(op, resultJson, errorName, message);
-}
-
 bool DispatchAddMarker(McpBackend& backend, const IdResolver&,
                        const Value& args, std::string& resultJson,
                        std::string& errorName, std::string& message) {
@@ -703,20 +688,6 @@ void RegisterSequenceTools(const McpToolAdder& add) {
                    false)
             .Build("set_media_bin arguments"),
         DispatchSetMediaBin);
-
-    add("set_media_proxy",
-        "Attach a proxy file to a library media item, or detach it with an "
-        "empty or omitted proxy_path. The monitor decodes the proxy in place "
-        "of the original when proxies are on; the export always reads the "
-        "original. Journaled: undo detaches or restores the previous one.",
-        SchemaBuilder()
-            .Field("media_id", IdSchema("Library media item."), true)
-            .Field("proxy_path",
-                   StringSchema("Proxy file, relative to the project when it "
-                                "can be; omit or empty to detach."),
-                   false)
-            .Build("set_media_proxy arguments"),
-        DispatchSetMediaProxy);
 
     add("add_marker",
         "Add a sequence marker at an exact time. With `duration` it marks a "

@@ -6,6 +6,7 @@
 //
 // Plain C++: no AppKit, no FFmpeg, no real clock.
 
+#include "MetalGlyphs.h"
 #include "TrimBar.h"
 #include "TrimSession.h"
 
@@ -1115,19 +1116,12 @@ int main() {
         Check(trim::SignedFrames(0) == "0" && trim::SignedFrames(12) == "+12" &&
                   trim::SignedFrames(-5) == "-5",
               "signed counters");
-        // Every word the monitor draws is in the atlas: Latin-1.
+        // Every word the monitor draws is in the atlas (MetalGlyphs.h).
         for (const std::string& line :
              {text.outgoing_title, text.incoming_title, text.outgoing_handle,
               dynamic.status}) {
-            bool latin1 = true;
-            for (size_t index = 0; index < line.size(); ++index) {
-                const unsigned char byte =
-                    static_cast<unsigned char>(line[index]);
-                if (byte >= 0x80 && byte != 0xC2 && byte != 0xC3)
-                    latin1 = false;
-                if (byte == 0xC2 || byte == 0xC3) ++index;
-            }
-            Check(latin1, "Latin-1 only: " + line);
+            Check(ui::metal_glyphs::AtlasHoldsAll(line),
+                  "in the atlas only: " + line);
         }
     });
 

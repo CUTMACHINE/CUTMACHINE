@@ -3594,6 +3594,62 @@ int main() {
         }
     });
 
+    // Out of lot -- the author, 7 December 2026: "clicking above the timeline
+    // always moves the playhead where I only want the lasso".
+    Test(
+        "a lasso starts anywhere empty in the tracks; only the ruler moves "
+        "the playhead",
+        [] {
+            using Tool = TimelinePointerTool;
+            const Document document = Fixture();
+            const TimelineViewport viewport = Viewport();
+            // One track of 40 points; a gap from 350 to 450.
+            const double row = kTimelineRulerHeight + 20.0;
+            const double under = kTimelineRulerHeight + 100.0;
+            const double ruler = kTimelineToolbarHeight + 8.0;
+            const auto at = [&](double x, double y, Tool tool) {
+                return TimelineHitAt(document, viewport, x, y, 700.0, 300.0,
+                                     {50, 10}, tool, {});
+            };
+            Check(at(400.0, row, Tool::Select).lasso,
+                  "an empty stretch of a row starts a lasso");
+            const TimelinePointerTarget below = at(400.0, under, Tool::Select);
+            Check(below.lasso && below.track_id.empty(),
+                  "the space under the last track starts a lasso");
+            Check(!at(400.0, ruler, Tool::Select).lasso,
+                  "the ruler starts no lasso");
+            Check(!at(250.0, row, Tool::Select).lasso,
+                  "a clip starts no lasso");
+            Check(!at(20.0, under, Tool::Select).lasso,
+                  "the track headers start no lasso");
+            Check(!at(400.0, row, Tool::Trim).lasso &&
+                      !at(400.0, under, Tool::Hand).lasso,
+                  "only the Select tool draws a lasso");
+            const Ulid first = document.sequence.tracks[0].clips[0].id;
+            for (const double y : {row, under}) {
+                Document pressed = document;
+                TimelineViewport view = viewport;
+                EditLog log;
+                TimelineInteraction interaction(pressed, log, view);
+                interaction.SelectClip(first);
+                interaction.PointerDown(400.0, y, 700.0, 10);
+                Check(!interaction.RequestedPlayhead().has_value() &&
+                          interaction.SelectedClipIds().empty(),
+                      "a press in the tracks' zone deselects and leaves the "
+                      "playhead where it is (y=" +
+                          std::to_string(static_cast<int>(y)) + ")");
+            }
+            Document pressed = document;
+            TimelineViewport view = viewport;
+            EditLog log;
+            TimelineInteraction interaction(pressed, log, view);
+            interaction.PointerDown(400.0, ruler, 700.0, 10);
+            const std::optional<RationalTime> requested =
+                interaction.RequestedPlayhead();
+            Check(requested && *requested == RationalTime{35, 10},
+                  "a press on the ruler moves the playhead under it");
+        });
+
     Test("FC3: the Trim tool's name bar slides, Retime ends stretch", [] {
         using Kind = TimelinePointerTargetKind;
         using Tool = TimelinePointerTool;
@@ -3703,7 +3759,7 @@ int main() {
         const TimelineViewport viewport = Viewport();
         const auto fadesOf =
             [&](const Document& document, const std::vector<Ulid>& retimed = {},
-                const std::optional<TimelineFadePreview>& preview =
+                const std::optional<SetClipAudioOperation>& preview =
                     std::nullopt) {
                 return VisibleTimelineAudioFades(
                     document, viewport, 700.0,
@@ -3762,9 +3818,25 @@ int main() {
         }
         Check(multiplied, "two ramps that meet veil once, their product");
 
+        // Issue #398 -- an equal power fade out veils on its quarter sine.
+        Document curved = audioFixture({1, 2}, {1, 1});
+        curved.sequence.tracks[0].clips[0].audio_fade_out_curve =
+            AudioFadeCurve::EqualPower;
+        const auto bent = fadesOf(curved);
+        bool sine = bent.size() == 1 && bent[0].steps.size() == 25 + 50;
+        if (sine) {
+            const TimelineFadeStep& halfway = bent[0].steps[25 + 24];  // x 298
+            sine = std::abs(bent[0].steps[24].gain - 0.98) < 1e-9 &&
+                   std::abs(halfway.gain -
+                            std::sin(0.51 * 1.57079632679489661923)) < 1e-9;
+        }
+        Check(sine,
+              "an equal power fade is veiled on its curve, the linear fade "
+              "in beside it unchanged");
+
         const auto previewed =
             fadesOf(audioFixture({0, 1}, {0, 1}), {},
-                    TimelineFadePreview{fadedClip, {1, 1}, {0, 1}});
+                    SetClipAudioOperation{fadedClip, {0, 1}, {1, 1}, {0, 1}});
         Check(previewed.size() == 1 && previewed[0].fade_in_end_x == 250.0 &&
                   previewed[0].steps.size() == 50,
               "a dragged fade is drawn as the pointer has it");
@@ -3949,6 +4021,288 @@ int main() {
                       UpdateTimelineFadeDrag(ntsc, viewport, *ntscDrag, 200.0)
                               .fade_in == RationalTime{15015, 30000},
                   "NTSC: half a second is 15 exact frames");
+        });
+
+    // Out of lot -- the author, 4 December 2026: "une ligne pour le gain sur
+    // les clips audio comme dans Resolve et la représentation de la waveform
+    // qui grossit comme dans Resolve". The same fixture: A1's rectangle starts
+    // at y 59 + 1.5; the line's travel is 36 points, from 3 under it
+    // (+12 dB) to 39 (-60 dB), 0 dB at 0.22 of the way down.
+    const double clipTop = kTimelineRulerHeight + kTimelineClipRowInset;
+    const double travel =
+        ui::theme::kTimelineGainLineBottom - ui::theme::kTimelineGainLineTop;
+    const auto near = [](double left, double right) {
+        return std::abs(left - right) < 1e-9;
+    };
+
+    Test("Gain line: a fader's law over the Inspector slider's travel", [&] {
+        Check(travel == 36.0 && ui::theme::kTimelineGainLineTop ==
+                                    ui::theme::kTimelineClipBodyTop + 1.0,
+              "36 points of travel, from a point under the top of the body");
+        Check(TimelineGainLinePosition(12.0) == 0.0 &&
+                  near(TimelineGainLinePosition(0.0), 0.22) &&
+                  near(TimelineGainLinePosition(-60.0), 1.0),
+              "+12 dB at the top, 0 dB a fifth of the way down, -60 at the "
+              "bottom");
+        Check(TimelineGainLinePosition(48.0) == 0.0 &&
+                  TimelineGainLinePosition(-120.0) == 1.0,
+              "a gain past the travel is held at its end");
+        bool inverse = true;
+        bool descending = true;
+        double previous = -1.0;
+        for (double db = 12.0; db >= -60.0; db -= 0.5) {
+            const double position = TimelineGainLinePosition(db);
+            inverse = inverse && std::abs(TimelineGainAtLinePosition(position) -
+                                          db) < 1e-9;
+            descending = descending && position > previous;
+            previous = position;
+        }
+        Check(inverse && descending,
+              "every half decibel has its own place, and comes back from it");
+        Check(TimelineGainAtLinePosition(-1.0) == 12.0 &&
+                  TimelineGainAtLinePosition(2.0) == -60.0,
+              "a position past the travel reads its end");
+        // Where a mix is set the travel is widest: under two decibels a
+        // point from +6 to -20, past -40 nearly four.
+        const double perPoint = [&] {
+            return (6.0 - -20.0) / ((TimelineGainLinePosition(-20.0) -
+                                     TimelineGainLinePosition(6.0)) *
+                                    travel);
+        }();
+        Check(perPoint < 2.0, "under 2 dB a point from +6 to -20 dB (" +
+                                  std::to_string(perPoint) + ")");
+        Check(near(TimelineGainLineOffset({0, 1}), 3.0 + (0.22 * 36.0)) &&
+                  near(TimelineGainLineOffset({-12, 1}), 3.0 + (0.46 * 36.0)) &&
+                  near(TimelineGainLineOffset({-9, 2}),
+                       3.0 + ((0.22 + (4.5 / 6.0 * 0.12)) * 36.0)),
+              "the offset under the clip's rectangle, a fraction read "
+              "exactly");
+    });
+
+    Test("Gain line: drawn where the gain is, the ramps rising to it", [&] {
+        const TimelineViewport viewport = Viewport();
+        const auto fadesOf =
+            [&](const Document& document,
+                const std::optional<SetClipAudioOperation>& preview =
+                    std::nullopt) {
+                return VisibleTimelineAudioFades(
+                    document, viewport, 700.0,
+                    VisibleTimelineClips(document, viewport, 700.0, {},
+                                         std::nullopt),
+                    {}, preview);
+            };
+        const auto bare = fadesOf(audioFixture({0, 1}, {0, 1}));
+        Check(bare.size() == 1 &&
+                  near(bare[0].gain_y, clipTop + 3.0 + (0.22 * 36.0)) &&
+                  bare[0].gain_x == 150.0 && bare[0].gain_width == 200.0 &&
+                  bare[0].level == 1.0,
+              "0 dB: the line across the whole clip, the waveform as "
+              "recorded");
+
+        Document quiet = audioFixture({1, 2}, {1, 1});
+        quiet.sequence.tracks[0].clips[0].audio_gain_db = {-12, 1};
+        const auto faded = fadesOf(quiet);
+        const double lineY = clipTop + 3.0 + (0.46 * 36.0);
+        const double bottom = bodyTop + ui::theme::kTimelineClipBodyHeight;
+        bool hangs =
+            faded.size() == 1 && near(faded[0].gain_y, lineY) &&
+            faded[0].gain_x == 200.0 && faded[0].gain_width == 50.0 &&
+            std::abs(faded[0].level - std::pow(10.0, -12.0 / 20.0)) < 1e-12 &&
+            faded[0].steps.size() == 75;
+        if (hangs) {
+            const TimelineFadeStep& first = faded[0].steps.front();
+            const TimelineFadeStep& last = faded[0].steps[24];
+            hangs = near(first.veil_height, 0.98 * (bottom - lineY)) &&
+                    near(first.line_y, bottom - 1.0) &&
+                    near(last.veil_height, 0.02 * (bottom - lineY)) &&
+                    near(last.line_y, lineY + (0.02 * (bottom - lineY)));
+        }
+        Check(hangs,
+              "-12 dB: the line flat between the fades, each ramp's veil "
+              "hanging from it, its line rising from the bottom of the body "
+              "to it");
+
+        Document meeting = audioFixture({3, 2}, {1, 1});
+        Check(fadesOf(meeting)[0].gain_width == 0.0,
+              "two ramps that meet leave no flat line");
+
+        const auto previewed =
+            fadesOf(audioFixture({0, 1}, {0, 1}),
+                    SetClipAudioOperation{fadedClip, {6, 1}, {0, 1}, {0, 1}});
+        Check(previewed.size() == 1 &&
+                  near(previewed[0].gain_y, clipTop + 3.0 + (0.10 * 36.0)) &&
+                  std::abs(previewed[0].level - std::pow(10.0, 0.3)) < 1e-12,
+              "a dragged line is drawn, and its waveform scaled, as the "
+              "pointer has it");
+
+        TimelineViewport scrolled = viewport;
+        scrolled.view_start = {12, 10};
+        const Document clipped = audioFixture({0, 1}, {0, 1});
+        // Scrolled 1.2 s in, 200 points wide: the clip runs from x 30 to
+        // 230, the view from 50 to 200.
+        const auto shown = VisibleTimelineAudioFades(
+            clipped, scrolled, 200.0,
+            VisibleTimelineClips(clipped, scrolled, 200.0, {}, std::nullopt));
+        Check(shown.size() == 1 && near(shown[0].gain_x, 50.0) &&
+                  near(shown[0].gain_width, 150.0),
+              "clipped to the view");
+
+        Document locked = audioFixture({0, 1}, {0, 1});
+        locked.sequence.tracks[0].locked = true;
+        Check(fadesOf(locked)[0].gain_width == 200.0,
+              "a locked track still shows its gain");
+    });
+
+    Test(
+        "Gain line: pressed where it is drawn, after the handles, before "
+        "the body",
+        [&] {
+            using Kind = TimelinePointerTargetKind;
+            using Tool = TimelinePointerTool;
+            const TimelineViewport viewport = Viewport();
+            const auto at = [&](const Document& document, double x, double y,
+                                Tool tool,
+                                const std::vector<Ulid>& retimed = {}) {
+                return TimelineHitAt(document, viewport, x, y, 700.0, 300.0,
+                                     {50, 10}, tool, {}, retimed);
+            };
+            Document document = audioFixture({0, 1}, {0, 1});
+            document.sequence.tracks[0].clips[0].audio_gain_db = {-12, 1};
+            // The press reads the line where the drawing puts it.
+            const double drawnY =
+                VisibleTimelineAudioFades(
+                    document, viewport, 700.0,
+                    VisibleTimelineClips(document, viewport, 700.0, {},
+                                         std::nullopt))
+                    .front()
+                    .gain_y;
+            const TimelinePointerTarget on =
+                at(document, 250.0, drawnY, Tool::Select);
+            Check(on.kind == Kind::GainLine && on.clip_id == fadedClip &&
+                      on.track_id == "01KT0000000000000000000031" &&
+                      on.edge == TimelineHitEdge::None,
+                  "Select, on the line drawn: the gain line");
+            Check(at(document, 250.0, drawnY - 2.9, Tool::Trim).kind ==
+                          Kind::GainLine &&
+                      at(document, 250.0, drawnY + 2.9, Tool::Select).kind ==
+                          Kind::GainLine &&
+                      at(document, 250.0, drawnY - 3.5, Tool::Select).kind ==
+                          Kind::ClipBody &&
+                      at(document, 250.0, drawnY + 3.5, Tool::Trim).kind ==
+                          Kind::ClipBody,
+                  "three points above or below it, Select or Trim; past "
+                  "them, the body");
+            Check(at(document, 152.0, drawnY, Tool::Select).kind ==
+                          Kind::ClipEdge &&
+                      at(document, 348.0, drawnY, Tool::Trim).kind ==
+                          Kind::ClipEdge,
+                  "the edges still trim");
+            // Half a second in (to x 200), one second out (from 250): the
+            // line is taken only where it is drawn flat.
+            Document faded = audioFixture({1, 2}, {1, 1});
+            faded.sequence.tracks[0].clips[0].audio_gain_db = {-12, 1};
+            Check(
+                at(faded, 225.0, drawnY, Tool::Select).kind == Kind::GainLine &&
+                    at(faded, 180.0, drawnY, Tool::Select).kind ==
+                        Kind::ClipBody &&
+                    at(faded, 300.0, drawnY, Tool::Select).kind ==
+                        Kind::ClipBody,
+                "over a fade's ramp, the body");
+            Check(
+                at(document, 250.0, drawnY, Tool::Cut).kind == Kind::ClipBody &&
+                    at(document, 250.0, drawnY, Tool::Hand).kind == Kind::None,
+                "the blade cuts and the hand pans there");
+            Check(at(document, 250.0, drawnY, Tool::Select, {fadedClip}).kind ==
+                      Kind::ClipBody,
+                  "Retime controls shown: no gain line");
+            Document locked = document;
+            locked.sequence.tracks[0].locked = true;
+            Check(
+                at(locked, 250.0, drawnY, Tool::Select).kind == Kind::ClipBody,
+                "a locked track's line is not taken");
+            const double videoLine = clipTop + TimelineGainLineOffset({0, 1});
+            Check(at(Fixture(), 250.0, videoLine, Tool::Select).kind !=
+                      Kind::GainLine,
+                  "a picture has no gain line");
+            // +12 dB puts the line a point under the top of the body,
+            // where the fade in's handle hangs at 200..207.
+            Document loud = audioFixture({1, 2}, {0, 1});
+            loud.sequence.tracks[0].clips[0].audio_gain_db = {12, 1};
+            const double loudY = clipTop + ui::theme::kTimelineGainLineTop;
+            Check(
+                at(loud, 203.0, loudY, Tool::Select).kind == Kind::FadeHandle &&
+                    at(loud, 230.0, loudY, Tool::Select).kind == Kind::GainLine,
+                "a fade handle over the line wins; beside it, the line");
+        });
+
+    Test(
+        "Gain line: a drag follows the pointer, Option slower and to the "
+        "tenth",
+        [&] {
+            Document document = audioFixture({1, 2}, {1, 1});
+            Check(!BeginTimelineGainDrag(Fixture(),
+                                         "01KT0000000000000000000003", 100.0),
+                  "a picture: no drag");
+            auto drag = BeginTimelineGainDrag(document, fadedClip, 100.0);
+            Check(drag.has_value() && near(drag->position, 0.22),
+                  "a press on the line takes it where its gain puts it");
+            if (!drag) return;
+            const SetClipAudioOperation still =
+                UpdateTimelineGainDrag(*drag, 100.0, false);
+            Check(still.gain_db.num == 0 && still.gain_db.den == 1,
+                  "no travel, no change");
+            // 4.32 points down is 0.12 of the travel: 0.34, -6 dB.
+            const SetClipAudioOperation lower =
+                UpdateTimelineGainDrag(*drag, 104.32, false);
+            Check(lower.gain_db.num == -6 && lower.gain_db.den == 1 &&
+                      lower.fade_in == RationalTime{1, 2} &&
+                      lower.fade_out == RationalTime{1, 1} &&
+                      lower.clip_id == fadedClip,
+                  "down lowers, the fades kept");
+            // Option: 1.8 points more is 0.01 of the travel, not 0.05:
+            // -6.5 dB, written to the tenth.
+            const SetClipAudioOperation finer =
+                UpdateTimelineGainDrag(*drag, 106.12, true);
+            Check(finer.gain_db.num == -13 && finer.gain_db.den == 2,
+                  "Option goes on from there, five times slower, to the "
+                  "tenth (" +
+                      std::to_string(finer.gain_db.num) + "/" +
+                      std::to_string(finer.gain_db.den) + ")");
+            const SetClipAudioOperation rounded =
+                UpdateTimelineGainDrag(*drag, 106.12 + 0.5, false);
+            Check(rounded.gain_db.den == 1,
+                  "without Option, the nearest decibel");
+            Check(
+                UpdateTimelineGainDrag(*drag, 900.0, false).gain_db.num ==
+                        -60 &&
+                    UpdateTimelineGainDrag(*drag, -900.0, false).gain_db.num ==
+                        12,
+                "held to the travel, -60 to +12 dB");
+            const SetClipAudioOperation unity =
+                UpdateTimelineGainDrag(*drag, -900.0 + (0.22 * travel), false);
+            Check(unity.gain_db.num == 0 && unity.gain_db.den == 1,
+                  "back down to 0 dB, written {0, 1}");
+
+            Document loud = audioFixture({0, 1}, {0, 1});
+            loud.sequence.tracks[0].clips[0].audio_gain_db = {20, 1};
+            auto past = BeginTimelineGainDrag(loud, fadedClip, 50.0);
+            Check(past &&
+                      UpdateTimelineGainDrag(*past, 50.0, false).gain_db.num ==
+                          20,
+                  "a gain past the travel stays until the pointer moves");
+
+            std::string message;
+            EditError error = EditError::None;
+            EditLog log;
+            Document applied = document;
+            const std::string before = applied.SaveToString();
+            Check(
+                log.Apply(applied, lower, error, message) &&
+                    applied.sequence.tracks[0].clips[0].audio_gain_db.num == -6,
+                "the engine takes the drag: " + message);
+            Check(log.Undo(applied, error, message) &&
+                      applied.SaveToString() == before,
+                  "and one undo gives the clip back: " + message);
         });
 
     Test("FC3: a slide drag moves the clip between its neighbours", [] {

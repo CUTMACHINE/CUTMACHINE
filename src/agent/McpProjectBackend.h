@@ -47,6 +47,12 @@ public:
                               const std::vector<std::string>& projectPaths,
                               std::string& resultJson, std::string& errorName,
                               std::string& message) override;
+    bool RestoreProjectArchive(const std::string& database,
+                               const std::string& snapshotId,
+                               const std::string& destination,
+                               bool keepProjectId, std::string& resultJson,
+                               std::string& errorName,
+                               std::string& message) override;
 
     // IA7 -- ROADMAP.md. The lock moves with the project: the one held is
     // released before the next is taken, so this backend never holds two,
@@ -137,11 +143,15 @@ public:
                                std::string& message) override;
     bool AnalyzeSourceAudioBeats(const Ulid& sourceId, std::string& resultJson,
                                  std::string& message) override;
-    bool AnalyzeSourceShotQuality(const Ulid& sourceId, std::string& resultJson,
+    bool AnalyzeSourceShotQuality(const Ulid& sourceId,
+                                  const std::vector<ShotQualityRange>& ranges,
+                                  std::string& resultJson,
                                   std::string& message) override;
     bool ScanIsolatedFrames(bool analyze, const std::vector<Ulid>& mediaIds,
                             std::string& resultJson,
                             std::string& message) override;
+    bool MeasureCuts(const Ulid& mediaId, std::string& resultJson,
+                     std::string& message) override;
     bool ReadSourceSpeechOnset(const Ulid& sourceId, SpeechOnsetReport& report,
                                std::string& message) override;
     bool AnalyzeSourceSpeechOnset(const Ulid& sourceId,

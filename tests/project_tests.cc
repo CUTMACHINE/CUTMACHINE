@@ -396,7 +396,6 @@ int main() {
                       false,
                       0,
                       "",
-                      "",
                       true}};
     DocumentSource source;
     source.id = stored.rushes.front().id;

@@ -89,7 +89,17 @@ struct ExportLoudnessTarget {
     bool requested = false;
     // Thousandths of a LUFS: -14000 is -14 LUFS.
     int32_t integrated_millilufs = -14000;
+    // Issue #399 -- a delivery that misses its target by more than
+    // kLoudnessToleranceLu is refused, not delivered with a warning: the
+    // gain it would have needed was held back by the limiter, which
+    // changed the mix.
+    bool strict = false;
 };
+
+// How far from its target a delivered loudness may sit: one loudness unit,
+// EBU R 128's own tolerance for a programme measured after the fact. The
+// export judges what it delivers by it, and check_timeline the file.
+inline constexpr double kLoudnessToleranceLu = 1.0;
 
 // The targets an export takes: from -40 to -5 LUFS.
 inline constexpr int32_t kMinimumLoudnessTargetMillilufs = -40000;
@@ -109,6 +119,15 @@ struct ExportLoudnessOutcome {
     // The delivered file, measured again after the gain and the limiter.
     std::optional<double> delivered_lufs;
     std::optional<double> delivered_true_peak_dbfs;
+    // Issue #399 -- the gain the limiter held back: the gain posed less the
+    // loudness the file gained, mix_lufs to delivered_lufs. A few tenths
+    // for a mix with headroom; decibels when the gain lifted short peaks
+    // into the limiter, which then changed the mix's balance.
+    std::optional<double> limited_db;
+    // Set when delivered_lufs misses the target by more than
+    // kLoudnessToleranceLu: what was delivered, by how much it misses, and
+    // what to do.
+    std::string warning;
 };
 
 struct ExportSettings {
@@ -319,6 +338,15 @@ int PixelFormatBitDepth(const std::string& name);
 // can consume the same validated settings without changing the UI or presets.
 class Exporter {
 public:
+    // REM2, B7 -- one description and renderer for the composition sound
+    // consumed by delivery, transcription and audio measurements. Planning
+    // probes voices but writes nothing; rendering writes audio_path only.
+    static bool PlanMotionAudioAsset(ExportMotionAsset& asset,
+                                     RationalTime sourceIn,
+                                     RationalTime duration, std::string& error,
+                                     std::string* voices = nullptr);
+    static bool RenderMotionAudioAsset(const ExportMotionAsset& asset,
+                                       std::string& error);
     static const std::vector<ExportPresetDescriptor>& Presets();
     static ExportSettings SettingsForPreset(ExportPresetId preset,
                                             const std::string& outputPath,
@@ -408,6 +436,15 @@ public:
                           const std::string& documentPath,
                           const ExportSettings& settings, ExportPlan& output,
                           std::string& error);
+
+    // #423 -- the inputs one FFmpeg pass of `document` may open
+    // (ExportSettings::max_inputs_per_pass, or the default its pictures
+    // allow), and the inputs `plan` opens. A caller that renders frames
+    // window by window (RenderTimelineFramesRgb) bounds its windows by them,
+    // as an export bounds its segments.
+    static size_t InputsPerPass(const Document& document,
+                                const ExportSettings& settings);
+    static size_t InputCount(const ExportPlan& plan);
 
     // Runs synchronously. Callers that need a responsive UI should run this on
     // a worker queue. Setting cancel to true terminates FFmpeg and removes the

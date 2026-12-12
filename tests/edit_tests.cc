@@ -1377,6 +1377,94 @@ int main() {
                        "paste cannot modify a locked destination track");
     });
 
+    // Out of lot -- the author, 7 December 2026. Copy and paste in the window
+    // dropped a clip's settings, and refused a selection that held a carton.
+    Test("a pasted copy keeps its clip's settings, and a carton pastes", [] {
+        Document document = EditDocument();
+        const Ulid videoTrackId = document.sequence.tracks[0].id;
+        DocumentClip& shot = document.sequence.tracks[0].clips[1];
+        ClipEffect exposure;
+        exposure.id = "01K20000000000000000000E11";
+        exposure.type = "color.exposure";
+        exposure.params["amount"] = {1, 2};
+        shot.effects = {exposure};
+        shot.speed = {1, 2};
+        shot.opacity = {1, 2};
+        shot.enabled = false;
+        const DocumentClip copied = shot;
+        CaptionStyle style;
+        style.id = "01K20000000000000000000C01";
+        document.sequence.caption_styles.push_back(style);
+        DocumentTrack captions{"01K20000000000000000000C02", "caption", 1, {}};
+        DocumentClip carton{
+            "01K20000000000000000000C03", {}, {0, 25}, {10, 25}, {0, 25}};
+        carton.include_audio = false;
+        carton.caption_group_id = style.id;
+        carton.caption_text = "Bonjour";
+        captions.clips.push_back(carton);
+        document.sequence.tracks.push_back(captions);
+        const std::string before = document.SaveToString();
+
+        PastedClip shotItem{copied.id,        videoTrackId,    copied.source_id,
+                            copied.source_in, copied.duration, {60, 25}};
+        shotItem.copied_clip = copied;
+        PastedClip cartonItem{carton.id,        captions.id,     {},
+                              carton.source_in, carton.duration, {60, 25}};
+        ExpectRejected(document, PasteClipsOperation{{cartonItem}},
+                       EditError::UnknownSource,
+                       "a bare range of no media is refused");
+        cartonItem.copied_clip = carton;
+        EditLog log;
+        if (!Apply(log, document, PasteClipsOperation{{shotItem, cartonItem}},
+                   "paste a copy of a shot and of a carton")) {
+            return;
+        }
+        const auto& stored =
+            std::get<PasteClipsOperation>(log.AppliedEntries().back().op);
+        const DocumentClip* pastedShot =
+            document.FindClip(stored.clips[0].clip_id);
+        const DocumentClip* pastedCarton =
+            document.FindClip(stored.clips[1].clip_id);
+        Check(pastedShot != nullptr && pastedShot->id != copied.id &&
+                  pastedShot->timeline_in == RationalTime{60, 25} &&
+                  pastedShot->speed.num == 1 && pastedShot->speed.den == 2 &&
+                  pastedShot->opacity.num == 1 &&
+                  pastedShot->opacity.den == 2 && !pastedShot->enabled &&
+                  pastedShot->include_audio &&
+                  pastedShot->effects.size() == 1 &&
+                  pastedShot->effects[0].type == "color.exposure" &&
+                  pastedShot->effects[0].params.at("amount").num == 1 &&
+                  pastedShot->effects[0].params.at("amount").den == 2,
+              "the pasted shot has the copied shot's settings");
+        Check(pastedShot != nullptr && pastedShot->effects.size() == 1 &&
+                  pastedShot->effects[0].id != exposure.id,
+              "its effect has an id of its own");
+        Check(
+            pastedCarton != nullptr && pastedCarton->source_id.empty() &&
+                pastedCarton->caption_text == "Bonjour" &&
+                pastedCarton->caption_group_id == style.id &&
+                pastedCarton->timeline_in == RationalTime{60, 25} &&
+                document.FindTrackForClip(pastedCarton->id) != nullptr &&
+                document.FindTrackForClip(pastedCarton->id)->id == captions.id,
+            "the carton pastes on its track, its text and run with it");
+        const std::string serialized =
+            SerializeOperation(log.AppliedEntries().back().op);
+        Operation parsed = RemoveClipOperation{};
+        EditError error = EditError::None;
+        std::string message;
+        Check(serialized.find("\"copied_clip\":") != std::string::npos &&
+                  DeserializeOperation(serialized, parsed, error, message) &&
+                  SerializeOperation(parsed) == serialized,
+              "a paste of copies round-trips exactly");
+        const std::string after = document.SaveToString();
+        Check(log.Undo(document, error, message) &&
+                  document.SaveToString() == before,
+              "undo gives back the document to the byte");
+        Check(log.Redo(document, error, message) &&
+                  document.SaveToString() == after,
+              "redo replays the same ids, effects' included");
+    });
+
     Test("mixed-rate ripple undo restores exact representation", [] {
         Document document;
         document.sources = {
@@ -1810,41 +1898,21 @@ int main() {
             SetMediaWhiteBalanceOperation{"01K20000000000000000000099", 4500},
             EditError::UnknownMedia, "an unknown media is refused");
 
-        // A proxy attached and detached through the journal
-        // (SetMediaProxyOperation), as the window does once one is
-        // generated: no longer a write beside it.
+        // #338 -- historical entries replay without restoring cache metadata.
         {
             const std::string bare = document.SaveToString();
             Check(Apply(log, document,
                         SetMediaProxyOperation{media.id, "proxies/A.mov"},
-                        "proxy"),
-                  "a proxy attaches");
-            const std::string proxied = document.SaveToString();
-            Check(document.library[0].proxy_path == "proxies/A.mov" &&
-                      proxied != bare,
-                  "it is written in the document");
-            const std::string proxyJson =
-                SerializeOperation(log.AppliedEntries().back().op);
-            Operation reread = RemoveClipOperation{};
-            Check(DeserializeOperation(proxyJson, reread, error, message) &&
-                      std::holds_alternative<SetMediaProxyOperation>(reread) &&
-                      SerializeOperation(reread) == proxyJson,
-                  "SetMediaProxy round-trips through the journal exactly");
+                        "legacy proxy"),
+                  "legacy proxy entry replays");
+            Check(document.SaveToString() == bare,
+                  "legacy proxy entry leaves document bytes unchanged");
             Check(log.Undo(document, error, message) &&
                       document.SaveToString() == bare,
-                  "undo detaches it byte for byte");
+                  "legacy proxy inverse is also harmless");
             Check(log.Redo(document, error, message) &&
-                      document.SaveToString() == proxied,
-                  "redo attaches it again");
-            Check(Apply(log, document, SetMediaProxyOperation{media.id, ""},
-                        "sans proxy") &&
                       document.SaveToString() == bare,
-                  "an empty path detaches it, byte for byte");
-            ExpectRejected(document,
-                           SetMediaProxyOperation{"01K20000000000000000000099",
-                                                  "proxies/A.mov"},
-                           EditError::UnknownMedia,
-                           "a proxy for an unknown media is refused");
+                  "legacy proxy redo is harmless");
         }
 
         // A color.temperature alone declares the version too: an older
@@ -4537,6 +4605,117 @@ int main() {
                 document, SetClipAudioOperation{clipId, {1, 1}, {0, 1}, {0, 1}},
                 EditError::LockedTrack,
                 "clip audio settings reject a locked track");
+        });
+
+    // Issue #398 -- a fade's curve: carried by the operation and the
+    // document, kept by a gesture that leaves it out, dropped with its fade,
+    // and given back by every undo.
+    Test(
+        "a fade curve is set, kept, dropped with its fade and undone byte "
+        "for byte",
+        [] {
+            Document document = EditDocument();
+            const Ulid clipId = "01K20000000000000000000091";
+            document.sequence.tracks.push_back({"01K20000000000000000000090",
+                                                "audio",
+                                                1,
+                                                {{clipId,
+                                                  "01K20000000000000000000001",
+                                                  {100, 25},
+                                                  {10, 25},
+                                                  {0, 25}}}});
+            const std::string original = document.SaveToString();
+            EditLog log;
+            EditError error = EditError::None;
+            std::string message;
+            Check(Apply(log, document,
+                        SetClipAudioOperation{clipId,
+                                              {0, 1},
+                                              {2, 25},
+                                              {3, 25},
+                                              AudioFadeCurve::Linear,
+                                              AudioFadeCurve::EqualPower},
+                        "set an equal power fade out"),
+                  "an equal power fade out applies");
+            const DocumentClip* clip = document.FindClip(clipId);
+            Check(clip && clip->audio_fade_in_curve == AudioFadeCurve::Linear &&
+                      clip->audio_fade_out_curve == AudioFadeCurve::EqualPower,
+                  "the curves are stored");
+            const std::string changed = document.SaveToString();
+            Check(original.find("\"version\": 28") == std::string::npos &&
+                      changed.find("\"version\": 28") != std::string::npos,
+                  "the curve takes the document to version 28");
+            Check(changed.find(R"("audio_fade_out_curve":"equal_power")") !=
+                          std::string::npos &&
+                      changed.find("audio_fade_in_curve") == std::string::npos,
+                  "only the curve that is not linear is written");
+
+            const std::string json =
+                SerializeOperation(log.AppliedEntries().back().op);
+            Operation parsed = RemoveClipOperation{};
+            Check(json.find(R"("fade_in_curve":"linear","fade_out_curve":)"
+                            R"("equal_power")") != std::string::npos &&
+                      DeserializeOperation(json, parsed, error, message) &&
+                      SerializeOperation(parsed) == json,
+                  "the operation round-trips its curves canonically: " + json);
+            const std::string inverse =
+                SerializeOperation(log.AppliedEntries().back().inverse);
+            Check(inverse.find(R"("fade_in_curve":"linear","fade_out_curve":)"
+                               R"("linear")") != std::string::npos,
+                  "the inverse holds both curves the clip had: " + inverse);
+
+            Check(
+                Apply(log, document,
+                      SetClipAudioOperation{clipId, {-3, 1}, {2, 25}, {5, 25}},
+                      "lengthen the fade out"),
+                "a gesture without a curve applies");
+            clip = document.FindClip(clipId);
+            Check(clip && clip->audio_fade_out == RationalTime{5, 25} &&
+                      clip->audio_fade_out_curve == AudioFadeCurve::EqualPower,
+                  "a gesture that leaves the curve out keeps the clip's");
+            const std::string lengthened = document.SaveToString();
+            Check(Apply(log, document,
+                        SetClipAudioOperation{clipId, {-3, 1}, {2, 25}, {0, 1}},
+                        "remove the fade out"),
+                  "removing the fade out applies");
+            clip = document.FindClip(clipId);
+            Check(clip && clip->audio_fade_out_curve == AudioFadeCurve::Linear,
+                  "a fade taken to zero goes back to linear");
+            Check(log.Undo(document, error, message) &&
+                      document.SaveToString() == lengthened,
+                  "undo gives the fade and its curve back");
+            Check(log.Undo(document, error, message) &&
+                      log.Undo(document, error, message) &&
+                      document.SaveToString() == original,
+                  "undo restores byte-identical JSON");
+            Check(log.Redo(document, error, message) &&
+                      document.SaveToString() == changed,
+                  "redo restores byte-identical JSON");
+
+            Document bare = document;
+            bare.FindClip(clipId)->audio_fade_out = {0, 1};
+            std::string invalid;
+            Check(!bare.Validate(invalid) &&
+                      invalid.find("fade curve on an edge without a fade") !=
+                          std::string::npos,
+                  "a curve on an edge without a fade does not validate: " +
+                      invalid);
+
+            Check(Apply(log, document, SplitClipOperation{clipId, {5, 25}},
+                        "split the curved clip"),
+                  "the curved clip splits");
+            const DocumentTrack& sound = document.sequence.tracks.back();
+            Check(sound.clips.size() == 2 &&
+                      sound.clips[0].audio_fade_out.value == 0 &&
+                      sound.clips[0].audio_fade_out_curve ==
+                          AudioFadeCurve::Linear &&
+                      sound.clips[1].audio_fade_out == RationalTime{3, 25} &&
+                      sound.clips[1].audio_fade_out_curve ==
+                          AudioFadeCurve::EqualPower,
+                  "the cut leaves the fade out and its curve to the tail");
+            Check(log.Undo(document, error, message) &&
+                      document.SaveToString() == changed,
+                  "the join gives the head its curve back");
         });
 
     Test(

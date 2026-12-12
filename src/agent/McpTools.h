@@ -27,7 +27,9 @@
 #include "McpArguments.h"
 #include "McpBackend.h"
 #include "McpToolProfiles.h"
+#include "ToolActivity.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -53,31 +55,6 @@ using McpDispatchFn = std::function<bool(
 // else (McpToolAnnotationsJson). Declared once per tool, by name, in the
 // registry's table; a tool without one is Unclassified, which
 // tests/mcp_tools_tests.cc refuses.
-enum class McpToolClass {
-    Unclassified,
-    // Changes no project, no file and no cache.
-    Read,
-    // Changes only what this server holds for its session: a plan, a task,
-    // the project it has open. Nothing on disk but a session lock.
-    Session,
-    // Leaves the edit alone and writes a cache beside the project
-    // (transcripts, envelopes, picture quality, beats).
-    Analysis,
-    // An operation of the timeline's journal: the `undo` tool takes it back.
-    JournaledEdit,
-    // An operation of the project's journal (timelines added, removed,
-    // renamed, activated). Reversible by `--undo-project-op` and in the app;
-    // the `undo` tool, which walks the timeline's journal, does not reach it.
-    ProjectEdit,
-    // Writes a file at a path the caller names, and may replace one.
-    FileWrite,
-    // Changes the project or the disk outside any journal: nothing undoes it.
-    Unjournaled,
-    // Reads another program or a server, and changes nothing there.
-    ExternalRead,
-    // Acts on another program or a server.
-    External,
-};
 
 // The class's name as the catalog's tests and reports spell it.
 const char* McpToolClassName(McpToolClass toolClass);
@@ -85,6 +62,18 @@ const char* McpToolClassName(McpToolClass toolClass);
 // Every name the registry's class table declares, so a test can tell a
 // stale entry from a tool left without a class.
 std::vector<std::string> McpToolClassTableNames();
+
+// IA5 -- ROADMAP.md. How long get_task may hold its answer for a task to
+// finish (McpSession.h). Each answer costs a client a model turn that
+// rereads its whole context: capped at 30 seconds, waiting out a
+// transcription or an export took 23 and 19 turns in two bench edits of
+// 15 November 2026, about a fifth of the context they reread. Kept under
+// five minutes, after which Claude Code (2.1.332) gives up on an MCP call
+// over HTTP that has sent nothing (30 minutes over stdio). A wait holds its
+// connection: on stdio, the client's next call is read once it ends; in the
+// app and over HTTP, task waits release the request lock so another
+// connection can cancel or edit.
+inline constexpr int64_t kMcpTaskMaximumWaitSeconds = 240;
 
 // Metadata for one MCP tool, as surfaced by `tools/list`.
 struct McpTool {

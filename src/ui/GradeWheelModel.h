@@ -34,6 +34,7 @@
 #include "ColorEffects.h"
 #include "Document.h"
 #include "InspectorGradeControls.h"
+#include "NumberScrub.h"
 #include "UiTheme.h"
 
 #include <algorithm>
@@ -311,6 +312,20 @@ inline bool WheelKnobForShown(const GradeWheelSpec& spec, double shown,
     }
     knob = std::log2(shown);
     return true;
+}
+
+// GL3 -- docs/roadmap/GLISSER-2026-11.md. A wheel's field dragged across
+// (NumberScrub.h): in the unit the field shows (WheelShownValue, the gain as
+// its factor), by the hundredth it shows, so that what it shows is what the
+// release writes, inside what a knob takes (kColorWheelLimit either side; a
+// gain factor between its two powers of two).
+inline ui::scrub::Spec WheelFieldScrubSpec(const GradeWheelSpec& spec) {
+    const double limit = static_cast<double>(kColorWheelLimit);
+    ui::scrub::Spec scrub;
+    scrub.step = 0.01;
+    scrub.min = WheelShownValue(spec, -limit);
+    scrub.max = WheelShownValue(spec, limit);
+    return scrub;
 }
 
 // Where the master bar's mark sits for a master knob: -1 at its left end, 0

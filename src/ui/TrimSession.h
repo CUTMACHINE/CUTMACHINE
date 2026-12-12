@@ -387,8 +387,8 @@ TrimMonitorLayout LayoutTrimMonitor(
 // What the Trim Monitor writes, in French: over each half the side and the
 // counter of frames trimmed since the point was selected (the numbers under
 // each frame in Resolve's Trim Editor, manual p. 1068), signed; under it,
-// what the trim can still take ("poignée"). Latin-1 only: the timeline's
-// atlas draws no other glyph (MetalUiAtlas.h). The status line says the style,
+// what the trim can still take ("poignée"). Only characters the timeline's
+// atlas holds (MetalGlyphs.h). The status line says the style,
 // the side, how many points move together, and the dynamic trim's speed.
 struct TrimMonitorText {
     std::string outgoing_title;

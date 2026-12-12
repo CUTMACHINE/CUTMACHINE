@@ -315,6 +315,34 @@ void CheckRequest(const std::vector<MotionTemplateInfo>& shipped) {
           "a withdrawn piece is refused with the charter's reason: " + error);
 }
 
+// QA of 4 December 2026: the preview drew a caption family this Mac
+// lacks in Helvetica Neue without a word.
+void CheckCaptionFontNotices() {
+    CaptionFontFinder finder;
+    finder.checked = true;
+    finder.has = [](const std::string& family) {
+        return family == "Helvetica Neue";
+    };
+    const std::vector<std::string> notices =
+        ui::charter::CaptionFontNotices(FindCaptionFontSubstitutions(
+            {"Exemple Sans", "Helvetica Neue", "exemple sans"}, finder));
+    Check(notices.size() == 1 &&
+              notices.front() ==
+                  "Sous-titre : la police « Exemple Sans » est absente de ce "
+                  "Mac, Helvetica Neue la remplace, comme à l’export.",
+          "a missing family is said once, with what draws it instead: " +
+              (notices.empty() ? std::string("nothing") : notices.front()));
+    Check(ui::charter::CaptionFontNotices(
+              FindCaptionFontSubstitutions({"Helvetica Neue"}, finder))
+              .empty(),
+          "a family this Mac has says nothing");
+    CaptionFontFinder unchecked;
+    Check(ui::charter::CaptionFontNotices(
+              FindCaptionFontSubstitutions({"Exemple Sans"}, unchecked))
+              .empty(),
+          "without a renderer to ask, no guess (the panel says it has none)");
+}
+
 }  // namespace
 
 int main() {
@@ -326,6 +354,7 @@ int main() {
     CheckRestFrame(shipped);
     CheckPlaceholder(shipped);
     CheckRequest(shipped);
+    CheckCaptionFontNotices();
     if (failures == 0) std::cout << "charter preview tests passed\n";
     return failures == 0 ? 0 : 1;
 }

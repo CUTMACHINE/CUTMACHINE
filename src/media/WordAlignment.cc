@@ -100,6 +100,7 @@ bool LoadWordAlignment(const std::string& path, WordAlignment& alignment,
         alignment.text_override =
             override != nullptr && override->IsBool() && override->AsBool();
     }
+    int64_t previousStart = 0;
     int64_t previousEnd = 0;
     for (size_t index = 0; index < words->AsArray().size(); ++index) {
         const Value& item = words->AsArray()[index];
@@ -116,7 +117,21 @@ bool LoadWordAlignment(const std::string& path, WordAlignment& alignment,
                     " is empty, overlapping or outside the audio";
             return false;
         }
+        // MS2 -- absent from caches written before it, and from words the
+        // frame policy did not move.
+        word.aligned_frame_start = word.frame_start;
+        if (const Value* aligned = item.Find("aligned_frame_start");
+            aligned != nullptr &&
+            (!ReadPositiveInt(aligned, 0, word.aligned_frame_start) ||
+             word.aligned_frame_start > word.frame_start ||
+             word.aligned_frame_start < previousStart)) {
+            error = "word alignment word " + std::to_string(index) +
+                    " has an aligned start outside its own and the "
+                    "previous word's";
+            return false;
+        }
         word.text = *text;
+        previousStart = word.frame_start;
         previousEnd = word.frame_end;
         alignment.words.push_back(std::move(word));
     }
@@ -172,6 +187,10 @@ void ApplyWordAlignment(const WordAlignment& alignment,
             {word.text,
              {word.frame_start * static_cast<int64_t>(rate.den), rate.num},
              {word.frame_end * static_cast<int64_t>(rate.den), rate.num}});
+        if (word.aligned_frame_start < word.frame_start)
+            transcript.words.back().aligned_start = RationalTime{
+                word.aligned_frame_start * static_cast<int64_t>(rate.den),
+                rate.num};
     }
     transcript.word_timing = alignment.method;
 }

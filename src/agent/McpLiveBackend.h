@@ -39,6 +39,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -68,6 +69,12 @@ public:
                               const std::vector<std::string>& projectPaths,
                               std::string& resultJson, std::string& errorName,
                               std::string& message) override;
+    bool RestoreProjectArchive(const std::string& database,
+                               const std::string& snapshotId,
+                               const std::string& destination,
+                               bool keepProjectId, std::string& resultJson,
+                               std::string& errorName,
+                               std::string& message) override;
     // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The window journals the
     // project edit with the call's motifs (ProjectEditLog::Apply).
     using ProjectApplyCallback =
@@ -138,6 +145,23 @@ public:
     bool SelectTimelineForEdit(const std::string& timelineId,
                                std::string& errorName,
                                std::string& message) override;
+    // Issue #396 -- PL3 in the app. A read that names another timeline than
+    // the one the window shows is answered from the project the window
+    // holds (SnapshotProject), as McpProjectBackend answers it from the
+    // package: the window stays on its timeline and nothing is written.
+    // EndTimelineEdit ends the read's scope.
+    bool SelectTimelineForRead(const std::string& timelineId,
+                               std::string& errorName,
+                               std::string& message) override;
+    void EndTimelineEdit() override;
+    // Issue #396 -- the journal of a timeline the window does not show, as
+    // the window holds it, for list_changes and list_motifs read on it.
+    // Without it, those reads of another timeline are refused.
+    using TimelineLogCallback =
+        std::function<bool(const Ulid&, EditLog&, std::string&)>;
+    void SetTimelineLogCallback(TimelineLogCallback callback) {
+        read_timeline_log_ = std::move(callback);
+    }
     // PRD17 -- ROADMAP.md. The CMRequireExplicitTimeline preference, which
     // the window reads when it makes this backend.
     bool RequiresExplicitTimeline() const override {
@@ -261,6 +285,13 @@ public:
     std::string ProjectFolder() const override;
     // GENERATIF-2026-10 GN3 -- the folder of the window's project file.
     std::string PackageDirectory() const override;
+    // MOTION-WEB-2026-10 MW9 -- a composition's relative image sources
+    // and fontDirs resolve against the package, as the window's own
+    // motion render resolves them (-motionMediaDirectory); empty, they
+    // resolved against the app's working directory.
+    std::string MotionMediaDirectory() const override {
+        return PackageDirectory();
+    }
     bool SnapshotDocument(Document& document, std::string& message) override;
     bool SnapshotProject(Project& project, std::string& message) override;
     void SetProjectSnapshotCallback(
@@ -344,10 +375,10 @@ public:
     // McpProjectBackend, from the chat worker, their decoding on the runner
     // -- and so does analyze_audio_beats, which already ran on the worker
     // but on a task manager nobody could see or cancel.
-    static bool RunAnalyzeSourceShotQuality(const CacheTarget& target,
-                                            const Ulid& sourceId,
-                                            std::string& resultJson,
-                                            std::string& message);
+    static bool RunAnalyzeSourceShotQuality(
+        const CacheTarget& target, const Ulid& sourceId,
+        const std::vector<ShotQualityRange>& ranges, std::string& resultJson,
+        std::string& message);
     static bool RunAnalyzeSourceSpeechOnset(const CacheTarget& target,
                                             const Ulid& sourceId,
                                             const SpeechOnsetSettings& settings,
@@ -374,6 +405,9 @@ public:
                                       const std::vector<Ulid>& mediaIds,
                                       std::string& resultJson,
                                       std::string& message);
+    // REFERENCE-2026-11 RF3. Same split: every picture of the media decoded.
+    static bool RunMeasureCuts(const CacheTarget& target, const Ulid& mediaId,
+                               std::string& resultJson, std::string& message);
     // PA3 -- docs/roadmap/PARITE-2026-11.md. The frozen project path.
     static bool RunAnalyzeSourceSpeakers(const CacheTarget& target,
                                          const Ulid& sourceId, int32_t speakers,
@@ -512,11 +546,15 @@ public:
                                std::string& message) override;
     bool AnalyzeSourceAudioBeats(const Ulid& sourceId, std::string& resultJson,
                                  std::string& message) override;
-    bool AnalyzeSourceShotQuality(const Ulid& sourceId, std::string& resultJson,
+    bool AnalyzeSourceShotQuality(const Ulid& sourceId,
+                                  const std::vector<ShotQualityRange>& ranges,
+                                  std::string& resultJson,
                                   std::string& message) override;
     bool ScanIsolatedFrames(bool analyze, const std::vector<Ulid>& mediaIds,
                             std::string& resultJson,
                             std::string& message) override;
+    bool MeasureCuts(const Ulid& mediaId, std::string& resultJson,
+                     std::string& message) override;
     bool ReadSourceSpeechOnset(const Ulid& sourceId, SpeechOnsetReport& report,
                                std::string& message) override;
     bool AnalyzeSourceSpeechOnset(const Ulid& sourceId,
@@ -602,6 +640,18 @@ public:
     bool Describe(std::string& json, std::string& message) override;
 
 private:
+    // Issue #396 -- what a read reads: the timeline it named, made from the
+    // window's project for the call, or the one the window shows.
+    const Document& ReadDocument() const {
+        return read_document_ ? *read_document_ : document_;
+    }
+    std::optional<Document> read_document_;
+    // The journal of the timeline ReadDocument() is: the window's own, or
+    // the one it keeps for the timeline a read named, copied into `held`.
+    // Null when it cannot be read.
+    const EditLog* ReadTimelineLog(EditLog& held, std::string& errorName,
+                                   std::string& message) const;
+    TimelineLogCallback read_timeline_log_;
     // PL1 -- ROADMAP.md. A person keeps editing while the chat agent works:
     // the panel does not lock the timeline during a turn. Folding the turn
     // must not take a mouse edit with it, or one Undo would revert the

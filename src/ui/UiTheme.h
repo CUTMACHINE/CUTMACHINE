@@ -11,15 +11,19 @@
 //
 // Cocoa-facing code converts these into NSColor/NSFont through
 // UiThemeAppKit.h rather than re-deriving literals.
+//
+// JT3 -- docs/roadmap/JETONS-2026-11.md. The design system's tokens are
+// generated into UiTokens.h (ui::tokens) from design/tokens.json; this file
+// stays written by hand. A constant here that has a token's value is defined
+// as that token (the spacing scale, kCornerRadius), so that it changes where
+// the design changes; the others keep today's values until the lot that
+// applies the design to the timeline. No colour literal outside this file
+// and UiTokens.h in src/ui/ (tests/architecture_tests.py).
+
+#include "UiColor.h"
+#include "UiTokens.h"
 
 namespace ui::theme {
-
-struct Color {
-    float r = 0.0f;
-    float g = 0.0f;
-    float b = 0.0f;
-    float a = 1.0f;
-};
 
 // ---- Surfaces (dark, cool industrial grays, darkest to lightest) ----
 inline constexpr Color kSurfaceBase{0.047f, 0.051f, 0.055f, 1.0f};
@@ -85,13 +89,15 @@ inline constexpr Color kTrackMotion{0.290f, 0.235f, 0.380f, 1.0f};
 inline constexpr Color kTrackMusic{0.243f, 0.251f, 0.220f, 1.0f};
 
 // ---- Spacing scale (points) ----
-inline constexpr double kSpaceXxs = 2.0;
-inline constexpr double kSpaceXs = 4.0;
-inline constexpr double kSpaceS = 8.0;
-inline constexpr double kSpaceM = 12.0;
-inline constexpr double kSpaceL = 16.0;
-inline constexpr double kSpaceXl = 24.0;
-inline constexpr double kSpaceXxl = 32.0;
+// JT3 -- the design system's scale, step for step (space-xxs to space-xxl,
+// 2 to 32 points, the values these constants already had).
+inline constexpr double kSpaceXxs = tokens::kSpaceXxs;
+inline constexpr double kSpaceXs = tokens::kSpaceXs;
+inline constexpr double kSpaceS = tokens::kSpaceSm;
+inline constexpr double kSpaceM = tokens::kSpaceMd;
+inline constexpr double kSpaceL = tokens::kSpaceLg;
+inline constexpr double kSpaceXl = tokens::kSpaceXl;
+inline constexpr double kSpaceXxl = tokens::kSpaceXxl;
 
 // ---- Type scale (point sizes) ----
 inline constexpr double kFontSizeCaption = 10.0;
@@ -111,7 +117,9 @@ inline constexpr double kChatImageMaxHeight = 240.0;
 inline constexpr double kPanelHeaderHeight = 28.0;
 inline constexpr double kControlRowHeight = 24.0;
 inline constexpr double kTabStripHeight = 26.0;
-inline constexpr double kCornerRadius = 4.0;
+// JT3 -- radius-pro, which the design system gives the clips of the pro view
+// and names after this constant; 4 points, as before.
+inline constexpr double kCornerRadius = tokens::kRadiusPro;
 inline constexpr double kTimelineToolbarHeight = 26.0;
 inline constexpr double kTimelineRulerHeight = 28.0;
 inline constexpr double kTimelineRenderBandHeight = 5.0;
@@ -145,6 +153,15 @@ inline constexpr double kGradeWorkspaceColumnMinWidth = 320.0;
 // range; six colour patches under the bar.
 inline constexpr double kGradeHueCurveGraphHeight = 130.0;
 inline constexpr double kGradeHuePatchSize = 14.0;
+// JT3 -- docs/roadmap/JETONS-2026-11.md. The false-colour view of the video
+// scopes (VideoScopes.cc, drawn by the renderer): one colour per exposure
+// band, darkest to brightest. Literals in VideoScopes.cc until JT3.
+inline constexpr Color kFalseColorCrushed{0.550f, 0.180f, 0.750f, 1.0f};
+inline constexpr Color kFalseColorNearBlack{0.150f, 0.350f, 0.950f, 1.0f};
+inline constexpr Color kFalseColorMiddleGrey{0.200f, 0.800f, 0.250f, 1.0f};
+inline constexpr Color kFalseColorOneStopOver{0.950f, 0.500f, 0.700f, 1.0f};
+inline constexpr Color kFalseColorNearWhite{0.950f, 0.900f, 0.150f, 1.0f};
+inline constexpr Color kFalseColorClipped{0.950f, 0.120f, 0.120f, 1.0f};
 
 // PRD24 -- ROADMAP.md. What a clip carries, said on its rectangle
 // (ClipBadges.h decides which badges and where): a dark plate and a
@@ -192,6 +209,38 @@ inline constexpr double kTimelineFadeLineHeight = 1.0;
 inline constexpr Color kTimelineFadeVeil{0.000f, 0.000f, 0.000f, 0.450f};
 inline constexpr Color kTimelineFadeLine = kTextClip;
 inline constexpr Color kTimelineFadeHandle = kAccent;
+// Out of lot -- the author, 4 December 2026. An audio clip's gain line, as
+// Resolve draws its volume line: its travel from a point under the top of the
+// body
+// (+12 dB) to three above the bottom (-60 dB), clear of the shade along the
+// clip's bottom edge; offsets from TimelineClipRect::y, like the body's. It
+// is pressed this far above or below it, and drawn in the ramps' colour,
+// one line with them, or in the interaction accent while it is dragged.
+inline constexpr double kTimelineGainLineTop = kTimelineClipBodyTop + 1.0;
+inline constexpr double kTimelineGainLineBottom =
+    kTimelineClipBodyTop + kTimelineClipBodyHeight - 3.0;
+inline constexpr double kTimelineGainLineHitHalfHeight = 3.0;
+inline constexpr Color kTimelineGainLine = kTimelineFadeLine;
+inline constexpr Color kTimelineGainLineDragged = kAccent;
+// JT3 -- docs/roadmap/JETONS-2026-11.md. The colours TimelineDrawing.cc
+// wrote as literals since it left main.mm, named here at the same values:
+// the monitor's ground when the shown media is offline, the bars of a
+// clip's waveform, the dark strip its name is written on and the shade
+// along its bottom edge, the plate of a sync drift's badge and the tick
+// left of a clip too narrow for that plate, the veil over a locked lane
+// (under its hatch), and the plate of the trim readout.
+inline constexpr Color kMonitorOffline{0.025f, 0.025f, 0.025f, 1.0f};
+inline constexpr Color kClipWaveform{0.640f, 0.940f, 0.790f, 0.820f};
+inline constexpr Color kClipNameBand{0.000f, 0.000f, 0.000f, 0.400f};
+inline constexpr Color kClipBottomShade{0.000f, 0.000f, 0.000f, 0.280f};
+inline constexpr Color kSyncDriftBadge{0.660f, 0.120f, 0.070f, 0.940f};
+inline constexpr Color kSyncDriftTick{0.940f, 0.180f, 0.080f, 1.0f};
+inline constexpr Color kTrackLockedVeil{0.000f, 0.000f, 0.000f, 0.260f};
+inline constexpr Color kTrimReadoutPlate{0.000f, 0.000f, 0.000f, 0.820f};
+// The timeline's timecode label (AppDelegate+Lifecycle.mm), until JT3 a
+// literal of its own. AppKit takes it through colorWithRed:, not
+// UiThemeAppKit.h's sRGB: converting it would move its colour.
+inline constexpr Color kTimelineTimecodeText{0.820f, 0.840f, 0.870f, 1.0f};
 // How far under the body the name's glyph cells reach: its descenders hang
 // a point below, and the veil of a hidden angle has to dim them too (seen
 // on screen: the tail of a "g" stayed bright under a dimmed name).

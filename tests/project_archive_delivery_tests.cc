@@ -3,6 +3,7 @@
 
 #include "Cli.h"
 #include "EditLog.h"
+#include "LookLutStorage.h"
 #include "McpProjectBackend.h"
 #include "McpTools.h"
 #include "ProjectArchive.h"
@@ -456,6 +457,151 @@ int Run() {
               "captures are all delivered: " +
                   refused.Dump());
         setenv("CUTMACHINE_ARCHIVE_BACKUP_DIR", "off", 1);
+    }
+
+    // DB4 -- docs/roadmap/DONNEES-2026-10.md. A capture written back as a
+    // package: the state of that save, whatever the package became since.
+    {
+        const std::string restoreDatabase = (root / "restore.sqlite").string();
+        environment.Set(restoreDatabase);
+        fs::create_directories(root / "media");
+        Write(root / "media" / "present.mov", "not probed");
+        Project witness("Restore witness");
+        for (const char* name : {"present.mov", "absent.mov"}) {
+            LibraryMedia media;
+            media.filename = name;
+            media.path = std::string("../media/") + name;
+            media.codec = "h264";
+            media.width = 1920;
+            media.height = 1080;
+            media.pixel_format = "yuv420p";
+            media.color_range = "tv";
+            media.color_space = "bt709";
+            media.color_transfer = "bt709";
+            media.color_primaries = "bt709";
+            media.rate = {25, 1};
+            media.duration = {250, 25};
+            media.orientation = "landscape";
+            witness.sources.push_back(
+                {media.id, media.path, media.rate, media.duration});
+            witness.rushes.push_back(std::move(media));
+        }
+        std::string witnessPath;
+        Check(CreatePortableProject((root / "witness").string(), witness,
+                                    witnessPath, error),
+              "create the restore witness: " + error);
+        const fs::path cube = root / "look.cube";
+        {
+            std::ofstream output(cube, std::ios::binary | std::ios::trunc);
+            output << "TITLE \"lift\"\nLUT_3D_SIZE 2\n";
+            for (int corner = 0; corner < 8; ++corner)
+                output << (corner & 1) << ' ' << ((corner >> 1) & 1) << ' '
+                       << ((corner >> 2) & 1) << '\n';
+        }
+        SequenceLut look;
+        Check(ImportLookLutIntoPackage(witnessPath, cube.string(), "", {}, look,
+                                       error),
+              "lay a look in the witness package: " + error);
+        witness.timelines.front().look_lut = look;
+        Check(CommitStoredProject(witnessPath, witness, error),
+              "save the witness with its look: " + error);
+        const std::string captured = witness.SaveToString();
+        const Value latest =
+            Query(restoreDatabase,
+                  "SELECT snapshot_id,project_id FROM project_snapshots "
+                  "ORDER BY created_at,snapshot_id");
+        const Value* latestRows =
+            latest.IsObject() ? latest.Find("rows") : nullptr;
+        const size_t captures =
+            latestRows == nullptr ? 0 : latestRows->AsArray().size();
+        Check(captures == 2, "creation and save are two captures");
+        const std::string snapshotId =
+            captures == 0
+                ? GenerateUlid()
+                : latestRows->AsArray().back().AsArray()[0].AsString();
+        // The package moves on; the capture does not.
+        ProjectEditLog witnessLog;
+        AddTimeline(witness, witnessLog);
+        Check(CommitStoredProject(witnessPath, witness, error),
+              "edit the witness after the capture: " + error);
+
+        RestoredProject restored;
+        std::string errorName;
+        Check(RestoreArchivedProject(restoreDatabase, snapshotId,
+                                     (root / "restored").string(), true,
+                                     restored, errorName, error),
+              "restore a capture beside the original: " + errorName + ": " +
+                  error);
+        Check(Read(restored.project_path) == captured &&
+                  restored.project_id == witness.id &&
+                  restored.snapshot_id == snapshotId && restored.timelines == 1,
+              "keeping the ID, the package is the capture, byte for byte");
+        Project reopened;
+        Check(LoadStoredProject(restored.project_path, reopened, error) &&
+                  reopened.timelines.size() == 1,
+              "the restored package opens with the capture's timelines: " +
+                  error);
+        Check(restored.offline_media.size() == 1 &&
+                  restored.offline_media.front().filename == "absent.mov",
+              "beside the original, a relative rush resolves and only the "
+              "missing one is offline");
+        Check(restored.missing_looks ==
+                  std::vector<std::string>{witness.timelines.front().name},
+              "the look, kept in the package, is said to be missing");
+        Check(Count(restoreDatabase) == "[[4]]",
+              "the restored package is archived like a created one");
+
+        RestoredProject deeper;
+        Check(RestoreArchivedProject(restoreDatabase, snapshotId,
+                                     (root / "elsewhere" / "restored").string(),
+                                     false, deeper, errorName, error) &&
+                  deeper.project_id != witness.id &&
+                  deeper.snapshot_project_id == witness.id &&
+                  deeper.offline_media.size() == 2,
+              "by default a restore takes a new ID, and elsewhere every "
+              "relative rush is offline: " +
+                  error);
+
+        Check(!RestoreArchivedProject(restoreDatabase, snapshotId,
+                                      (root / "restored").string(), false,
+                                      deeper, errorName, error) &&
+                  errorName == "IoError",
+              "an existing destination is refused");
+        Check(!RestoreArchivedProject(restoreDatabase, GenerateUlid(),
+                                      (root / "unknown").string(), false,
+                                      deeper, errorName, error) &&
+                  errorName == "UnknownSnapshot" &&
+                  !fs::exists(root / "unknown"),
+              "an unknown capture is named, and nothing is written");
+        Check(!RestoreArchivedProject(restoreDatabase, "not-a-ulid",
+                                      (root / "invalid").string(), false,
+                                      deeper, errorName, error) &&
+                  errorName == "ValidationFailed",
+              "a snapshot ID that is not a ULID is refused");
+
+        McpToolRegistry registry;
+        McpProjectBackend noProject;
+        Value args = Value::MakeObject();
+        args.Set("database", Value::MakeString(restoreDatabase));
+        args.Set("snapshot_id", Value::MakeString(snapshotId));
+        args.Set("destination",
+                 Value::MakeString((root / "from-mcp").string()));
+        const auto outcome =
+            registry.Call(noProject, "restore_project_archive", args);
+        Value report;
+        std::string parseError;
+        Check(outcome.ok &&
+                  Value::Parse(outcome.result_json, report, parseError) &&
+                  report.Find("project_path") != nullptr &&
+                  report.Find("snapshot")->Find("snapshot_id")->AsString() ==
+                      snapshotId &&
+                  report.Find("offline_media")->AsArray().size() == 1 &&
+                  report.Find("missing_looks")->AsArray().size() == 1,
+              "MCP restores before a project is opened: " +
+                  outcome.result_json + outcome.message);
+        args.Set("destination", Value::MakeString("relative.cutmachine"));
+        Check(!registry.Call(noProject, "restore_project_archive", args).ok,
+              "MCP refuses a relative destination");
     }
 
     fs::remove_all(root);

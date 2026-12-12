@@ -6,9 +6,18 @@
 // installs in the editor are in UiSmokeMain.mm.
 
 #include "UiSmokeHarness.h"
+#include "MainThreadBackend.h"
+#include "MetalGlyphs.h"
+#include "MetalUiAtlas.h"
 
 // CH6 -- the Charte panel's preview, driven as a hand drags on it.
 #import "CharterPreviewView.h"
+
+// D1 -- the server Claude Code spawns, spawned the same way.
+#include <crt_externs.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
 namespace cutmachine_app {
 
@@ -169,11 +178,19 @@ Ulid gUiSmokeSoundSilentPictureId;
 // window has taken, which the run waits on.
 Ulid gUiSmokeJournalTimelineId;
 std::array<Ulid, 3> gUiSmokeJournalClipIds;
+// D1 -- three shots end to end that the server Claude Code spawns edits
+// once it relays to the window, the person's mouse and keys in between.
+Ulid gUiSmokeRelayTimelineId;
+std::array<Ulid, 3> gUiSmokeRelayClipIds;
 // QA pass of 8 October 2026 (docs/qa/2026-10-08-ui-agentique.md) -- the
 // timeline the screen pass plays its markers, keys and forms on: three
 // shots of two seconds end to end, cuts at 2 and 4 seconds.
 Ulid gUiSmokeScreenTimelineId;
 std::array<Ulid, 3> gUiSmokeScreenCartonIds;
+// INSPECTEUR-2026-11 IE1 -- the Effets tab's screen pass: two shots of the
+// pattern whose cut has media on both sides, then the grey rush.
+Ulid gUiSmokeEffectsTimelineId;
+std::array<Ulid, 3> gUiSmokeEffectsClipIds;
 std::string gUiSmokeAgentJournalTime;
 int gUiSmokeAgentEvents = 0;
 std::filesystem::path gUiSmokeRoot;
@@ -1604,6 +1621,16 @@ bool PrepareUiSmokeProject(std::string& error) {
             gUiSmokeJournalTimelineId = addTimeline(
                 "QA journal de l'agent", 1920, 1080, {first, second, third});
         }
+        // D1 -- the same three shots, for the agent that reaches the window
+        // through the server Claude Code spawns.
+        {
+            const DocumentClip first = shotOf(pattern.id, 0, 25, 50, 0);
+            const DocumentClip second = shotOf(pattern.id, 0, 25, 50, 50);
+            const DocumentClip third = shotOf(pattern.id, 0, 25, 50, 100);
+            gUiSmokeRelayClipIds = {first.id, second.id, third.id};
+            gUiSmokeRelayTimelineId =
+                addTimeline("QA relais", 1920, 1080, {first, second, third});
+        }
         // FC-fenêtre -- A [0, 30) reads the pattern 10..40, B [30, 60)
         // reads 50..80, C [60, 85) reads 20..45: every cut has media on
         // both sides, and A and B come from the same rush, which the Trim
@@ -1687,6 +1714,17 @@ bool PrepareUiSmokeProject(std::string& error) {
                 track.clips.push_back(carton);
             }
             screen.tracks.push_back(std::move(track));
+        }
+        // IE1 -- A [0, 30) reads the pattern 10..40 and B [30, 60) reads
+        // 50..80: the A|B cut has handles for a dissolve. C [60, 110) is the
+        // grey rush, alone at the end of the track.
+        {
+            const DocumentClip first = shotOf(pattern.id, 10, 25, 30, 0);
+            const DocumentClip second = shotOf(pattern.id, 50, 25, 30, 30);
+            const DocumentClip third = shotOf(grey.id, 0, 25, 50, 60);
+            gUiSmokeEffectsClipIds = {first.id, second.id, third.id};
+            gUiSmokeEffectsTimelineId =
+                addTimeline("QA effets", 1920, 1080, {first, second, third});
         }
     }
     // R10 -- an empty timeline for the Resolve read-back, which
@@ -2156,6 +2194,128 @@ private:
     std::string buffer_;
 };
 
+// D1 -- docs/roadmap/DIALOGUE-2026-10.md. The server Claude Code spawns
+// from `.mcp.json` (`cutmachine --mcp-serve --stdio`), the executable built
+// next to this test: one JSON-RPC message a line on its standard input and
+// output. It serves on its own until open_project names a project whose
+// lock announces an endpoint, then relays to that window (McpEndpoint.h).
+// Blocking, as UiSmokeAgentLink: the run drives it from another thread.
+class UiSmokeRelayedAgent {
+public:
+    ~UiSmokeRelayedAgent() { Stop(); }
+    bool Start(const std::string& executable, const std::string& errorPath) {
+        int input[2] = {-1, -1};
+        int output[2] = {-1, -1};
+        if (::pipe(input) != 0) return false;
+        if (::pipe(output) != 0) {
+            ::close(input[0]);
+            ::close(input[1]);
+            return false;
+        }
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_adddup2(&actions, input[0], STDIN_FILENO);
+        posix_spawn_file_actions_adddup2(&actions, output[1], STDOUT_FILENO);
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO,
+                                         errorPath.c_str(),
+                                         O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        // Nothing else of this process goes to the server -- the window's
+        // listening socket least of all: Claude Code holds none of it.
+        posix_spawnattr_t attributes;
+        posix_spawnattr_init(&attributes);
+        posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);
+        std::string mode = "--mcp-serve";
+        std::string transport = "--stdio";
+        std::string program = executable;
+        char* arguments[] = {program.data(), mode.data(), transport.data(),
+                             nullptr};
+        pid_t pid = -1;
+        const int spawned =
+            ::posix_spawn(&pid, executable.c_str(), &actions, &attributes,
+                          arguments, *_NSGetEnviron());
+        posix_spawn_file_actions_destroy(&actions);
+        posix_spawnattr_destroy(&attributes);
+        ::close(input[0]);
+        ::close(output[1]);
+        if (spawned != 0) {
+            ::close(input[1]);
+            ::close(output[0]);
+            return false;
+        }
+        // A server gone answers a write with an error, not with SIGPIPE,
+        // which would end the run.
+        ::fcntl(input[1], F_SETNOSIGPIPE, 1);
+        pid_ = pid;
+        write_fd_.store(input[1]);
+        read_fd_.store(output[0]);
+        return true;
+    }
+    bool Send(const std::string& line) {
+        const std::string data = line + "\n";
+        size_t written = 0;
+        while (written < data.size()) {
+            const ssize_t sent = ::write(
+                write_fd_.load(), data.data() + written, data.size() - written);
+            if (sent < 0 && errno == EINTR) continue;
+            if (sent <= 0) return false;
+            written += static_cast<size_t>(sent);
+        }
+        return true;
+    }
+    bool Receive(std::string& line) {
+        for (;;) {
+            const size_t end = buffer_.find('\n');
+            if (end != std::string::npos) {
+                line = buffer_.substr(0, end);
+                buffer_.erase(0, end + 1);
+                return true;
+            }
+            char chunk[65536];
+            const ssize_t received =
+                ::read(read_fd_.load(), chunk, sizeof chunk);
+            if (received < 0 && errno == EINTR) continue;
+            if (received <= 0) return false;
+            buffer_.append(chunk, static_cast<size_t>(received));
+        }
+    }
+    // What unblocks a thread waiting in Receive: the server gone, its end
+    // of the pipe closes.
+    void Kill() {
+        if (pid_ > 0) ::kill(pid_, SIGKILL);
+    }
+    // Its standard input closed, the server ends as it does when Claude
+    // Code's session ends. Waited for, killed past `seconds`; whether it
+    // ended on its own.
+    bool Stop(double seconds = 5.0) {
+        if (const int fd = write_fd_.exchange(-1); fd >= 0) ::close(fd);
+        bool ended = true;
+        if (pid_ > 0) {
+            int status = 0;
+            const auto deadline =
+                std::chrono::steady_clock::now() +
+                std::chrono::milliseconds(static_cast<int>(seconds * 1000));
+            ended = false;
+            while (!ended && std::chrono::steady_clock::now() < deadline) {
+                ended = ::waitpid(pid_, &status, WNOHANG) == pid_;
+                if (!ended) ::usleep(10000);
+            }
+            if (!ended) {
+                ::kill(pid_, SIGKILL);
+                ::waitpid(pid_, &status, 0);
+            }
+            pid_ = -1;
+        }
+        if (const int fd = read_fd_.exchange(-1); fd >= 0) ::close(fd);
+        return ended;
+    }
+
+private:
+    pid_t pid_ = -1;
+    std::atomic<int> write_fd_{-1};
+    std::atomic<int> read_fd_{-1};
+    std::string buffer_;
+};
+
 // The text of the Agent panel's journal rows under `view`, top to bottom
 // (ChatPanelView.h: their identifier is "chat.agent_journal").
 static void UiSmokeAgentJournalRows(NSView* view,
@@ -2191,6 +2351,113 @@ static bool UiSmokeWaitUntil(const std::function<bool()>& done,
         if (event) [NSApp sendEvent:event];
     }
     return done();
+}
+
+// FIABILITE-2026-10 -- exercise the actual worker/main-queue adapter. The
+// injected edit is a queued main-thread event, never inside an atomic write.
+// This checks no window pixels or input and needs no key or visible window.
+class UiSmokeRevisionBackend : public McpLiveBackend {
+public:
+    using McpLiveBackend::McpLiveBackend;
+    bool after_project = false;
+    bool after_document = false;
+    std::function<void()> deferred_edit;
+
+    bool SnapshotProject(Project& project, std::string& message) override {
+        const bool ok = McpLiveBackend::SnapshotProject(project, message);
+        if (after_project) QueueEdit();
+        return ok;
+    }
+    bool SnapshotDocument(Document& document, std::string& message) override {
+        const bool ok = McpLiveBackend::SnapshotDocument(document, message);
+        if (after_document) QueueEdit();
+        return ok;
+    }
+
+private:
+    void QueueEdit() {
+        after_project = false;
+        after_document = false;
+        auto edit = std::move(deferred_edit);
+        deferred_edit = {};
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (edit) edit();
+        });
+    }
+};
+
+static void UiSmokeRevisionWriterChecks() {
+    struct Scenario {
+        Document document;
+        EditLog log;
+        UiSmokeRevisionBackend live;
+        MainThreadBackend worker;
+        McpToolRegistry registry;
+        McpSession session;
+        McpToolCallOutcome outcome;
+        std::string human_state;
+        std::atomic_bool finished{false};
+
+        Scenario() : live(document, log), worker(live) {
+            const Ulid source = GenerateUlid();
+            document.sources = {{source, "source.mov", {25, 1}, {100, 25}}};
+            DocumentClip clip;
+            clip.source_id = source;
+            clip.duration = {50, 25};
+            document.sequence.tracks = {{GenerateUlid(), "video", 0, {clip}}};
+        }
+    };
+    for (const bool afterSnapshot : {false, true}) {
+        const auto state = std::make_shared<Scenario>();
+        std::string revision;
+        std::string error;
+        UiSmokeCheck(state->document.Validate(error) &&
+                         state->live.Revision(revision, error),
+                     "FI: the revision race fixture is valid");
+        const std::weak_ptr<Scenario> weak = state;
+        state->live.deferred_edit = [weak] {
+            const auto held = weak.lock();
+            if (!held) return;
+            InsertClipOperation insert;
+            insert.track_id = held->document.sequence.tracks[0].id;
+            insert.source_id = held->document.sources[0].id;
+            insert.source_in = {0, 25};
+            insert.timeline_in = {0, 25};
+            insert.duration = {5, 25};
+            EditError editError = EditError::None;
+            std::string message;
+            UiSmokeCheck(
+                held->log.Apply(held->document, insert, editError, message),
+                "FI: a queued human edit inserts a new A1");
+            held->human_state = held->document.SaveToString();
+        };
+        state->live.after_project = !afterSnapshot;
+        state->live.after_document = afterSnapshot;
+        auto arguments = mcp_json::Value::MakeObject();
+        arguments.Set("clip_id", mcp_json::Value::MakeString("A1"));
+        arguments.Set("expected_revision",
+                      mcp_json::Value::MakeString(revision));
+        dispatch_async(
+            dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+              state->outcome = state->session.Call(
+                  state->registry, state->worker, "remove_clip", arguments);
+              state->finished.store(true);
+            });
+        const bool finished =
+            UiSmokeWaitUntil([&] { return state->finished.load(); }, 20.0);
+        UiSmokeCheck(finished, "FI: the revision-checked worker finishes");
+        if (!finished) continue;
+        UiSmokeCheck(!state->outcome.ok &&
+                         state->outcome.error_name == "StaleRevision" &&
+                         !state->human_state.empty() &&
+                         state->document.SaveToString() == state->human_state &&
+                         state->log.AppliedCount() == 1,
+                     afterSnapshot
+                         ? "FI: a main-queue edit after the resolver snapshot "
+                           "survives the refused worker write"
+                         : "FI: a main-queue edit after the session revision "
+                           "survives the refused worker write");
+    }
 }
 
 static NSEvent* UiSmokeKeyEvent(NSWindow* window, NSString* characters,
@@ -2429,6 +2696,76 @@ static bool UiSmokeAnswerSavePanel(NSWindow* window,
     gUiSmokeSaveAnswer.clear();
     return ended && taken;
 }
+
+// INSPECTEUR-2026-11 IE1 -- what a drag from the Effets tab hands the
+// timeline: its pasteboard and where the pointer is, in the window. AppKit
+// builds this object for a real drag, which a run cannot start without
+// holding the mouse; the run builds one, so that TimelineMetalView's own
+// NSDraggingDestination methods are the ones played, pasteboard type
+// included.
+@interface CMUiSmokeEffectDrag : NSObject <NSDraggingInfo>
+@property(nonatomic, strong) NSPasteboard* pasteboard;
+@property(nonatomic) NSPoint location;
+@property(nonatomic, weak) NSWindow* window;
+@end
+
+@implementation CMUiSmokeEffectDrag
+@synthesize draggingFormation;
+@synthesize animatesToDestination;
+@synthesize numberOfValidItemsForDrop;
+- (NSWindow*)draggingDestinationWindow {
+    return self.window;
+}
+- (NSDragOperation)draggingSourceOperationMask {
+    return NSDragOperationCopy;
+}
+- (NSPoint)draggingLocation {
+    return self.location;
+}
+- (NSPoint)draggedImageLocation {
+    return self.location;
+}
+- (NSImage*)draggedImage {
+    return nil;
+}
+- (NSPasteboard*)draggingPasteboard {
+    return self.pasteboard;
+}
+- (id)draggingSource {
+    return nil;
+}
+- (NSInteger)draggingSequenceNumber {
+    return 1;
+}
+- (void)slideDraggedImageTo:(NSPoint)screenPoint {
+    (void)screenPoint;
+}
+- (NSArray<NSString*>*)namesOfPromisedFilesDroppedAtDestination:
+    (NSURL*)dropDestination {
+    (void)dropDestination;
+    return nil;
+}
+- (void)
+    enumerateDraggingItemsWithOptions:(NSDraggingItemEnumerationOptions)opts
+                              forView:(NSView*)view
+                              classes:(NSArray<Class>*)classArray
+                        searchOptions:
+                            (NSDictionary<NSPasteboardReadingOptionKey, id>*)
+                                searchOptions
+                           usingBlock:(void (^)(NSDraggingItem*, NSInteger,
+                                                BOOL*))block {
+    (void)opts;
+    (void)view;
+    (void)classArray;
+    (void)searchOptions;
+    (void)block;
+}
+- (NSSpringLoadingHighlight)springLoadingHighlight {
+    return NSSpringLoadingHighlightNone;
+}
+- (void)resetSpringLoading {
+}
+@end
 
 @implementation AppDelegate (UiSmoke)
 
@@ -4038,6 +4375,29 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
                   "edit (" +
                   label() + ")")
                      .c_str());
+    // QA of 4 December 2026 (`sy2-son-cale`): the bar cut the line before
+    // its undo. What changed and « ⌘Z annule tout. » fit in the room the
+    // bar leaves at this width; the offset after them may be cut, and the
+    // whole line is then a tooltip away.
+    {
+        NSString* whole = self.infoLabel.stringValue ?: @"";
+        const NSRange undo = [whole rangeOfString:@"annule tout."];
+        NSDictionary* attributes = @{NSFontAttributeName : self.infoLabel.font};
+        const CGFloat room = NSWidth(self.infoLabel.frame);
+        const CGFloat needed = undo.location == NSNotFound
+                                   ? CGFLOAT_MAX
+                                   : [[whole substringToIndex:NSMaxRange(undo)]
+                                         sizeWithAttributes:attributes]
+                                         .width;
+        const CGFloat full = [whole sizeWithAttributes:attributes].width;
+        UiSmokeCheck(needed <= room && self.infoLabel.allowsExpansionToolTips,
+                     ("SY2: the status line says what changed and its undo "
+                      "before the bar cuts it, the rest in a tooltip (" +
+                      std::to_string(static_cast<int>(needed)) + " then " +
+                      std::to_string(static_cast<int>(full)) + " of " +
+                      std::to_string(static_cast<int>(room)) + " pt)")
+                         .c_str());
+    }
     [self keepFilmcraftDrawing:"sy2-son-cale"];
     [self menuUndo:nil];
     UiSmokeCheck(self.state->document.SaveToString() == pristine,
@@ -4133,14 +4493,19 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
                                  before.out_handle_width, before.handle_height,
                                  ui::theme::kTimelineFadeHandle) &&
                 !before.steps.empty() &&
+                UiSmokeDrawsRect(data, before.steps.front().x,
+                                 data.video_height + before.gain_y,
+                                 before.steps.front().width,
+                                 before.steps.front().veil_height,
+                                 ui::theme::kTimelineFadeVeil) &&
+                before.gain_width > 0.0 &&
                 UiSmokeDrawsRect(
-                    data, before.steps.front().x,
-                    data.video_height + before.body_y,
-                    before.steps.front().width,
-                    (1.0 - before.steps.front().gain) * before.body_height,
-                    ui::theme::kTimelineFadeVeil),
+                    data, before.gain_x, data.video_height + before.gain_y,
+                    before.gain_width, ui::theme::kTimelineFadeLineHeight,
+                    ui::theme::kTimelineGainLine),
             "#330: the selected sound says its gain, shows its handles where "
-            "they are pressed and veils its fade in");
+            "they are pressed, veils its fade in from its gain line, and "
+            "draws that line");
         // At 60 points a second, 30 points toward the middle are half a
         // second: 12.5 frames, rounded to 13.
         const double handleX =
@@ -4164,6 +4529,35 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
                       label() + ")")
                          .c_str());
         [self keepFilmcraftDrawing:"330-son-fondus"];
+        // Out of lot -- the author, 4 December 2026. The gain line dragged down
+        // from -6 dB: 4.32 points are 0.12 of its travel, -12 dB, to the
+        // nearest decibel (TimelineView.h), in one edit.
+        const TimelineAudioFadeRect lined = fadeOfSound();
+        const double lineX = lined.gain_x + (lined.gain_width / 2.0);
+        const double lineY = self.metalView.bounds.size.height -
+                             ([self videoHeight] + lined.gain_y + 0.5);
+        SendTimelineMouseGesture(self.metalView, NSMakePoint(lineX, lineY),
+                                 NSMakePoint(lineX, lineY - 4.32));
+        const DocumentClip* lowered = sound();
+        UiSmokeCheck(lined.gain_width > 0.0 && made() == 4 &&
+                         lowered != nullptr &&
+                         lowered->audio_gain_db.num == -12 &&
+                         lowered->audio_gain_db.den == 1 &&
+                         lowered->audio_fade_out == RationalTime{13, 25} &&
+                         text(inspector.soundGainField) == "-12 dB" &&
+                         label().find("GAIN") != std::string::npos,
+                     ("Gain line: dragged 4.32 points down from -6 dB sets "
+                      "-12 dB in one edit, the fades kept, the Inspector "
+                      "and the status line following (" +
+                      label() + ")")
+                         .c_str());
+        const TimelineAudioFadeRect relined = fadeOfSound();
+        UiSmokeCheck(
+            relined.gain_y > lined.gain_y &&
+                std::abs(relined.level - std::pow(10.0, -12.0 / 20.0)) < 1e-12,
+            "Gain line: the line is drawn lower and the waveform "
+            "shrinks with it");
+        [self keepFilmcraftDrawing:"ligne-de-gain"];
         while (self.state->editLog.AppliedCount() > base) [self menuUndo:nil];
         UiSmokeCheck(self.state->document.SaveToString() == pristine,
                      "#330: undone, the sound is as it was");
@@ -4410,6 +4804,15 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
                   "read as v1 from its file (« " +
                   std::string(panel.noticeText.UTF8String ?: "") + " »)")
                      .c_str());
+    // QA of 4 December 2026: the charter's caption family is on no Mac,
+    // and the preview drew the subtitle in Helvetica Neue without a word.
+    UiSmokeCheck(
+        [panel.noticeText containsString:@"« Exemple Sans » est absente"] &&
+            panel.noticeShownWhole,
+        ("CH6: the preview says the subtitle's family is missing and what "
+         "draws it, the notice line whole (« " +
+         std::string(panel.noticeText.UTF8String ?: "") + " »)")
+            .c_str());
 
     // CH6 (review) -- a gesture while the panel changes charter: the list
     // asks for « autre », the panel still shows « marque », its fields and
@@ -4727,7 +5130,31 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
         [panel selectFrameIndex:3];
         [panel waitUntilIdle:15.0];
         keep("ch6-charte-les-trois");
+    } else {
+        [panel selectFrameIndex:3];
+        [panel waitUntilIdle:15.0];
     }
+    UiSmokeCheck(panel.noticeShownWhole,
+                 ("CH6: with the three sizes, the notice line shows all it "
+                  "says (« " +
+                  std::string(panel.noticeText.UTF8String ?: "") + " »)")
+                     .c_str());
+    // The author: a social-media charter keeps to the apps' safe zone. The test
+    // charter's subtitle sits at three quarters of every
+    // size: in 9:16 under the Reels interface, in 1:1 on the name's card.
+    // In 16:9 it is beside the card, over the empty right of the name's
+    // block, which a piece judged by its anchor box said it covered.
+    NSString* layout = panel.noticeText ?: @"";
+    UiSmokeCheck(
+        [layout containsString:@"9:16 : le sous-titre sort de la zone sûre "
+                               @"des réseaux, en bas."] &&
+            [layout containsString:@"1:1 : le sous-titre chevauche « nom »."] &&
+            ![layout containsString:@"16:9 : le sous-titre chevauche"] &&
+            ![layout containsString:@"« nom » sort"],
+        ("CH6: the preview says the subtitle leaves the 9:16 zone and covers "
+         "the name in 1:1, and nothing else of the layout (« " +
+         std::string(layout.UTF8String) + " »)")
+            .c_str());
 
     [self toggleCharterPanel:nil];
     [panel waitUntilIdle:15.0];
@@ -5810,10 +6237,13 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     });
     NSMutableArray<NSSlider*>* sliders = [NSMutableArray array];
     CollectSliders(inspector, sliders);
-    // The opacity, the blur (EF3) and the grade, as the main run counts
-    // them: the blur had left this count one short since 30 October 2026.
+    // The opacity, the blur (EF3), the grade and the mask's rows (IE3), as
+    // the main run counts them: the blur had left this count one short
+    // since 30 October 2026.
     UiSmokeCheck(placeholder != nil && reset != nil &&
-                     sliders.count == ui::inspector::GradeControls().size() + 2,
+                     sliders.count == ui::inspector::GradeControls().size() +
+                                          2 +
+                                          ui::effects::MaskControls().size(),
                  "VQA F2.2: the Inspector's placeholder, reset button and "
                  "sliders are found");
     if (placeholder == nil || reset == nil || sliders.count == 0) return;
@@ -5850,12 +6280,22 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
         UiSmokeCheck(false, "VQA F2.2: the main timeline has a sound clip");
     }
     // Several clips: no crash, the Inspector shows the first of them.
+    // IE3 -- every control it shows live; those of effects the clip does
+    // not carry are not shown.
     if (pictures.size() >= 2) {
         self.state->interaction->SelectClips({pictures[0], pictures[1]});
         [self updateSelectionInfo];
-        UiSmokeCheck(placeholder.hidden && enabledSliders() == sliders.count,
+        size_t shown = 0;
+        size_t shownLive = 0;
+        for (NSSlider* slider in sliders) {
+            if (slider.isHiddenOrHasHiddenAncestor) continue;
+            ++shown;
+            shownLive += slider.enabled ? 1 : 0;
+        }
+        UiSmokeCheck(placeholder.hidden && shown > 0 && shownLive == shown,
                      "VQA F2.2: with two video clips selected, the Inspector "
-                     "shows one, every control live, and nothing crashes");
+                     "shows one, every control it shows live, and nothing "
+                     "crashes");
     }
     self.state->interaction->SelectClip("");
     [self updateSelectionInfo];
@@ -5869,6 +6309,10 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     const std::filesystem::path bare = [self uiQaExport:"a0-f22-bare"];
     self.state->interaction->SelectClip(clipId);
     [self updateSelectionInfo];
+    // IE3 -- the colour correction added from the tab, as a hand adds it:
+    // an ungraded shot shows no grading slider.
+    [self effectsPanel:self.effectsPanelView
+        applyEffectWithId:@"color_correction"];
     // The grade's sliders by their action, not by a range other than the
     // opacity's: the blur's slider has one too, and taken for a grade it
     // left the shot blurred past « Réinitialiser l'étalonnage », failing
@@ -8536,7 +8980,425 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     [self menuUndo:nil];
 }
 
+// Record's scope as a person chooses it, from the menu over Record: the
+// capture then shows the menu naming what is drawn (QA of 4 December 2026:
+// written straight into the state, the parade of `80b-r6-scope-bare` sat
+// under « Aucun scope »).
+- (void)chooseRecordScope:(VideoScopeMode)mode {
+    NSPopUpButton* popup = self.programVideoScopePopup;
+    [popup selectItemWithTag:static_cast<NSInteger>(mode)];
+    [popup sendAction:popup.action to:popup.target];
+}
+
+// G6 -- docs/roadmap/GRADE-2026-09.md; VISUAL_QA_CHECKLIST.md, 5
+// quattuordecies. The comparison played as a colourist plays it, keys typed
+// into the timeline, on R6's shot graded four stops down under the warm
+// look: Shift+D, Cmd+Alt+G, the sequence resized, the grade changed, Record
+// at 200 %, Cmd+Alt+W, a waveform over the split, the still forgotten from
+// the Color menu. Each picture of Record is held against the export it has
+// to equal, half by half when split: the shot graded under the look
+// (`graded`), the look alone (`looked`), neither (`bare`). Entered with the
+// shot graded, it leaves it graded, and the comparison, the zoom and the
+// scope as it found them.
+- (void)
+    uiQaCheckMonitorCompare:(std::vector<bool>&)ignored
+                     graded:(const std::vector<float>&)graded
+                     looked:(const std::vector<float>&)looked
+                       bare:(const std::vector<float>&)bare
+                    measure:
+                        (const std::function<bool(
+                             const std::string&, const std::filesystem::path&,
+                             std::vector<float>&, std::vector<float>&)>&)
+                            measure {
+    const MonitorCompare initialCompare = self.state->monitorCompare;
+    const VideoScopeMode initialScope = self.state->programVideoScope;
+    NSPopUpButton* zoomPopup = self.programMonitorZoomPopup;
+    const NSInteger initialZoom = zoomPopup.selectedTag;
+    [self forgetReferenceStill:nil];
+    self.state->monitorCompare = MonitorCompare{};
+    [self saveMonitorCompare];
+
+    const auto menuItemFor = [](SEL action) -> NSMenuItem* {
+        std::function<NSMenuItem*(NSMenu*)> search =
+            [&](NSMenu* menu) -> NSMenuItem* {
+            for (NSMenuItem* item in menu.itemArray) {
+                if (item.action == action) return item;
+                if (item.submenu != nil)
+                    if (NSMenuItem* found = search(item.submenu)) return found;
+            }
+            return nil;
+        };
+        return search(NSApp.mainMenu);
+    };
+    NSMenuItem* bypassItem = menuItemFor(@selector(toggleGradeBypass:));
+    NSMenuItem* splitItem = menuItemFor(@selector(toggleReferenceSplit:));
+    NSMenuItem* forgetItem = menuItemFor(@selector(forgetReferenceStill:));
+    UiSmokeCheck(bypassItem != nil && splitItem != nil && forgetItem != nil &&
+                     [bypassItem.menu.title isEqualToString:@"Couleur"],
+                 "VQA G6: the Color menu holds « Ignorer l’étalonnage », "
+                 "« Comparer » and « Oublier l’image de référence »");
+    if (bypassItem == nil || splitItem == nil || forgetItem == nil) return;
+    // Checked and offered: what the menu bar shows once it validates.
+    const auto checked = [&](NSMenuItem* item) {
+        const BOOL offered = [self validateMenuItem:item];
+        return offered && item.state == NSControlStateValueOn;
+    };
+    const auto unchecked = [&](NSMenuItem* item) {
+        [self validateMenuItem:item];
+        return item.state == NSControlStateValueOff;
+    };
+    const auto type = [&](NSString* characters, NSString* key,
+                          unsigned short code, NSEventModifierFlags modifiers) {
+        SendViewKey(self.metalView, characters, key, code, modifiers);
+        [self presentNearestFrameAtDeadline:NO];
+    };
+    const auto shiftD = [&] { type(@"D", @"d", 2, NSEventModifierFlagShift); };
+    const auto commandOptionG = [&] {
+        type(@"©", @"g", 5,
+             NSEventModifierFlagCommand | NSEventModifierFlagOption);
+    };
+    const auto commandOptionW = [&] {
+        type(@"∑", @"w", 13,
+             NSEventModifierFlagCommand | NSEventModifierFlagOption);
+    };
+    // The badge: nil for hidden. In place: near Record's bottom edge, its
+    // whole text within its width, under none of Record's controls.
+    NSTextField* badge = self.programCompareBadge;
+    const auto badgeReads = [&](NSString* text) {
+        if (text == nil) return static_cast<bool>(badge.hidden);
+        return !badge.hidden && [badge.stringValue isEqualToString:text];
+    };
+    const auto badgeInPlace = [&] {
+        const NSRect bounds = self.programMonitorView.bounds;
+        const double text = badge.attributedStringValue.size.width;
+        const NSRect ink = NSInsetRect(
+            badge.frame, std::max(0.0, (NSWidth(badge.frame) - text) / 2.0),
+            0.0);
+        for (NSView* control in self.programMonitorView.subviews)
+            if ([control isKindOfClass:NSControl.class] && control != badge &&
+                !control.hidden && NSIntersectsRect(control.frame, ink))
+                return false;
+        return NSContainsRect(bounds, badge.frame) &&
+               NSMaxY(badge.frame) <= NSHeight(bounds) * 0.2 &&
+               text <= NSWidth(badge.frame);
+    };
+    const auto badgeSeen = [&] {
+        char widths[96];
+        std::snprintf(widths, sizeof widths,
+                      "; text %.1f wide in %.1f, top at %.1f of %.1f",
+                      badge.attributedStringValue.size.width,
+                      NSWidth(badge.frame), NSMaxY(badge.frame),
+                      NSHeight(self.programMonitorView.bounds));
+        return std::string(" (badge ") + (badge.hidden ? "hidden" : "shown") +
+               ": « " + (badge.stringValue.UTF8String ?: "") + " »" + widths +
+               ")";
+    };
+    // The cells left and right of the seam, as UiQaGrid cuts the frame (two
+    // per cent off each edge); a cell across it belongs to neither.
+    const auto halves = [&](std::vector<bool>& left, std::vector<bool>& right) {
+        const DocumentSequence& sequence = self.state->document.sequence;
+        const UiQaGridShape shape = UiQaGridFor(sequence);
+        const ReferenceSplit split =
+            ReferenceSplitFor(sequence.width, sequence.height,
+                              self.state->monitorCompare.split_position);
+        const double seam = static_cast<double>(split.width) / sequence.width;
+        const size_t cells = static_cast<size_t>(shape.columns) * shape.rows;
+        left = ignored;
+        right = ignored;
+        left.resize(cells, false);
+        right.resize(cells, false);
+        for (int row = 0; row < shape.rows; ++row) {
+            for (int column = 0; column < shape.columns; ++column) {
+                const double from = 0.02 + (0.96 * column / shape.columns);
+                const double to = 0.02 + (0.96 * (column + 1) / shape.columns);
+                const size_t cell =
+                    (static_cast<size_t>(row) * shape.columns) + column;
+                if (to > seam + 1e-9) left[cell] = true;
+                if (from < seam - 1e-9) right[cell] = true;
+            }
+        }
+    };
+    // The cells wholly inside the scope's panel.
+    const auto panelCells = [&](size_t& count) {
+        const DocumentSequence& sequence = self.state->document.sequence;
+        const UiQaGridShape shape = UiQaGridFor(sequence);
+        const NSRect canvas = [self uiQaRecordCanvas];
+        const NSRect panel = [self programScopePanelFrame];
+        const double cellWidth = canvas.size.width / shape.columns;
+        const double cellHeight = canvas.size.height / shape.rows;
+        std::vector<bool> mask = ignored;
+        mask.resize(static_cast<size_t>(shape.columns) * shape.rows, false);
+        count = 0;
+        for (int row = 0; row < shape.rows; ++row) {
+            for (int column = 0; column < shape.columns; ++column) {
+                const NSRect cell =
+                    NSMakeRect(NSMinX(canvas) + (column * cellWidth),
+                               NSMaxY(canvas) - ((row + 1) * cellHeight),
+                               cellWidth, cellHeight);
+                const size_t index =
+                    (static_cast<size_t>(row) * shape.columns) + column;
+                if (!NSContainsRect(panel, cell)) mask[index] = true;
+                if (!mask[index]) ++count;
+            }
+        }
+        return mask;
+    };
+    std::vector<float> unused;
+
+    // Shift+D: the grade and the look go at once -- one render reads the
+    // bypass for both (-presentNearestFrameAtDeadline:) -- and Record says
+    // so.
+    shiftD();
+    UiSmokeCheck(self.state->monitorCompare.bypass_grade &&
+                     badgeReads(@"SANS ÉTALONNAGE") && badgeInPlace() &&
+                     checked(bypassItem),
+                 "VQA G6 Shift+D: the grade is ignored, « SANS ÉTALONNAGE » "
+                 "on Record's bottom edge, whole, and Couleur ▸ Ignorer "
+                 "l’étalonnage checked");
+    std::vector<float> ungraded;
+    if (measure("82d-g6-sans-etalonnage", {}, ungraded, unused)) {
+        UiQaExpectSame("G6 Shift+D: Record shows the shot with neither its "
+                       "grade nor the sequence's look, as the bare file",
+                       ungraded, bare, ignored);
+        UiQaExpectDifferent("G6 Shift+D: the shot without its grade, the "
+                            "graded file",
+                            ungraded, graded, ignored);
+        UiQaExpectDifferent("G6 Shift+D: the shot without the look, the file "
+                            "with the look alone",
+                            ungraded, looked, ignored);
+    }
+    shiftD();
+    UiSmokeCheck(!self.state->monitorCompare.bypass_grade && badgeReads(nil) &&
+                     unchecked(bypassItem),
+                 "VQA G6 Shift+D again: the grade is back, the badge gone, "
+                 "the menu unchecked");
+    std::vector<float> regraded;
+    if (measure("82e-g6-etalonnage-rendu", {}, regraded, unused))
+        UiQaExpectSame("G6 Shift+D again: Record shows the graded file",
+                       regraded, graded, ignored);
+    // Cmd+Alt+G: the graded picture is kept, and Record splits.
+    commandOptionG();
+    UiSmokeCheck(self.state->referenceStill != nullptr &&
+                     [self referenceStillFits] &&
+                     self.state->monitorCompare.split &&
+                     badgeReads(@"RÉFÉRENCE ◀ │ ▶ ACTUEL") && badgeInPlace() &&
+                     checked(splitItem) && [self validateMenuItem:forgetItem],
+                 ("VQA G6 Cmd+Alt+G: a still is kept and Record splits, "
+                  "« RÉFÉRENCE ◀ │ ▶ ACTUEL » whole and uncovered near its "
+                  "bottom edge, Comparer checked, Oublier offered" +
+                  badgeSeen())
+                     .c_str());
+    // The waveform of the graded shot, both halves graded: what a scope
+    // reading the reference would draw, further down. Taken with the badge
+    // shown, as there: the scope's panel stands above it.
+    [self chooseRecordScope:VideoScopeMode::Waveform];
+    std::vector<float> referenceScope;
+    const bool scopedReference =
+        measure("82f-g6-scope-etalonne", {}, referenceScope, unused);
+    [self chooseRecordScope:VideoScopeMode::Off];
+    self.state->overlayDirty = true;
+
+    // The sequence resized under the reference: the still no longer fits,
+    // and is not drawn, stretched or not. Shift+D first, so that the
+    // current picture (the bare shot) and the reference (four stops down)
+    // differ wherever a stretched still would show.
+    shiftD();
+    UiSmokeCheck(badgeReads(@"SANS ÉTALONNAGE  ·  RÉFÉRENCE ◀ │ ▶ ACTUEL") &&
+                     badgeInPlace(),
+                 ("VQA G6 Shift+D over the split: the badge says both, whole" +
+                  badgeSeen())
+                     .c_str());
+    const DocumentSequence wide = self.state->document.sequence;
+    if ([self uiQaApply:UpdateSequenceOperation{wide.id, wide.name, wide.height,
+                                                wide.width, wide.frame_rate}
+                  label:"G6: the sequence turns 9:16 under the reference"]) {
+        // As the sequence settings' sheet follows its edit.
+        [self
+            refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
+        [self presentNearestFrameAtDeadline:NO];
+        const bool fits = [self referenceStillFits];
+        const BOOL offered = [self validateMenuItem:splitItem];
+        UiSmokeCheck(!fits && badgeReads(@"SANS ÉTALONNAGE") && !offered,
+                     ("VQA G6 resized: the reference no longer fits, the "
+                      "badge stops announcing it, Comparer is greyed" +
+                      badgeSeen() + (fits ? " (still fits)" : "") +
+                      (offered ? " (Comparer offered)" : ""))
+                         .c_str());
+        std::vector<float> resizedSplit;
+        std::vector<float> resizedWhole;
+        const bool split =
+            measure("82g-g6-format-change", {}, resizedSplit, unused);
+        // Set, not typed: Cmd+Alt+W refuses a split whose still does not
+        // fit.
+        self.state->monitorCompare.split = false;
+        self.state->overlayDirty = true;
+        const bool whole =
+            measure("82h-g6-format-sans-reference", {}, resizedWhole, unused);
+        self.state->monitorCompare.split = true;
+        self.state->overlayDirty = true;
+        if (split && whole)
+            UiQaExpectSame("G6 resized: Record keeps a still that no longer "
+                           "fits out of the picture, which is the current "
+                           "one alone",
+                           resizedSplit, resizedWhole, ignored);
+        [self menuUndo:nil];
+        [self presentNearestFrameAtDeadline:NO];
+        UiSmokeCheck(
+            self.state->document.sequence.width == wide.width &&
+                [self referenceStillFits] &&
+                badgeReads(@"SANS ÉTALONNAGE  ·  RÉFÉRENCE ◀ │ ▶ ACTUEL"),
+            "VQA G6 the size back (Cmd+Z): the reference fits again and is "
+            "announced");
+    }
+    shiftD();
+
+    // The grade changed -- the four stops undone: the left half keeps the
+    // graded picture, the right half follows.
+    [self menuUndo:nil];
+    std::vector<bool> left;
+    std::vector<bool> right;
+    std::vector<float> splitFit;
+    const bool measuredSplit =
+        measure("82i-g6-reference-fit", {}, splitFit, unused);
+    if (measuredSplit) {
+        halves(left, right);
+        UiQaExpectSame("G6 split, Fit: left of the middle, the reference, as "
+                       "the graded file",
+                       splitFit, graded, left);
+        UiQaExpectSame("G6 split, Fit: right of the middle, the picture after "
+                       "the change, as the file with the look alone",
+                       splitFit, looked, right);
+        UiQaExpectDifferent("G6 split, Fit: left of the middle, the current "
+                            "picture",
+                            splitFit, looked, left);
+        UiQaExpectDifferent("G6 split, Fit: right of the middle, the "
+                            "reference",
+                            splitFit, graded, right);
+    }
+
+    // At 200 %, the seam stays in the middle of what Record shows.
+    [zoomPopup selectItemWithTag:200];
+    [zoomPopup sendAction:zoomPopup.action to:zoomPopup.target];
+    std::vector<float> zoomSplit;
+    std::vector<float> zoomWhole;
+    const bool zoomedSplit =
+        measure("82j-g6-reference-200", {}, zoomSplit, unused);
+    commandOptionW();
+    const bool zoomedWhole =
+        measure("82k-g6-sans-reference-200", {}, zoomWhole, unused);
+    commandOptionW();
+    if (zoomedSplit && zoomedWhole) {
+        halves(left, right);
+        UiQaExpectSame("G6 split at 200 %: right of the middle, the current "
+                       "picture, as without the reference",
+                       zoomSplit, zoomWhole, right);
+        UiQaExpectDifferent("G6 split at 200 %: left of the middle, the "
+                            "reference over the current picture",
+                            zoomSplit, zoomWhole, left);
+    }
+    [zoomPopup selectItemWithTag:0];
+    [zoomPopup sendAction:zoomPopup.action to:zoomPopup.target];
+
+    // Cmd+Alt+W hides the reference and shows it again.
+    commandOptionW();
+    UiSmokeCheck(!self.state->monitorCompare.split &&
+                     self.state->referenceStill != nullptr && badgeReads(nil) &&
+                     unchecked(splitItem) && [self validateMenuItem:splitItem],
+                 "VQA G6 Cmd+Alt+W: the reference is hidden and kept, the "
+                 "badge gone, Comparer unchecked and still offered");
+    std::vector<float> whole;
+    const bool measuredWhole =
+        measure("82l-g6-reference-masquee", {}, whole, unused);
+    if (measuredWhole)
+        UiQaExpectSame("G6 Cmd+Alt+W: Record shows the current picture "
+                       "whole, as the file with the look alone",
+                       whole, looked, ignored);
+    commandOptionW();
+    UiSmokeCheck(self.state->monitorCompare.split &&
+                     badgeReads(@"RÉFÉRENCE ◀ │ ▶ ACTUEL"),
+                 "VQA G6 Cmd+Alt+W again: the reference is back");
+
+    // A waveform over the split measures the current picture: its panel is
+    // the one drawn over the current picture alone, but for the 12 % of the
+    // picture below that shows through it (shader.metal, scopeOverlay mixes
+    // the trace at 0.88). The current picture alone, the badge kept: a
+    // still grabbed of it (Cmd+Alt+G again) on its left half.
+    [self chooseRecordScope:VideoScopeMode::Waveform];
+    std::vector<float> scopeSplit;
+    std::vector<float> scopeWhole;
+    const bool scopedSplit =
+        measure("82m-g6-scope-reference", {}, scopeSplit, unused);
+    commandOptionG();
+    const bool scopedWhole =
+        self.state->monitorCompare.split &&
+        measure("82n-g6-scope-sans-reference", {}, scopeWhole, unused);
+    [self chooseRecordScope:VideoScopeMode::Off];
+    self.state->overlayDirty = true;
+    if (scopedSplit && scopedWhole && measuredSplit && measuredWhole &&
+        scopedReference) {
+        size_t count = 0;
+        const std::vector<bool> panel = panelCells(count);
+        std::vector<float> expected = scopeWhole;
+        for (size_t index = 0; index < expected.size(); ++index)
+            expected[index] += 0.12f * (splitFit[index] - whole[index]);
+        UiQaExpectSame("G6 waveform over the split: its panel (" +
+                           std::to_string(count) +
+                           " cells) is the current picture's, the reference "
+                           "showing only through its veil",
+                       scopeSplit, expected, panel);
+        UiQaExpectDifferent("G6 the waveform of the reference's picture, the "
+                            "current picture's",
+                            referenceScope, scopeWhole, panel);
+    }
+
+    // Couleur ▸ Oublier l’image de référence.
+    // Validated as the menu bar validates a menu it opens, then chosen.
+    NSString* stillPath =
+        [CMUiPreferences.sharedPreferences referenceStillPath];
+    [forgetItem.menu update];
+    const bool forgetOffered = forgetItem.enabled;
+    [forgetItem.menu
+        performActionForItemAtIndex:[forgetItem.menu indexOfItem:forgetItem]];
+    [self presentNearestFrameAtDeadline:NO];
+    UiSmokeCheck(
+        self.state->referenceStill == nullptr &&
+            !self.state->monitorCompare.split && badgeReads(nil) &&
+            stillPath != nil &&
+            ![NSFileManager.defaultManager fileExistsAtPath:stillPath] &&
+            ![self validateMenuItem:splitItem] &&
+            ![self validateMenuItem:forgetItem],
+        ("VQA G6 Couleur ▸ Oublier l’image de référence: the still and its "
+         "file are gone, the badge too, Comparer and Oublier greyed" +
+         badgeSeen() + (forgetOffered ? "" : " (Oublier was greyed)") +
+         (self.state->referenceStill ? " (still kept)" : ""))
+            .c_str());
+    std::vector<float> forgotten;
+    if (measure("82o-g6-reference-oubliee", {}, forgotten, unused))
+        UiQaExpectSame("G6 forgotten: Record shows the current picture whole",
+                       forgotten, looked, ignored);
+
+    // As found: the four stops back for R6, the comparison, zoom and scope.
+    [self menuRedo:nil];
+    const DocumentClip* shot =
+        self.state->document.FindClip(gUiSmokeLookClipId);
+    UiSmokeCheck(shot != nullptr && !shot->effects.empty() &&
+                     shot->effects.front().type == "color.exposure",
+                 "VQA G6: Cmd+Shift+Z gives R6 its graded shot back");
+    self.state->monitorCompare = initialCompare;
+    self.state->monitorCompare.split = false;
+    [self saveMonitorCompare];
+    [self chooseRecordScope:initialScope];
+    [zoomPopup selectItemWithTag:initialZoom];
+    [zoomPopup sendAction:zoomPopup.action to:zoomPopup.target];
+}
+
 - (void)runUiQaLookScenario {
+    // G6 -- like ITW4's cartons, Record's own drawing is measured: off
+    // screen when the window is covered.
+    struct OffscreenScope {
+        OffscreenScope() { gUiQaDrawOffscreen = true; }
+        ~OffscreenScope() { gUiQaDrawOffscreen = false; }
+    } offscreenScope;
     if (![self uiQaOpen:gUiSmokeLookTimelineId label:"R6"]) return;
     const DocumentClip* shot =
         self.state->document.FindClip(gUiSmokeLookClipId);
@@ -8582,11 +9444,11 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
         measure("80-r6-bare", bare, bareMonitor, bareFile);
     // The RGB parade over Record, as the scope menu turns it on.
     const auto scope = [&](const std::string& name, std::vector<float>& grid) {
-        self.state->programVideoScope = VideoScopeMode::ParadeRgb;
+        [self chooseRecordScope:VideoScopeMode::ParadeRgb];
         self.state->overlayDirty = true;
         std::vector<float> unused;
         const bool shown = measure(name, {}, grid, unused);
-        self.state->programVideoScope = VideoScopeMode::Off;
+        [self chooseRecordScope:VideoScopeMode::Off];
         self.state->overlayDirty = true;
         return shown;
     };
@@ -8640,6 +9502,11 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                 UiQaExpectDifferent("R6 graded shot on screen, ungraded one "
                                     "in the file",
                                     gradedMonitor, file, ignored);
+                [self uiQaCheckMonitorCompare:ignored
+                                       graded:gradedFile
+                                       looked:file
+                                         bare:bareFile
+                                      measure:measure];
             }
             [self uiQaDiscard:graded];
             [self menuUndo:nil];
@@ -9018,6 +9885,101 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                      "caption face's (") +
          advanceText + " points measured)")
             .c_str());
+
+    // The glyphs a clip's name is drawn with (MetalGlyphs.h), in the real
+    // atlas: the QA of 4 December 2026 saw « l’image » drawn « l?image ».
+    // Every character of the set has its own glyph in every face the atlas
+    // rasterises; one outside it, an emoji, is one « ? ».
+    {
+        MetalUiAtlas atlas;
+        id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+        const bool built = device != nil && atlas.Initialize(device);
+        UiSmokeCheck(built, "the Metal atlas holds its whole character set");
+        const auto glyphsOf = [&](const std::string& text, MetalFontFace face,
+                                  bool bold, double size) {
+            MetalText label;
+            label.text = text;
+            label.face = face;
+            label.bold = bold;
+            label.point_size = size;
+            std::vector<MetalAtlasQuad> quads;
+            atlas.AppendTextQuads(label, quads);
+            return quads;
+        };
+        const auto same = [](const MetalAtlasQuad& left,
+                             const MetalAtlasQuad& right) {
+            return left.u0 == right.u0 && left.v0 == right.v0;
+        };
+        const auto utf8 = [](char32_t point) {
+            std::string out;
+            if (point < 0x80) {
+                out += static_cast<char>(point);
+            } else if (point < 0x800) {
+                out += static_cast<char>(0xC0 | (point >> 6));
+                out += static_cast<char>(0x80 | (point & 0x3F));
+            } else {
+                out += static_cast<char>(0xE0 | (point >> 12));
+                out += static_cast<char>(0x80 | ((point >> 6) & 0x3F));
+                out += static_cast<char>(0x80 | (point & 0x3F));
+            }
+            return out;
+        };
+        struct Face {
+            MetalFontFace face;
+            bool bold;
+            double size;
+        };
+        const Face faces[] = {
+            {MetalFontFace::Mono, false, 10}, {MetalFontFace::Mono, true, 10},
+            {MetalFontFace::Mono, false, 11}, {MetalFontFace::Mono, true, 11},
+            {MetalFontFace::Mono, true, 32},  {MetalFontFace::Sans, false, 11},
+            {MetalFontFace::Sans, true, 12},  {MetalFontFace::Sans, true, 13}};
+        std::string fallen;
+        bool apostrophe = built;
+        bool emoji = built;
+        for (const Face& face : faces) {
+            if (!built) break;
+            const auto question =
+                glyphsOf("?", face.face, face.bold, face.size);
+            if (question.size() != 1) {
+                fallen += " (no « ? »)";
+                continue;
+            }
+            for (const char32_t point : ui::metal_glyphs::AtlasCodePoints()) {
+                if (point == '?') continue;
+                const auto drawn =
+                    glyphsOf(utf8(point), face.face, face.bold, face.size);
+                // The soft hyphen is held but draws nothing.
+                const bool drawnRight =
+                    point == 0x00AD
+                        ? drawn.empty()
+                        : drawn.size() == 1 && !same(drawn[0], question[0]);
+                if (!drawnRight) {
+                    char name[16];
+                    std::snprintf(name, sizeof name, " U+%04X",
+                                  static_cast<unsigned>(point));
+                    fallen += name;
+                }
+            }
+            const auto name =
+                glyphsOf("l\u2019image", face.face, face.bold, face.size);
+            apostrophe =
+                apostrophe && name.size() == 7 && !same(name[1], question[0]);
+            const auto smiling =
+                glyphsOf("a\U0001F600b", face.face, face.bold, face.size);
+            emoji =
+                emoji && smiling.size() == 3 && same(smiling[1], question[0]);
+        }
+        UiSmokeCheck(built && fallen.empty(),
+                     ("every character of the atlas's set has its own glyph "
+                      "in each of its eight faces; fell back to « ? »:" +
+                      fallen)
+                         .c_str());
+        UiSmokeCheck(
+            apostrophe,
+            "« l’image » is drawn with its apostrophe, not « l?image »");
+        UiSmokeCheck(emoji, "an emoji is one « ? », not two");
+    }
 
     const Ulid carrying[] = {
         gUiSmokeSignageFastClipId,       gUiSmokeSignageSoundClipId,
@@ -10728,6 +11690,245 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                          .c_str());
         keep(collect, "prd26-progression-collecte");
     }
+
+    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. « Coller les
+    // attributs… »: in Édition on ⌥V and in a clip's own menu, a box per
+    // attribute under its identifier, the speed unchecked the first time,
+    // nothing checked refused on the error line, « Annuler » changing
+    // nothing, « Coller » one undo step, and the boxes remembered. The copy
+    // is put on the window's clipboard as ⌘C puts it, its opacity changed so
+    // that the paste changes the target; the clipboard, the selection and
+    // the remembered boxes are put back.
+    {
+        NSMenuItem* entry = nil;
+        for (NSMenuItem* menu in NSApp.mainMenu.itemArray)
+            for (NSMenuItem* item in menu.submenu.itemArray)
+                if (item.action == @selector(pasteClipAttributes:))
+                    entry = item;
+        UiSmokeCheck(
+            entry && [entry.title isEqualToString:@"Coller les attributs…"] &&
+                [entry.menu.title isEqualToString:@"Édition"] &&
+                [entry.keyEquivalent isEqualToString:@"v"] &&
+                entry.keyEquivalentModifierMask == NSEventModifierFlagOption,
+            "IE8: Édition's « Coller les attributs… » carries ⌥V");
+
+        // Two shots of video tracks that have a framing of their own, not
+        // linked together: the first copied, the second pasted on.
+        Ulid sourceTrackId;
+        std::optional<DocumentClip> copied;
+        Ulid targetId;
+        EffectParamValue targetOpacity;
+        for (const DocumentTrack& track :
+             self.state->document.sequence.tracks) {
+            if (track.kind != "video") continue;
+            for (const DocumentClip& clip : track.clips) {
+                ClipAttributeSource candidate;
+                std::string error;
+                if (!ClipAttributeSourceOf(self.state->document, clip.id,
+                                           candidate, error) ||
+                    !ClipAttributeSourceRefusal(self.state->document, candidate,
+                                                ClipAttribute::Framing)
+                         .empty())
+                    continue;
+                if (!copied) {
+                    copied = clip;
+                    sourceTrackId = track.id;
+                } else if (targetId.empty() &&
+                           (clip.link_group_id.empty() ||
+                            clip.link_group_id != copied->link_group_id)) {
+                    targetId = clip.id;
+                    targetOpacity = clip.opacity;
+                }
+            }
+        }
+        if (!copied || targetId.empty()) {
+            UiSmokeCheck(false, "IE8: the smoke project has two shots to "
+                                "paste attributes between");
+        } else {
+            // An opacity the target does not have.
+            const bool half = static_cast<int64_t>(targetOpacity.num) * 2 ==
+                              targetOpacity.den;
+            copied->opacity =
+                half ? EffectParamValue{1, 4} : EffectParamValue{1, 2};
+            const std::vector<TimelineClipboardClip> clipboard =
+                self.state->timelineClipboard;
+            const std::vector<Ulid> selection =
+                self.state->interaction->SelectedClipIds();
+            NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+            NSString* const checkedKey = @"ui.pasteAttributes.checked";
+            NSString* const stretchKey = @"ui.pasteAttributes.stretch";
+            id storedChecked = [defaults objectForKey:checkedKey];
+            id storedStretch = [defaults objectForKey:stretchKey];
+            [defaults removeObjectForKey:checkedKey];
+            [defaults removeObjectForKey:stretchKey];
+            self.state->timelineClipboard = {
+                TimelineClipboardClip{*copied, sourceTrackId, "video", 0}};
+            self.state->interaction->SelectClips({targetId});
+            const std::string documentBefore =
+                self.state->document.SaveToString();
+            const size_t editsBefore = self.state->editLog.AppliedCount();
+            const auto boxOf = [&](CMFormPanel* panel,
+                                   NSString* name) -> NSButton* {
+                NSView* found =
+                    findIn(panel.form,
+                           [@"paste.attributes." stringByAppendingString:name]);
+                return [found isKindOfClass:NSButton.class] ? (NSButton*)found
+                                                            : nil;
+            };
+            const auto unchanged = [&] {
+                return self.state->editLog.AppliedCount() == editsBefore &&
+                       self.state->document.SaveToString() == documentBefore;
+            };
+
+            CMFormPanel* panel = openPanel("« Coller les attributs »", ^{
+              [self pasteClipAttributes:nil];
+            });
+            expectPanel(panel, "« Coller les attributs »",
+                        @"Coller les attributs", @"Coller", @"Annuler");
+            keep(panel, "ie8-coller-les-attributs");
+            bool everyBox = panel != nil;
+            for (ClipAttribute attribute : AllClipAttributes())
+                everyBox = everyBox &&
+                           boxOf(panel, @(ClipAttributeName(attribute))) != nil;
+            NSButton* speed = boxOf(panel, @"speed");
+            NSButton* framing = boxOf(panel, @"framing");
+            NSButton* opacity = boxOf(panel, @"opacity");
+            NSButton* stretch = boxOf(panel, @"stretch");
+            UiSmokeCheck(everyBox && speed && framing && opacity && stretch &&
+                             speed.state == NSControlStateValueOff &&
+                             framing.state == NSControlStateValueOn &&
+                             opacity.state == NSControlStateValueOn &&
+                             stretch.state == NSControlStateValueOff,
+                         "IE8: a box per attribute and the stretch option, "
+                         "every box checked but the speed the first time");
+            dismiss(panel, @"Annuler", "« Coller les attributs »");
+            UiSmokeCheck(
+                unchanged() && [defaults objectForKey:checkedKey] == nil,
+                "IE8: « Annuler » changes nothing and remembers no "
+                "box");
+
+            panel = openPanel("« Coller les attributs »", ^{
+              [self pasteClipAttributes:nil];
+            });
+            NSButton* paste = buttonOf(panel, @"Coller");
+            for (ClipAttribute attribute : AllClipAttributes())
+                boxOf(panel, @(ClipAttributeName(attribute))).state =
+                    NSControlStateValueOff;
+            [paste performClick:nil];
+            UiSmokeCheck(
+                panel && paste && self.window.attachedSheet == panel &&
+                    panel.presented &&
+                    [panel.errorLabel.stringValue
+                        isEqualToString:@"Cochez au moins un attribut."] &&
+                    unchanged(),
+                "IE8: no box checked, « Coller » keeps the panel open and "
+                "says so on its error line, nothing pasted");
+            boxOf(panel, @"opacity").state = NSControlStateValueOn;
+            [paste performClick:nil];
+            waitFor([&] { return self.window.attachedSheet == nil; }, 3.0);
+            const DocumentClip* pasted =
+                self.state->document.FindClip(targetId);
+            const bool took = pasted != nullptr &&
+                              static_cast<int64_t>(pasted->opacity.num) *
+                                      copied->opacity.den ==
+                                  static_cast<int64_t>(copied->opacity.num) *
+                                      pasted->opacity.den;
+            UiSmokeCheck(
+                self.window.attachedSheet == nil && took &&
+                    self.state->editLog.AppliedCount() == editsBefore + 1,
+                ("IE8: « Coller » with the opacity alone gives the target "
+                 "the copied opacity, in one undo step (« " +
+                 std::string(self.infoLabel.stringValue.UTF8String ?: "") +
+                 " »)")
+                    .c_str());
+            NSArray* remembered = [defaults arrayForKey:checkedKey];
+            UiSmokeCheck([remembered containsObject:@"opacity"] &&
+                             ![remembered containsObject:@"framing"] &&
+                             ![remembered containsObject:@"speed"],
+                         "IE8: the boxes checked are remembered");
+            if (self.state->editLog.AppliedCount() > editsBefore)
+                [self menuUndo:nil];
+            UiSmokeCheck(unchanged(),
+                         "IE8: one undo gives the timeline back as it was");
+
+            panel = openPanel("« Coller les attributs »", ^{
+              [self pasteClipAttributes:nil];
+            });
+            UiSmokeCheck(
+                boxOf(panel, @"opacity").state == NSControlStateValueOn &&
+                    boxOf(panel, @"framing").state == NSControlStateValueOff,
+                "IE8: the dialog opens again on the boxes last "
+                "checked");
+            dismiss(panel, @"Annuler", "« Coller les attributs »");
+
+            // The target's own menu: « Copier » and « Coller les
+            // attributs… », as in Premiere's clip menu.
+            NSMenuItem* copyEntry = nil;
+            NSMenuItem* pasteEntry = nil;
+            if (const DocumentClip* clip =
+                    self.state->document.FindClip(targetId)) {
+                const auto tracks =
+                    TimelineTracksInDisplayOrder(self.state->document);
+                const DocumentTrack* track =
+                    self.state->document.FindTrackForClip(targetId);
+                size_t lane = 0;
+                for (size_t index = 0; index < tracks.size(); ++index)
+                    if (track != nullptr && tracks[index]->id == track->id)
+                        lane = index;
+                const TimelineViewport& viewport = self.state->viewport;
+                const double width = self.metalView.bounds.size.width;
+                const double left = std::max(
+                    viewport.header_width, viewport.TimeToX(clip->timeline_in));
+                const double right = std::min(
+                    width,
+                    viewport.TimeToX(clip->timeline_in.add(clip->duration)));
+                const NSPoint point =
+                    NSMakePoint((left + right) / 2.0,
+                                self.metalView.bounds.size.height -
+                                    ([self videoHeight] + kTimelineRulerHeight +
+                                     ((static_cast<double>(lane) + 0.5) *
+                                      viewport.track_height)));
+                NSEvent* rightClick = [NSEvent
+                    mouseEventWithType:NSEventTypeRightMouseDown
+                              location:[self.metalView convertPoint:point
+                                                             toView:nil]
+                         modifierFlags:0
+                             timestamp:NSProcessInfo.processInfo.systemUptime
+                          windowNumber:self.window.windowNumber
+                               context:nil
+                           eventNumber:0
+                            clickCount:1
+                              pressure:1.0];
+                NSMenu* menu = left < right
+                                   ? [self.metalView menuForEvent:rightClick]
+                                   : nil;
+                for (NSMenuItem* item in menu.itemArray) {
+                    if (item.action == @selector(menuCopyTimelineClips:))
+                        copyEntry = item;
+                    if (item.action == @selector(pasteClipAttributes:))
+                        pasteEntry = item;
+                }
+            }
+            UiSmokeCheck(
+                [copyEntry.title isEqualToString:@"Copier"] &&
+                    [pasteEntry.title isEqualToString:@"Coller les attributs…"],
+                "IE8: a clip's own menu offers « Copier » and « Coller les "
+                "attributs… »");
+
+            self.state->timelineClipboard = clipboard;
+            self.state->interaction->SelectClips(selection);
+            [self updateSelectionInfo];
+            if (storedChecked)
+                [defaults setObject:storedChecked forKey:checkedKey];
+            else
+                [defaults removeObjectForKey:checkedKey];
+            if (storedStretch)
+                [defaults setObject:storedStretch forKey:stretchKey];
+            else
+                [defaults removeObjectForKey:stretchKey];
+        }
+    }
+
     UiSmokeCheck(self.window.attachedSheet == nil,
                  "PRD26: no sheet is left on the window");
 }
@@ -11168,7 +12369,8 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     // PRD37 -- ROADMAP.md. The line under the browser says what the last
     // task did in French, once: the engine's own word for it ("Complete",
     // "Cancelled") stays out, and a task over leaves no bar behind (QA of 3
-    // October 2026: « terminée · Th…ov · Complete »).
+    // October 2026: « terminée · Th…ov · Complete »). The task's own name
+    // is French too (QA of 4 December 2026: « annulée · Import 12 files »).
     [self refreshMediaTaskStatus];
     const std::vector<MediaTaskSnapshot> settled =
         self.state->mediaTasks->Snapshot();
@@ -11177,8 +12379,10 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
             ui::media_panel::ShownMediaTask(settled));
     NSString* line = self.mediaTaskLabel.stringValue ?: @"";
     bool english = false;
-    for (NSString* word in
-         @[ @"Complete", @"Cancelled", @"Failed", @"Starting" ])
+    for (NSString* word in @[
+             @"Complete", @"Cancelled", @"Failed", @"Starting", @"Thumbnail",
+             @"Waveform", @"files"
+         ])
         english = english || [line containsString:word];
     UiSmokeCheck(!settled.empty() && !english &&
                      [line isEqualToString:CMStringFromUtf8(expected.text)] &&
@@ -11425,6 +12629,48 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
          "rush the same way: " +
          fromPanel.result_json)
             .c_str());
+    // Issue #396 -- a timeline the window does not show, read through the
+    // same adapter: answered from the window's project, the window left on
+    // its own timeline.
+    Ulid otherTimeline;
+    for (const DocumentSequence& timeline : self.state->project.timelines) {
+        if (timeline.id != self.state->activeTimelineId) {
+            otherTimeline = timeline.id;
+            break;
+        }
+    }
+    if (!otherTimeline.empty()) {
+        const Ulid shown = self.state->activeTimelineId;
+        McpToolCallOutcome otherRead;
+        const bool read = served(
+            [adapter, otherTimeline, &otherRead] {
+                const McpToolRegistry registry;
+                mcp_json::Value arguments;
+                std::string parseError;
+                mcp_json::Value::Parse(
+                    R"({"only":["sequence"],"timeline_id":")" + otherTimeline +
+                        R"("})",
+                    arguments, parseError);
+                otherRead = registry.Call(*adapter, "describe", arguments);
+            },
+            nullptr);
+        mcp_json::Value described;
+        std::string parseError;
+        const bool parsed = read && otherRead.ok &&
+                            mcp_json::Value::Parse(otherRead.result_json,
+                                                   described, parseError) &&
+                            described.Find("sequence") != nullptr &&
+                            described.Find("sequence")->Find("id") != nullptr;
+        UiSmokeCheck(
+            parsed &&
+                described.Find("sequence")->Find("id")->AsString() ==
+                    otherTimeline &&
+                self.state->activeTimelineId == shown,
+            ("#396: describe through the window's adapter reads a timeline "
+             "it does not show, and the window stays on its own: " +
+             otherRead.message + " " + otherRead.result_json.substr(0, 200))
+                .c_str());
+    }
     gUiSmokeAgentJournalTime.clear();
     // The waveforms and thumbnails queued for the agent's rushes.
     self.state->mediaTasks->WaitForIdle(30000);
@@ -11927,15 +13173,28 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         if (wants("sy2")) [self runUiSmokeSeparateSoundScenario];
         // F2.3 -- a carton's style in the Inspector.
         if (wants("f23")) [self runUiSmokeCaptionStyleScenario];
+        // R6, G6 -- the sequence's look and the comparison at the monitor,
+        // each picture held against its export: QA mode only.
+        if (wants("r6") && UiQaEnabled()) [self runUiQaLookScenario];
         const bool screen = wants("ecran");
+        // INSPECTEUR-2026-11 IE1 -- the Effets tab and the Inspector's
+        // effects, alone.
+        const bool effects = wants("ie1");
         // CH6 -- the Charte panel, on a library of its own; from the main
         // run loop, as the agent journal's: its reads and writes come back
         // on the main queue.
         const bool charter = wants("ch");
+        // D1 -- the agent relayed by the server Claude Code spawns.
+        const bool relay = wants("d1");
         CFRunLoopRef mainLoop = CFRunLoopGetMain();
         CFRunLoopPerformBlock(mainLoop, kCFRunLoopDefaultMode, ^{
           if (charter) [self runUiSmokeCharterScenario];
           if (screen) [self runUiSmokeScreenPass];
+          if (effects && !screen) {
+              [self runUiSmokeScreenEffectsScenario];
+              [self runUiSmokeScreenInspectorEffectsScenario];
+          }
+          if (relay) [self runUiSmokeAgentRelayScenario];
           [self finishUiSmokeTests];
         });
         CFRunLoopWakeUp(mainLoop);
@@ -12061,6 +13320,22 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                          "never cut") +
              detail)
                 .c_str());
+        // Out of lot -- the author, 28 November 2026: the magnifier sat 4.5
+        // points low in the field, AppKit's placement for an empty
+        // placeholderString on macOS 26.
+        const NSRect magnifier =
+            [searchCell searchButtonRectForBounds:self.mediaSearchField.bounds];
+        const double magnifierOffset =
+            NSMidY(magnifier) - NSMidY(self.mediaSearchField.bounds);
+        char centred[96];
+        std::snprintf(centred, sizeof centred,
+                      " (%+.1f points from the field's middle)",
+                      magnifierOffset);
+        UiSmokeCheck(std::abs(magnifierOffset) <= 1.0,
+                     (std::string("the media search field's magnifier is "
+                                  "centred in it") +
+                      centred)
+                         .c_str());
 
         // Where each name's text is drawn -- its frame less the cell's own
         // margins -- against the list's visible edge.
@@ -12745,15 +14020,38 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         self.state->interaction->SelectClip(*initialClipId);
         [self.rightDockPanel selectSlot:ui::PanelSlot::Inspector];
         [self updateSelectionInfo];
+        // INSPECTEUR-2026-11 IE3 -- an ungraded picture shows no grading
+        // slider: the colour correction is added as an effect, from the
+        // Effets tab, as a hand adds it (a double click, the clip selected).
+        UiSmokeCheck(self.inspectorView.shownEffects.empty(),
+                     "IE3: the main run's first picture shows no effect's "
+                     "section before one is added");
+        [self effectsPanel:self.effectsPanelView
+            applyEffectWithId:@"color_correction"];
         NSMutableArray<NSSlider*>* sliders = [NSMutableArray array];
         CollectSliders(self.inspectorView, sliders);
         // The framing sliders and the carton's height are CMTrackedSliders,
-        // which CollectSliders leaves out: the opacity, the blur (EF3) and
-        // the grade remain. The blur's arrival had left this count one short
-        // since 30 October 2026.
+        // which CollectSliders leaves out: the opacity, the blur (EF3), the
+        // grade and the mask's rows (IE3) remain. The blur's arrival had
+        // left this count one short since 30 October 2026.
+        size_t correctionSliders = 0;
+        for (const ui::inspector::GradeControlSpec& spec :
+             ui::inspector::GradeControls())
+            if (ui::effects::GradeEffectOfStage(spec.type) ==
+                ui::effects::ClipEffectKind::ColorCorrection)
+                ++correctionSliders;
+        size_t shownSliders = 0;
+        for (NSSlider* slider in sliders)
+            if (!slider.isHiddenOrHasHiddenAncestor) ++shownSliders;
         UiSmokeCheck(
-            sliders.count == ui::inspector::GradeControls().size() + 2,
-            "Inspector exposes opacity, blur and every grading slider");
+            sliders.count == ui::inspector::GradeControls().size() + 2 +
+                                 ui::effects::MaskControls().size() &&
+                shownSliders == correctionSliders + 1,
+            ("Inspector holds opacity, blur, every grading slider and the "
+             "mask's rows, and shows the opacity and the colour correction "
+             "alone (" +
+             std::to_string(shownSliders) + " shown)")
+                .c_str());
         NSSlider* opacitySlider = nil;
         NSSlider* exposure = nil;
         const ui::inspector::GradeControlSpec& exposureSpec =
@@ -12969,6 +14267,21 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
             const Ulid gradedId = *initialClipId;
             self.state->interaction->SelectClip(gradedId);
             [self updateSelectionInfo];
+            // IE4 -- the wheels, the curves and the hue curves are effects
+            // the picture carries once added from the tab.
+            for (NSString* tool in
+                 @[ @"color_wheels", @"color_curves", @"hue_curves" ])
+                [self effectsPanel:self.effectsPanelView
+                    applyEffectWithId:tool];
+            UiSmokeCheck(self.inspectorView.shownEffects ==
+                             std::vector<ui::effects::ClipEffectKind>{
+                                 ui::effects::ClipEffectKind::ColorCorrection,
+                                 ui::effects::ClipEffectKind::Wheels,
+                                 ui::effects::ClipEffectKind::Curves,
+                                 ui::effects::ClipEffectKind::HueCurves},
+                         "IE4: the grading tools double-clicked in the tab "
+                         "give the selected picture their sections, in the "
+                         "fixed order");
             CMGradeWheelGridView* grid =
                 (CMGradeWheelGridView*)FindSubviewOfClass(
                     self.inspectorView, CMGradeWheelGridView.class);
@@ -13084,10 +14397,11 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                         std::abs(state.y - WheelDragDelta(20.0, travel)) <
                             0.02 &&
                         state.knobs[3] == 0.0 &&
-                        types() == "color.exposure color.wheels ",
+                        types() == "color.exposure color.wheels "
+                                   "color.curves color.hue_curves ",
                     ("GR4: a drag in the lift ring moves its puck by a "
-                     "quarter of the pointer's travel, in one edit, the "
-                     "stage after the exposure: " +
+                     "quarter of the pointer's travel, in one edit, on the "
+                     "stage the tab laid after the exposure: " +
                      types())
                         .c_str());
                 captureQaState("11-inspector-wheels");
@@ -13189,9 +14503,11 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                     edits() == wheelEdits + 1 && master.size() == 3 &&
                         std::abs(CurveCoordinate(master[1].x) - 0.5) < 0.005 &&
                         std::abs(CurveCoordinate(master[1].y) - 0.62) < 0.005 &&
-                        types() == "color.exposure color.wheels color.curves ",
+                        types() == "color.exposure color.wheels "
+                                   "color.curves color.hue_curves ",
                     ("GR5: a click on the graph adds a point and a drag "
-                     "moves it, in one edit, the stage after the wheels: " +
+                     "moves it, in one edit, on the stage the tab laid after "
+                     "the wheels: " +
                      types())
                         .c_str());
                 // With Shift, on the curve; with Option, onto the diagonal.
@@ -13421,6 +14737,10 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                     "grade off in one edit");
                 // A plain picture from here, read as a new selection reads
                 // it: what follows is the panel's own edits alone.
+                // INSPECTEUR-2026-11 IE3 -- on the Couleur page, which shows
+                // every grading tool on a plain picture; elsewhere a plain
+                // picture shows none (CarriedEffects.h).
+                self.inspectorView.colorWorkspace = YES;
                 [self updateSelectionInfo];
                 const size_t beforePlain = self.state->editLog.AppliedCount();
                 NSMutableArray<NSSlider*>* all = [NSMutableArray array];
@@ -13599,6 +14919,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                     self.state->document.SaveToString() == beforeBlockDocument,
                     "PRD37: undoing these edits gives the document back byte "
                     "for byte");
+                self.inspectorView.colorWorkspace = NO;
                 self.state->interaction->SelectClip(gradedId);
                 [self updateSelectionInfo];
             }
@@ -14827,6 +16148,49 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         UiSmokeCheck(self.state->motionPreviews->Count() > 0,
                      "the Record monitor draws a motion clip's frame, and "
                      "the app survives it");
+        // INSPECTEUR-2026-11 IE7 -- the Composition shows what the renderer
+        // applies to a motion clip: its opacity, not a framing it is laid
+        // out without; no grading tool, no effect, nor the line that says
+        // how to add one.
+        {
+            const std::vector<Ulid> previousSelection =
+                self.state->interaction->SelectedClipIds();
+            Ulid motionId;
+            if (const DocumentTrack* track =
+                    self.state->document.FindTrack(*firstVideoTrackId))
+                for (const DocumentClip& clip : track->clips)
+                    if (IsMotionClip(clip) &&
+                        clip.timeline_in == RationalTime(1000, 25))
+                        motionId = clip.id;
+            self.state->interaction->SelectClip(motionId);
+            [self updateSelectionInfo];
+            NSMutableArray<NSSlider*>* motionSliders = [NSMutableArray array];
+            CollectSliders(self.inspectorView, motionSliders);
+            NSSlider* opacity = nil;
+            for (NSSlider* slider in motionSliders)
+                if (slider.action ==
+                    NSSelectorFromString(@"cmOpacitySliderChanged:"))
+                    opacity = slider;
+            NSView* noEffect =
+                UiQaFindView(self.inspectorView, ^BOOL(NSView* view) {
+                  return [view isKindOfClass:NSTextField.class] &&
+                         [((NSTextField*)view).stringValue
+                             hasPrefix:@"Aucun effet"];
+                });
+            NSButton* zoomKey =
+                FindButtonLabelled(self.inspectorView, @"Zoom : Poser");
+            UiSmokeCheck(!motionId.empty() && opacity != nil &&
+                             !opacity.isHiddenOrHasHiddenAncestor &&
+                             opacity.enabled && zoomKey != nil &&
+                             zoomKey.isHiddenOrHasHiddenAncestor &&
+                             self.inspectorView.shownEffects.empty() &&
+                             noEffect.isHiddenOrHasHiddenAncestor,
+                         "IE7: a motion clip's Inspector shows its opacity, "
+                         "no framing, no effect and no line inviting one");
+            captureQaState("ie7-02-motion-composition");
+            self.state->interaction->SelectClips(previousSelection);
+            [self updateSelectionInfo];
+        }
         // CF1 -- exercise the passive output window on this screen in the
         // harness, below the public API's second-screen validation. This
         // checks window focus and the real Metal present even on a laptop;
@@ -15072,15 +16436,767 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     // block holds it. Nothing after this point needed to run inside it.
     CFRunLoopRef mainLoop = CFRunLoopGetMain();
     CFRunLoopPerformBlock(mainLoop, kCFRunLoopDefaultMode, ^{
+      UiSmokeRevisionWriterChecks();
       [self runUiSmokeAgentJournalScenario];
       // CH6 -- the Charte panel; touches no document, its library is its
       // own. Here for the same reason: its reads, writes and renders come
       // back on the main queue.
       [self runUiSmokeCharterScenario];
       [self runUiSmokeScreenPass];
+      // D1 -- last: it replays the app quitting under an agent, then takes
+      // the project back.
+      [self runUiSmokeAgentRelayScenario];
       [self finishUiSmokeTests];
     });
     CFRunLoopWakeUp(mainLoop);
+}
+
+// D1 -- docs/roadmap/DIALOGUE-2026-10.md, section 5 quindecies of the
+// checklist. An agent at work in the open window, reached as Claude Code
+// reaches it: the real server it spawns from `.mcp.json`, asked to open the
+// window's project, relays to the window's endpoint (McpEndpoint.h); between
+// its calls the person clicks and types in the window. PRD25's scenario
+// speaks to the endpoint's socket itself and never passes the relay.
+//
+// Its last part is the app quitting while a call is in flight, replayed by
+// the calls -applicationWillTerminate: makes for an agent, in its order,
+// the main thread busy as it is then: the tasks cancelled, the endpoint
+// abandoned, the lock released. The process does not quit -- the run ends
+// with it. The window then takes its project back, a new lock and a new
+// endpoint, so the run finishes as the others do; hence played last, from
+// the main run loop.
+- (void)runUiSmokeAgentRelayScenario {
+    const auto pump = [](NSTimeInterval seconds) {
+        NSEvent* event = [NSApp
+            nextEventMatchingMask:NSEventMaskAny
+                        untilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]
+                           inMode:NSDefaultRunLoopMode
+                          dequeue:YES];
+        if (event) [NSApp sendEvent:event];
+    };
+    [self spinRunLoopFor:0.3];
+    if (!self.agentEndpoint) [self startAgentEndpoint];
+    const bool listening =
+        self.agentEndpoint != nullptr && self.agentEndpoint->IsRunning();
+    UiSmokeCheck(listening, "D1: the window's endpoint listens");
+    if (!listening) return;
+    NSString* serverPath =
+        [NSBundle.mainBundle.executablePath.stringByDeletingLastPathComponent
+            stringByAppendingPathComponent:@"cutmachine"];
+    const std::string server = serverPath.fileSystemRepresentation ?: "";
+    const bool built =
+        [NSFileManager.defaultManager isExecutableFileAtPath:serverPath];
+    UiSmokeCheck(built, ("D1: the server Claude Code spawns is built next to "
+                         "the test: " +
+                         server)
+                            .c_str());
+    if (!built) return;
+
+    const Ulid previousTimeline = self.state->activeTimelineId;
+    const TimelineViewport previousViewport = self.state->viewport;
+    NSDictionary* bindings = [self.shortcutBindings copy];
+    const auto activate = [self](const Ulid& timelineId) {
+        return [self activateTimelineIdentifier:CMStringFromUtf8(timelineId)];
+    };
+    const BOOL opened = activate(gUiSmokeRelayTimelineId);
+    UiSmokeCheck(opened, "D1: the relayed agent's timeline opens");
+    if (!opened) return;
+    self.shortcutBindings[@"marker.add"] = @"M";
+    self.shortcutBindings[@"play.forward"] = @"L";
+    self.shortcutBindings[@"play.stop"] = @"K";
+    [self setTimelineTool:TimelineTool::Select];
+    [self setPlaybackDirection:0];
+    [self requestTimelinePosition:{0, 25}];
+    [self fitTimelineToViewportWidth];
+    self.state->interaction->SelectClips({});
+    self.state->overlayDirty = true;
+    [self.window makeFirstResponder:self.metalView];
+    // The Agent's window hidden, as it starts; its journal at the Mac's
+    // clock, as the editor reads it.
+    [self showAgentWindow:NO focus:NO];
+    self.agentUnread = NO;
+    gUiSmokeAgentJournalTime.clear();
+    const TimelineViewport fitted = self.state->viewport;
+    const auto restore = [&]() {
+        [self setPlaybackDirection:0];
+        self.shortcutBindings = [bindings mutableCopy];
+        activate(previousTimeline);
+        self.state->viewport = previousViewport;
+        self.state->interaction->SelectClips({});
+        self.state->overlayDirty = true;
+    };
+
+    const std::string projectPath =
+        self.documentPath.fileSystemRepresentation ?: "";
+    const std::filesystem::path errorLog =
+        UiQaEnabled() ? gUiQaOutputDirectory / "d1-serveur-stderr.txt"
+                      : std::filesystem::path("/dev/null");
+    UiSmokeRelayedAgent agent;
+    const bool spawned = agent.Start(server, errorLog.string());
+    UiSmokeCheck(spawned, "D1: the server starts as Claude Code starts it");
+    if (!spawned) {
+        restore();
+        return;
+    }
+
+    // What the status line said while the run waited on the agent.
+    std::vector<std::string> statuses;
+    const auto status = [&] {
+        return std::string(self.infoLabel.stringValue.UTF8String ?: "");
+    };
+    const auto pumpNoting = [&](NSTimeInterval seconds) {
+        pump(seconds);
+        if (statuses.empty() || statuses.back() != status())
+            statuses.push_back(status());
+    };
+    // One line to the server from another thread, its answer awaited here
+    // while the main queue -- the window's backend -- is served.
+    const auto send = [&](const std::string& line, double seconds) {
+        auto done = std::make_shared<std::atomic<bool>>(false);
+        auto answer = std::make_shared<std::string>();
+        UiSmokeRelayedAgent* link = &agent;
+        std::thread worker([link, line, done, answer] {
+            std::string received;
+            if (link->Send(line) && link->Receive(received)) *answer = received;
+            done->store(true);
+        });
+        NSDate* deadline = [NSDate dateWithTimeIntervalSinceNow:seconds];
+        while (!done->load() && deadline.timeIntervalSinceNow > 0)
+            pumpNoting(0.01);
+        if (!done->load()) agent.Kill();
+        worker.join();
+        return *answer;
+    };
+    int expectedEvents = gUiSmokeAgentEvents;
+    const auto settle = [&](int events) {
+        NSDate* deadline = [NSDate dateWithTimeIntervalSinceNow:5.0];
+        while (gUiSmokeAgentEvents < events &&
+               deadline.timeIntervalSinceNow > 0)
+            pumpNoting(0.01);
+        return gUiSmokeAgentEvents >= events;
+    };
+    int requestId = 300;
+    const auto toolLine = [&](const std::string& tool,
+                              const std::string& arguments) {
+        return R"({"jsonrpc":"2.0","id":)" + std::to_string(++requestId) +
+               R"(,"method":"tools/call","params":{"name":")" + tool +
+               R"(","arguments":)" + arguments + "}}";
+    };
+    // The tool's own answer in a tools/call's, and whether it refused.
+    const auto payloadOf = [](const std::string& line, bool& isError) {
+        mcp_json::Value root;
+        mcp_json::Value payload;
+        std::string parseError;
+        isError = true;
+        if (mcp_json::Value::Parse(line, root, parseError) &&
+            root.Find("result") != nullptr) {
+            const mcp_json::Value& result = *root.Find("result");
+            const mcp_json::Value* flag = result.Find("isError");
+            isError = flag != nullptr && flag->AsBool();
+            const mcp_json::Value* content = result.Find("content");
+            if (content != nullptr && !content->AsArray().empty() &&
+                content->AsArray()[0].Find("text") != nullptr)
+                mcp_json::Value::Parse(
+                    content->AsArray()[0].Find("text")->AsString(), payload,
+                    parseError);
+        }
+        return payload;
+    };
+    // A call relayed to the window, which takes `events` of it: the call,
+    // and on the first one the connection.
+    const auto call = [&](const std::string& tool, const std::string& arguments,
+                          bool& isError, int events = 1) {
+        const std::string line = send(toolLine(tool, arguments), 30.0);
+        expectedEvents += events;
+        settle(expectedEvents);
+        return payloadOf(line, isError);
+    };
+    const auto text = [](const mcp_json::Value& value, const char* key) {
+        const mcp_json::Value* found = value.Find(key);
+        return found != nullptr && found->IsString() ? found->AsString()
+                                                     : std::string();
+    };
+    const auto number = [](const mcp_json::Value& value, const char* key) {
+        const mcp_json::Value* found = value.Find(key);
+        int64_t result = -1;
+        if (found != nullptr) found->AsInt64(result);
+        return result;
+    };
+    const auto joined = [](const std::vector<std::string>& lines) {
+        std::string all;
+        for (const std::string& line : lines) all += " | " + line;
+        return all;
+    };
+    const auto rows = [self]() {
+        std::vector<std::string> found;
+        UiSmokeAgentJournalRows(self.chatPanelView, found);
+        return found;
+    };
+    const auto saved = [&] { return self.state->document.SaveToString(); };
+    const std::string relayId = gUiSmokeRelayTimelineId;
+    const std::string timeline = R"("timeline_id":")" + relayId + R"(",)";
+    const Ulid first = gUiSmokeRelayClipIds[0];
+    const Ulid second = gUiSmokeRelayClipIds[1];
+    const Ulid third = gUiSmokeRelayClipIds[2];
+    const auto at = [](int64_t frame) { return RationalTime{frame, 25}; };
+    bool isError = false;
+
+    // 1. Claude Code's handshake, answered by the server itself; then
+    // open_project on the window's project, which the server hands over.
+    const std::string initialized =
+        send(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":)"
+             R"({"protocolVersion":"2025-06-18","capabilities":{},)"
+             R"("clientInfo":{"name":"claude-code","version":"1"}}})",
+             30.0);
+    agent.Send(R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+    UiSmokeCheck(initialized.find("\"protocolVersion\"") != std::string::npos,
+                 "D1: the server answers Claude Code's handshake");
+    statuses.clear();
+    const mcp_json::Value openedHere = call(
+        "open_project",
+        R"({"path":)" + mcp_json::Value::MakeString(projectPath).Dump() + "}",
+        isError, 2);
+    const mcp_json::Value* app = openedHere.Find("app");
+    const bool relayed =
+        !isError && app != nullptr && app->IsBool() && app->AsBool();
+    UiSmokeCheck(relayed, ("D1: open_project on the window's project answers "
+                           "app: true: " +
+                           openedHere.Dump())
+                              .c_str());
+    const std::string connectedText = "Agent connecté au projet";
+    UiSmokeCheck(status() == connectedText,
+                 ("D1: the status line says « Agent connecté au projet » "
+                  "once the agent has opened the project (seen" +
+                  joined(statuses) + ")")
+                     .c_str());
+    [self uiQaScreenCapture:"d1-agent-connecte"];
+    if (!relayed) {
+        agent.Stop();
+        restore();
+        return;
+    }
+
+    // 2. The agent's edits show with no gesture of the person: a
+    // ripple_trim, its line in the journal at the Mac's clock while the
+    // Agent's window is hidden, a marker in its colour, a passage.
+    const size_t rowsBefore = rows().size();
+    call("ripple_trim",
+         "{" + timeline + R"("clip_id":")" + second +
+             R"(","edge":"Tail","delta":{"value":-10,"rate":25}})",
+         isError);
+    {
+        const DocumentClip* trimmed = self.state->document.FindClip(second);
+        const DocumentClip* next = self.state->document.FindClip(third);
+        double drawn = -1.0;
+        for (const TimelineClipRect& rect : VisibleTimelineClips(
+                 self.state->document, self.state->viewport,
+                 self.metalView.bounds.size.width, {}, std::nullopt))
+            if (rect.clip_id == second) drawn = std::abs(rect.width);
+        const double expected =
+            self.state->viewport.pixels_per_second * 40.0 / 25.0;
+        char widths[64];
+        std::snprintf(widths, sizeof widths, "%.2f for %.2f", drawn, expected);
+        UiSmokeCheck(!isError && trimmed &&
+                         trimmed->duration.to_frames(25, 1) == 40 && next &&
+                         next->timeline_in.to_frames(25, 1) == 90 &&
+                         std::abs(drawn - expected) < 1.0,
+                     (std::string("D1: the agent's ripple_trim shows in the "
+                                  "timeline with no gesture: the shot drawn "
+                                  "ten frames shorter, the next moved up (") +
+                      widths + " points)")
+                         .c_str());
+        const std::vector<std::string> journal = rows();
+        const std::string line = journal.empty() ? "" : journal.back();
+        const bool clock = line.size() > 9 && std::isdigit(line[0]) &&
+                           std::isdigit(line[1]) && line[2] == ':' &&
+                           line[5] == ':' && line[8] == ' ';
+        UiSmokeCheck(
+            journal.size() == rowsBefore + 1 && clock &&
+                line.find("Ajuster en décalant la suite") != std::string::npos,
+            ("D1: the relayed ripple_trim is a line of the Agent panel, at "
+             "the Mac's time: " +
+             line)
+                .c_str());
+        UiSmokeCheck(
+            self.agentUnread && [self.workspaceBar.agentToggle.title
+                                    isEqualToString:@"Agent •"],
+            ("D1: the Agent's window hidden, its toggle says « Agent • »: " +
+             std::string(self.workspaceBar.agentToggle.title.UTF8String ?: ""))
+                .c_str());
+    }
+    const auto markerNamed =
+        [&](const std::string& name) -> const DocumentMarker* {
+        for (const DocumentMarker& marker :
+             self.state->document.sequence.markers)
+            if (marker.name == name) return &marker;
+        return nullptr;
+    };
+    const auto flagOf =
+        [&](const Ulid& markerId) -> std::optional<TimelineMarkerFlag> {
+        for (const TimelineMarkerFlag& flag :
+             VisibleTimelineMarkers(self.state->document, self.state->viewport,
+                                    self.metalView.bounds.size.width))
+            if (flag.marker_id == markerId) return flag;
+        return std::nullopt;
+    };
+    const double top = [self videoHeight];
+    const auto tagDrawn = [&](const Ulid& markerId, const std::string& color) {
+        const auto flag = flagOf(markerId);
+        if (!flag) return false;
+        const TimelineRenderData data = [self timelineRenderData];
+        bool drawn = true;
+        for (const TimelineMarkerFlagRow& row : TimelineMarkerFlagShape(*flag))
+            drawn =
+                drawn && UiSmokeDrawsRect(data, row.x, top + row.y, row.width,
+                                          row.height, UiSmokeHexColor(color));
+        return drawn;
+    };
+    call("add_marker",
+         "{" + timeline +
+             R"("name":"Regarder ici","time":{"value":30,"rate":25},)"
+             R"("color":"#3ecf6e"})",
+         isError);
+    const DocumentMarker* pointed = markerNamed("Regarder ici");
+    const Ulid pointedId = pointed ? pointed->id : Ulid{};
+    UiSmokeCheck(!isError && pointed && pointed->color == "#3ecf6e" &&
+                     pointed->time.to_frames(25, 1) == 30 &&
+                     tagDrawn(pointedId, "#3ecf6e"),
+                 "D1: the agent's marker shows with no gesture, its tag drawn "
+                 "on the ruler in the colour it asked (#3ecf6e)");
+    call("add_marker",
+         "{" + timeline +
+             R"("name":"Passage de l'agent","time":{"value":60,"rate":25},)"
+             R"("duration":{"value":20,"rate":25},"color":"#f5c542"})",
+         isError);
+    const DocumentMarker* passage = markerNamed("Passage de l'agent");
+    UiSmokeCheck(
+        !isError && passage && passage->duration.to_frames(25, 1) == 20,
+        "D1: the agent's passage (add_marker with a duration) shows");
+    [self uiQaScreenCapture:"d1-editions-de-l-agent"];
+
+    // Where the pointer sits on the ruler's row at a frame, and on a clip.
+    const double flagY = [&] {
+        DocumentMarker probe;
+        probe.time = at(0);
+        Document document = self.state->document;  // document view, not an edit
+        document.sequence.markers = {probe};
+        const auto flags = VisibleTimelineMarkers(
+            document, self.state->viewport, self.metalView.bounds.size.width);
+        return flags.empty()
+                   ? 40.0
+                   : flags.front().flag_y + kTimelineMarkerFlagHeight / 2.0;
+    }();
+    const auto viewPoint = [&](double x, double y) {
+        return NSMakePoint(x, self.metalView.bounds.size.height - top - y);
+    };
+    const auto frameX = [&](int64_t frame) {
+        return self.state->viewport.TimeToX(at(frame)) +
+               self.state->viewport.pixels_per_second / 75.0;
+    };
+    // The ruler's scale, above the markers' tags: a click there moves the
+    // playhead, whatever tag the frame lies under.
+    const double scaleY = kTimelineToolbarHeight + 8.0;
+    const auto clickRuler = [&](int64_t frame) {
+        const NSPoint point = viewPoint(frameX(frame), scaleY);
+        SendTimelineMouse(self.metalView, NSEventTypeLeftMouseDown, point, 0);
+        SendTimelineMouse(self.metalView, NSEventTypeLeftMouseUp, point, 0);
+    };
+
+    // The person puts the playhead in the passage; the agent reads it.
+    clickRuler(70);
+    const mcp_json::Value inside = call("get_editor_view", "{}", isError);
+    bool named = false;
+    if (const mcp_json::Value* marked = inside.Find("markers_under_playhead"))
+        for (const mcp_json::Value& item : marked->AsArray())
+            named |= text(item, "name") == "Passage de l'agent" &&
+                     number(item, "time_frame") == 60 &&
+                     number(item, "duration_frames") == 20;
+    UiSmokeCheck(!isError && named &&
+                     self.state->requestedPosition.to_frames(25, 1) == 70,
+                 ("D1: the playhead put in the passage by a click on the "
+                  "ruler, get_editor_view names the passage with its start "
+                  "and length: " +
+                  inside.Dump())
+                     .c_str());
+
+    // The person types a note on the agent's marker; the agent reads it.
+    {
+        const auto sheet = [&]() -> CMFormPanel* {
+            NSWindow* attached = self.window.attachedSheet;
+            return [attached isKindOfClass:CMFormPanel.class]
+                       ? (CMFormPanel*)attached
+                       : nil;
+        };
+        const auto noteField = [&](CMFormPanel* panel) -> NSTextField* {
+            NSMutableArray<NSView*>* pending =
+                [NSMutableArray arrayWithObject:panel.form ?: [NSView new]];
+            while (pending.count > 0) {
+                NSView* view = pending.lastObject;
+                [pending removeLastObject];
+                if ([view.identifier isEqualToString:@"marker.note"] &&
+                    [view isKindOfClass:NSTextField.class])
+                    return (NSTextField*)view;
+                [pending addObjectsFromArray:view.subviews];
+            }
+            return nil;
+        };
+        [self requestTimelinePosition:at(30)];
+        SendViewKey(self.metalView, @"m", @"m", 46, 0);
+        UiSmokeWaitUntil([&] { return sheet() != nil; }, 3.0);
+        CMFormPanel* panel = sheet();
+        NSTextField* field = panel ? noteField(panel) : nil;
+        NSString* const typed = @"Vu : à couper après le geste";
+        if (panel && field) {
+            UiSmokeWaitUntil([&] { return panel.isKeyWindow; }, 2.0);
+            if (NSText* editor = field.currentEditor) {
+                editor.string = typed;
+                editor.selectedRange = NSMakeRange(typed.length, 0);
+                [(NSTextView*)editor didChangeText];
+            } else {
+                field.stringValue = typed;
+            }
+            if (panel.isKeyWindow) PostApplicationKey(panel, @"\r", 36);
+            UiSmokeWaitUntil([&] { return self.window.attachedSheet == nil; },
+                             3.0);
+        }
+        while (NSWindow* left = self.window.attachedSheet)
+            [self.window endSheet:left];
+        const mcp_json::Value read =
+            call("describe",
+                 R"({"timeline_id":")" + relayId + R"(","only":["markers"]})",
+                 isError);
+        UiSmokeCheck(
+            panel && field && !isError &&
+                UiSmokeJsonHolds(read, "name", typed.UTF8String),
+            ("D1: a note typed in the window on the agent's marker reads on "
+             "the agent's side (describe, only markers): " +
+             read.Dump())
+                .c_str(),
+            ui_smoke::Needs::kKeyWindow);
+        UiSmokeCheck(status() == "Agent : describe",
+                     ("D1: a read writes no line and the status line says the "
+                      "last call: " +
+                      status())
+                         .c_str());
+    }
+
+    // Record's title follows a rename of the timeline it shows.
+    {
+        const std::string before =
+            self.programMonitorTitleLabel.stringValue.UTF8String ?: "";
+        call("rename_timeline",
+             R"({"timeline_id":")" + relayId +
+                 R"(","name":"QA relais renommé par l'agent"})",
+             isError);
+        const std::string after =
+            self.programMonitorTitleLabel.stringValue.UTF8String ?: "";
+        UiSmokeCheck(
+            !isError && before.find("renommé") == std::string::npos &&
+                after.find("QA relais renommé par l'agent") !=
+                    std::string::npos,
+            ("D1: Record's title follows the agent's rename_timeline of the "
+             "timeline it shows: « " +
+             before + " » then « " + after + " »")
+                .c_str());
+        [self uiQaScreenCapture:"d1-titre-de-record"];
+    }
+
+    // An edit of another timeline: the window follows it, and the line
+    // names it.
+    {
+        call("add_marker",
+             R"({"timeline_id":")" + gUiSmokeJournalTimelineId +
+                 R"(","name":"Ailleurs","time":{"value":10,"rate":25}})",
+             isError);
+        const std::vector<std::string> journal = rows();
+        const std::string line = journal.empty() ? "" : journal.back();
+        UiSmokeCheck(
+            !isError &&
+                self.state->activeTimelineId == gUiSmokeJournalTimelineId &&
+                line.find("— timeline « QA journal de l'agent »") !=
+                    std::string::npos,
+            ("D1: an edit of another timeline switches the window to it, "
+             "and its line names it: " +
+             line)
+                .c_str());
+        call(
+            "remove_marker",
+            R"({"timeline_id":")" + gUiSmokeJournalTimelineId +
+                R"(","marker_id":")" +
+                [&] {
+                    for (const DocumentMarker& marker :
+                         self.state->document.sequence.markers)
+                        if (marker.name == "Ailleurs") return marker.id;
+                    return Ulid{};
+                }() +
+                R"("})",
+            isError);
+        activate(gUiSmokeRelayTimelineId);
+        self.state->viewport = fitted;
+        self.state->overlayDirty = true;
+        [self.window makeFirstResponder:self.metalView];
+    }
+
+    // 3. An intervention, undone by one Cmd+Z typed in the window; the
+    // agent's next edit, bound to the revision it last read, is refused.
+    {
+        const std::string before = saved();
+        const mcp_json::Value began =
+            call("begin_intervention",
+                 R"({"timeline_id":")" + relayId + R"("})", isError);
+        const std::string token = text(began, "intervention");
+        call("set_clip_opacity",
+             "{" + timeline + R"("clip_id":")" + first +
+                 R"(","opacity":{"num":1,"den":2}})",
+             isError);
+        call("split_clip",
+             "{" + timeline + R"("clip_id":")" + third +
+                 R"(","timeline_position":{"value":115,"rate":25}})",
+             isError);
+        const mcp_json::Value ended =
+            call("end_intervention",
+                 R"({"intervention":")" + token +
+                     R"(","label":"Deux pas de l'agent"})",
+                 isError);
+        const std::string revision = text(ended, "revision");
+        const bool changed = !isError && saved() != before;
+        UiSmokeWaitUntil([&] { return self.window.isKeyWindow; }, 2.0);
+        PostApplicationKey(self.window, @"z", 6, kCGEventFlagMaskCommand);
+        const bool undone =
+            UiSmokeWaitUntil([&] { return saved() == before; }, 3.0);
+        UiSmokeCheck(changed && !token.empty() && undone,
+                     "D1: one Cmd+Z typed in the window undoes the agent's "
+                     "whole intervention, its two edits at once",
+                     ui_smoke::Needs::kKeyWindow);
+        const std::string afterUndo = saved();
+        const mcp_json::Value stale =
+            call("set_clip_opacity",
+                 "{" + timeline + R"("clip_id":")" + second +
+                     R"(","opacity":{"num":3,"den":4},"expected_revision":")" +
+                     revision + R"("})",
+                 isError);
+        UiSmokeCheck(isError && !revision.empty() &&
+                         text(stale, "error") == "StaleRevision" &&
+                         saved() == afterUndo,
+                     ("D1: the agent's next edit, bound to the revision it "
+                      "last read, is then refused StaleRevision: " +
+                      stale.Dump())
+                         .c_str(),
+                     ui_smoke::Needs::kKeyWindow);
+    }
+
+    // 4. A clip selected with the mouse and the playhead put on it are the
+    // ones get_editor_view names.
+    {
+        self.state->viewport = fitted;
+        self.state->interaction->SelectClips({});
+        [self requestTimelinePosition:at(0)];
+        // The playhead first: a click on the ruler leaves no clip selected.
+        clickRuler(20);
+        std::optional<TimelineClipRect> target;
+        for (const TimelineClipRect& rect : VisibleTimelineClips(
+                 self.state->document, self.state->viewport,
+                 self.metalView.bounds.size.width, {}, std::nullopt))
+            if (rect.clip_id == first) target = rect;
+        std::string clicked = "no rectangle";
+        if (target) {
+            const double x = target->x + target->width / 2.0;
+            const double y = target->y + target->height / 2.0;
+            SendTimelineMouse(self.metalView, NSEventTypeLeftMouseDown,
+                              viewPoint(x, y), 0);
+            SendTimelineMouse(self.metalView, NSEventTypeLeftMouseUp,
+                              viewPoint(x, y), 0);
+            char where[160];
+            std::snprintf(where, sizeof where,
+                          "clicked at %.1f, %.1f in %.1f %.1f %.1f %.1f; "
+                          "%zu selected",
+                          x, y, target->x, target->y, target->width,
+                          target->height,
+                          self.state->interaction->SelectedClipIds().size());
+            clicked = where;
+        }
+        const mcp_json::Value view = call("get_editor_view", "{}", isError);
+        const auto names = [&](const char* key) {
+            const mcp_json::Value* list = view.Find(key);
+            if (list == nullptr || !list->IsArray()) return false;
+            for (const mcp_json::Value& item : list->AsArray())
+                if (text(item, "clip_id") == first) return true;
+            return false;
+        };
+        const mcp_json::Value* selected = view.Find("selected");
+        UiSmokeCheck(target.has_value() && !isError && names("selected") &&
+                         selected->AsArray().size() == 1 &&
+                         names("under_playhead"),
+                     ("D1: the clip clicked and the playhead put on it are "
+                      "the ones get_editor_view names (selected, "
+                      "under_playhead; " +
+                      clicked + "): " + view.Dump())
+                         .c_str());
+        [self uiQaScreenCapture:"d1-selection-de-la-personne"];
+    }
+
+    // 5. A transcription the agent starts as a task: the person plays and
+    // scrubs meanwhile. With no Whisper model on the machine, an export,
+    // the other long task an agent starts.
+    {
+        // A transcription loads a model of gigabytes: in QA mode only.
+        std::string kind = "transcription";
+        mcp_json::Value started;
+        isError = true;
+        if (UiQaEnabled())
+            started = call("transcribe_media",
+                           R"({"media_id":")" + gUiSmokeSpeechSourceId +
+                               R"(","async":true,"overwrite":true})",
+                           isError);
+        if (isError || text(started, "task_id").empty()) {
+            kind = "export";
+            const std::filesystem::path output = gUiSmokeRoot / "d1-tache.mp4";
+            started =
+                call("export_timeline",
+                     R"({"timeline_id":")" + relayId + R"(","output_path":)" +
+                         mcp_json::Value::MakeString(output.string()).Dump() +
+                         R"(,"async":true,"overwrite":true,"software":true})",
+                     isError);
+        }
+        const std::string taskId = text(started, "task_id");
+        const auto running = [&] {
+            if (!self.state->mediaTasks) return false;
+            for (const MediaTaskSnapshot& task :
+                 self.state->mediaTasks->Snapshot())
+                if (task.label.rfind("Agent · ", 0) == 0 &&
+                    (task.state == MediaTaskState::Running ||
+                     task.state == MediaTaskState::Queued))
+                    return true;
+            return false;
+        };
+        const bool runningAtStart = running();
+        // Play a second with L, stop with K, scrub on the ruler; the longest
+        // the main thread went without serving the run is the stall the
+        // person would feel.
+        [self requestTimelinePosition:at(0)];
+        const auto began = std::chrono::steady_clock::now();
+        auto last = began;
+        double longest = 0.0;
+        const auto serve = [&](double seconds) {
+            const auto until =
+                std::chrono::steady_clock::now() +
+                std::chrono::milliseconds(static_cast<int>(seconds * 1000));
+            while (std::chrono::steady_clock::now() < until) {
+                pump(0.005);
+                const auto now = std::chrono::steady_clock::now();
+                longest = std::max(
+                    longest, std::chrono::duration<double>(now - last).count());
+                last = now;
+            }
+        };
+        SendViewKey(self.metalView, @"l", @"l", 37, 0);
+        serve(1.0);
+        SendViewKey(self.metalView, @"k", @"k", 40, 0);
+        const int64_t played = self.state->requestedPosition.to_frames(25, 1);
+        SendTimelineMouseGesture(self.metalView, viewPoint(frameX(10), scaleY),
+                                 viewPoint(frameX(80), scaleY));
+        serve(0.2);
+        const int64_t scrubbed = self.state->requestedPosition.to_frames(25, 1);
+        const bool runningAtEnd = running();
+        char measured[160];
+        std::snprintf(measured, sizeof measured,
+                      "%s, running at the start %d and the end %d; played to "
+                      "frame %lld, scrubbed to %lld; longest stall %.0f ms",
+                      kind.c_str(), runningAtStart ? 1 : 0,
+                      runningAtEnd ? 1 : 0, static_cast<long long>(played),
+                      static_cast<long long>(scrubbed), longest * 1000.0);
+        UiSmokeCheck(!isError && !taskId.empty() && runningAtStart &&
+                         runningAtEnd && played >= 15 && scrubbed == 80 &&
+                         longest < 0.25,
+                     (std::string("D1: while a task the agent started runs, "
+                                  "the editor plays and scrubs (") +
+                      measured + ")")
+                         .c_str());
+        const mcp_json::Value finished =
+            payloadOf(send(toolLine("get_task", R"({"task_id":")" + taskId +
+                                                    R"(","wait_seconds":180})"),
+                           200.0),
+                      isError);
+        expectedEvents += 1;
+        settle(expectedEvents);
+        // The fixture's speech rush is silence: a transcription of it ends
+        // refused for want of words, which is an end all the same.
+        const std::string state = text(finished, "state");
+        UiSmokeCheck(
+            !isError && (state == "succeeded" || state == "failed"),
+            ("D1: the agent's " + kind + " then ends: " + finished.Dump())
+                .c_str());
+    }
+    restore();
+
+    // 6. The app quits while a call of the agent is in flight: the call is
+    // answered AppClosed, the socket goes, and the next open_project opens
+    // the project in the server. The call waits on the main thread, as any
+    // call waits while the app quits.
+    {
+        const std::string socketPath = self.agentEndpoint->SocketPath();
+        const std::string announcement = McpEndpointFilePath(projectPath);
+        auto done = std::make_shared<std::atomic<bool>>(false);
+        auto answer = std::make_shared<std::string>();
+        UiSmokeRelayedAgent* link = &agent;
+        const std::string line = toolLine("get_editor_view", "{}");
+        std::thread worker([link, line, done, answer] {
+            std::string received;
+            if (link->Send(line) && link->Receive(received)) *answer = received;
+            done->store(true);
+        });
+        // The call reaches the window and waits for the main thread, which
+        // is busy here -- -applicationWillTerminate: as the app quits.
+        ::usleep(300000);
+        if (self.state->mediaTasks) self.state->mediaTasks->CancelAll();
+        self.agentEndpoint->Abandon();
+        self.state->projectLock->Release();
+        NSDate* deadline = [NSDate dateWithTimeIntervalSinceNow:10.0];
+        while (!done->load() && deadline.timeIntervalSinceNow > 0) pump(0.01);
+        if (!done->load()) agent.Kill();
+        worker.join();
+        bool refused = false;
+        const mcp_json::Value closed = payloadOf(*answer, refused);
+        UiSmokeCheck(refused && text(closed, "error") == "AppClosed",
+                     ("D1: the app quitting, the agent's call in flight is "
+                      "answered AppClosed: " +
+                      *answer)
+                         .c_str());
+        UiSmokeCheck(!std::filesystem::exists(socketPath) &&
+                         !std::filesystem::exists(announcement),
+                     ("D1: and neither the socket nor its announcement "
+                      "stays: " +
+                      socketPath)
+                         .c_str());
+        const mcp_json::Value reopened = payloadOf(
+            send(toolLine("open_project",
+                          R"({"path":)" +
+                              mcp_json::Value::MakeString(projectPath).Dump() +
+                              "}"),
+                 30.0),
+            isError);
+        const mcp_json::Value* here = reopened.Find("app");
+        UiSmokeCheck(!isError && (here == nullptr || !here->AsBool()),
+                     ("D1: the next open_project opens the project in the "
+                      "server: " +
+                      reopened.Dump())
+                         .c_str());
+        const bool ended = agent.Stop();
+        // The window takes its project back.
+        self.agentEndpoint = nullptr;  // abandoned, never destroyed
+        self.state->projectLock = std::make_unique<ProjectSessionLock>();
+        std::string owner;
+        std::string lockError;
+        const bool held =
+            self.state->projectLock->Acquire(projectPath, owner, lockError);
+        [self startAgentEndpoint];
+        UiSmokeCheck(ended && held && self.agentEndpoint != nullptr &&
+                         self.agentEndpoint->IsRunning(),
+                     ("D1: the server ends with its input, and the window "
+                      "takes its project back: " +
+                      lockError)
+                         .c_str());
+    }
 }
 
 // QA pass of 8 October 2026 -- docs/qa/2026-10-08-ui-agentique.md. What
@@ -15116,6 +17232,14 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     guarded("zoom", ^{
       [self runUiSmokeScreenZoomScenario];
     });
+    // INSPECTEUR-2026-11 IE1 -- the Effets tab, dragged and dropped.
+    guarded("effets", ^{
+      [self runUiSmokeScreenEffectsScenario];
+    });
+    // IE3 to IE5 -- the Inspector shows what a shot carries.
+    guarded("inspecteur", ^{
+      [self runUiSmokeScreenInspectorEffectsScenario];
+    });
 }
 
 // A QA capture of the editor window, its timeline drawn as it stands.
@@ -15144,7 +17268,9 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     NSDictionary* bindings = [self.shortcutBindings copy];
     self.shortcutBindings[@"marker.add"] = @"M";
     self.shortcutBindings[@"marker.note"] = @"Shift+M";
-    self.shortcutBindings[@"playhead.resolution"] = @"Alt+M";
+    // VQA3, 4 December 2026 -- the key the app ships (KeyboardShortcuts.h):
+    // set to Alt+M here, the check proved a key nobody has.
+    self.shortcutBindings[@"playhead.resolution"] = @"Alt+Shift+M";
     self.shortcutBindings[@"mark.in"] = @"I";
     self.shortcutBindings[@"mark.out"] = @"O";
     self.shortcutBindings[@"mark.clear"] = @"Alt+X";
@@ -15586,22 +17712,24 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
             "Cmd+Z brings it back with its note");
     }
 
-    // Alt+M: the playhead between frame and sample, said on the status
-    // line; the three keys are set in the keyboard panel.
+    // Alt+Shift+M: the playhead between frame and sample, said on the
+    // status line; the three keys are set in the keyboard panel.
     {
         [self requestTimelinePosition:at(0)];
         [self.window makeFirstResponder:self.metalView];
-        key(@"µ", 46, NSEventModifierFlagOption, @"m");
+        const NSEventModifierFlags optionShift =
+            NSEventModifierFlagOption | NSEventModifierFlagShift;
+        key(@"Â", 46, optionShift, @"M");
         const bool sample =
             self.state->playheadResolution == PlayheadResolution::Sample &&
-            status().find("Échantillon 48 kHz (⌥M)") != std::string::npos;
-        key(@"µ", 46, NSEventModifierFlagOption, @"m");
+            status().find("Échantillon 48 kHz (⌥⇧M)") != std::string::npos;
+        key(@"Â", 46, optionShift, @"M");
         const bool frame =
             self.state->playheadResolution == PlayheadResolution::Frame &&
-            status().find("Image (⌥M)") != std::string::npos;
+            status().find("Image (⌥⇧M)") != std::string::npos;
         UiSmokeCheck(sample && frame,
-                     "D2: Alt+M switches the playhead to the sample and back "
-                     "to the frame, and the status line says which");
+                     "D2: Alt+Shift+M switches the playhead to the sample and "
+                     "back to the frame, and the status line says which");
         [self editKeyboardShortcuts:nil];
         CMFormPanel* keys = waitSheet();
         NSDictionary* fields = self.keyboardEditingFields;
@@ -15611,7 +17739,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         };
         UiSmokeCheck(keys && holds(@"marker.add", @"M") &&
                          holds(@"marker.note", @"Shift+M") &&
-                         holds(@"playhead.resolution", @"Alt+M"),
+                         holds(@"playhead.resolution", @"Alt+Shift+M"),
                      "D2: the keyboard panel lists the three keys, each in "
                      "its field");
         if (keys) {
@@ -17299,6 +19427,598 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
 
     self.state->viewport = fitted;
     self.state->zoomAnchor.reset();
+    self.state->overlayDirty = true;
+    [self activateTimelineIdentifier:CMStringFromUtf8(previousTimeline)];
+}
+
+// INSPECTEUR-2026-11 -- a QA capture of the window, drawn off screen (which
+// a covered window allows, VQA5) and composited by ScreenCaptureKit (which
+// needs it visible).
+- (void)uiQaEffectsCapture:(const std::string&)name {
+    if (!UiQaEnabled()) return;
+    self.state->overlayDirty = true;
+    [self presentNearestFrameAtDeadline:NO];
+    // Labels changed just now are drawn twice off screen until a display
+    // pass has run (VQA5, 19 October 2026).
+    [self spinRunLoopFor:0.3];
+    std::string error;
+    const bool drawn = [self uiQaCaptureOffscreen:name + "-dessin" error:error];
+    UiSmokeCheck(drawn, ("INSPECTEUR: " + name + " drawn off screen" +
+                         (drawn ? "" : ": " + error))
+                            .c_str());
+    std::string composedError;
+    const bool composed = CaptureUiQaWindow(self.window, name, composedError);
+    UiSmokeCheck(
+        composed,
+        ("VQA captured " + name + (composed ? "" : ": " + composedError))
+            .c_str(),
+        ui_smoke::Needs::kVisibleWindow);
+}
+
+// INSPECTEUR-2026-11 IE1 -- the screen pass EFFETS-2026-10 never had: the
+// Effets tab, an effect dragged over a shot and over a cut, the highlight
+// the timeline draws meanwhile, the drop, and what Record and the Inspector
+// show after it. Each drag goes through TimelineMetalView's own destination
+// methods, with the pasteboard the tab itself writes for the row. Nothing
+// here needs the key window; every capture is also drawn off screen, which
+// a covered window still allows (VQA5).
+- (void)runUiSmokeScreenEffectsScenario {
+    const Ulid previousTimeline = self.state->activeTimelineId;
+    const NSInteger previousTab = self.mediaTabStrip.selectedIndex;
+    if (![self activateTimelineIdentifier:CMStringFromUtf8(
+                                              gUiSmokeEffectsTimelineId)]) {
+        UiSmokeCheck(false, "IE1: the effects timeline opens");
+        return;
+    }
+    [self setPlaybackDirection:0];
+    [self fitTimelineToViewportWidth];
+    [self.rightDockPanel selectSlot:ui::PanelSlot::Inspector];
+    const size_t base = self.state->editLog.AppliedCount();
+    const Ulid first = gUiSmokeEffectsClipIds[0];
+    const Ulid second = gUiSmokeEffectsClipIds[1];
+    const Ulid third = gUiSmokeEffectsClipIds[2];
+    id<NSDraggingDestination> timeline =
+        (id<NSDraggingDestination>)self.metalView;
+
+    const auto capture = [&](const std::string& name) {
+        [self uiQaEffectsCapture:name];
+    };
+
+    // The tab, shown as a click on « Effets » shows it.
+    const auto& tabs = ui::media_panel::AllTabs();
+    const NSInteger effectsTab =
+        std::find(tabs.begin(), tabs.end(), ui::media_panel::Tab::Effects) -
+        tabs.begin();
+    [self.mediaTabStrip selectIndex:effectsTab];
+    CMEffectsPanelView* panel = self.effectsPanelView;
+    NSTableView* table =
+        (NSTableView*)FindSubviewOfClass(panel, NSTableView.class);
+    std::set<ui::effects::Category> categories;
+    for (const ui::effects::Effect& effect : ui::effects::Catalog())
+        categories.insert(effect.category);
+    UiSmokeCheck(!panel.hidden && table != nil &&
+                     table.numberOfRows ==
+                         static_cast<NSInteger>(ui::effects::Catalog().size() +
+                                                categories.size()),
+                 "IE1: the Effets tab shows every effect of the catalogue "
+                 "under its category");
+    // VQA3, 4 December 2026 -- the hint under the list whole: its last word
+    // fell below a frame of a fixed height.
+    {
+        NSTextField* hint = panel.hintField;
+        const double needed =
+            hint == nil
+                ? 0.0
+                : [hint.cell cellSizeForBounds:NSMakeRect(0.0, 0.0,
+                                                          NSWidth(hint.frame),
+                                                          10000.0)]
+                      .height;
+        const NSView* list = table.enclosingScrollView;
+        char detail[96];
+        std::snprintf(detail, sizeof detail,
+                      " (%.1f points of text in %.1f, the list from %.1f)",
+                      needed, hint == nil ? 0.0 : NSHeight(hint.frame),
+                      list == nil ? 0.0 : NSMinY(list.frame));
+        UiSmokeCheck(hint != nil && list != nil &&
+                         hint.stringValue.length > 0 &&
+                         needed <= NSHeight(hint.frame) + 0.5 &&
+                         NSMaxY(hint.frame) <= NSMinY(list.frame),
+                     (std::string("IE1: the tab's hint is whole, under the "
+                                  "list") +
+                      detail)
+                         .c_str());
+    }
+    capture("ie1-01-onglet-effets");
+
+    // The pasteboard the tab writes for the row of `effectId`, and a drag
+    // of it at `frame` over the first picture track.
+    const auto rowOf = [&](const char* effectId) -> NSInteger {
+        for (NSInteger row = 0; table != nil && row < table.numberOfRows;
+             ++row) {
+            id<NSPasteboardWriting> writer = [panel tableView:table
+                                       pasteboardWriterForRow:row];
+            if ([(NSObject*)writer isKindOfClass:NSPasteboardItem.class] &&
+                [[(NSPasteboardItem*)writer
+                    stringForType:kCutmachineEffectPasteboardType]
+                    isEqualToString:@(effectId)])
+                return row;
+        }
+        return -1;
+    };
+    NSInteger videoIndex = -1;
+    {
+        const auto tracks = TimelineTracksInDisplayOrder(self.state->document);
+        for (size_t index = 0; index < tracks.size(); ++index)
+            for (const DocumentClip& clip : tracks[index]->clips)
+                if (clip.id == first)
+                    videoIndex = static_cast<NSInteger>(index);
+    }
+    const auto dragAt = [&](const char* effectId, int64_t frame) {
+        NSPasteboard* pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        [pasteboard clearContents];
+        const NSInteger row = rowOf(effectId);
+        if (row >= 0)
+            [pasteboard writeObjects:@[ [panel tableView:table
+                                         pasteboardWriterForRow:row] ]];
+        const double timelineY =
+            kTimelineRulerHeight +
+            (videoIndex + 0.5) * self.state->viewport.track_height;
+        const NSPoint point = NSMakePoint(
+            self.state->viewport.TimeToX({frame, 25}),
+            self.metalView.bounds.size.height - [self videoHeight] - timelineY);
+        CMUiSmokeEffectDrag* drag = [[CMUiSmokeEffectDrag alloc] init];
+        drag.pasteboard = pasteboard;
+        drag.window = self.window;
+        drag.location = [self.metalView convertPoint:point toView:nil];
+        return drag;
+    };
+    // The blur of a shot, as "num/den", "-" for no shot.
+    const auto blurOf = [&](const Ulid& clipId) {
+        const DocumentClip* clip = self.state->document.FindClip(clipId);
+        return clip != nullptr ? std::to_string(clip->blur.num) + "/" +
+                                     std::to_string(clip->blur.den)
+                               : std::string("-");
+    };
+    const auto info = [&] {
+        return std::string(self.infoLabel.stringValue.UTF8String ?: "");
+    };
+
+    // EF3 -- the blur over B: the whole shot is the target, highlighted
+    // while the pointer is on it, and the drop is one edit.
+    [self uiQaShowFrame:45];
+    CMUiSmokeEffectDrag* blurDrag = dragAt("gaussian_blur", 45);
+    const NSDragOperation blurOver = [timeline draggingEntered:blurDrag];
+    UiSmokeCheck(blurOver == NSDragOperationCopy &&
+                     self.state->effectDropTarget &&
+                     self.state->effectDropTarget->valid &&
+                     self.state->effectDropTarget->clip_id == second,
+                 "IE1: « Flou gaussien » over a shot aims at that shot, and "
+                 "the timeline accepts it");
+    capture("ie1-02-flou-survol");
+    const BOOL blurDropped = [timeline performDragOperation:blurDrag];
+    const EffectParamValue defaultBlur =
+        ui::effects::DefaultClipBlur(self.state->document.sequence);
+    const std::string expectedBlur =
+        std::to_string(defaultBlur.num) + "/" + std::to_string(defaultBlur.den);
+    UiSmokeCheck(blurDropped && blurOf(second) == expectedBlur &&
+                     self.state->editLog.AppliedCount() == base + 1 &&
+                     !self.state->effectDropTarget,
+                 "IE1: dropped, the shot takes the default blur in one edit "
+                 "and the highlight goes");
+    self.state->interaction->SelectClip(second);
+    [self updateSelectionInfo];
+    const std::string inspectorTexts = UiSmokeViewTexts(self.inspectorView);
+    UiSmokeCheck(
+        inspectorTexts.find("10.0 px") != std::string::npos,
+        ("IE1: the Inspector shows the blur the drop set (" + info() + ")")
+            .c_str());
+    [self uiQaShowFrame:45];
+    capture("ie1-03-flou-pose");
+    // The default is meant to read at once as a blur; a strong one, for
+    // the capture to be judged against.
+    if ([self uiQaApply:SetClipBlurOperation {
+            second, { 40, 1 }
+        }
+                  label:"IE1: a 40 px blur for the capture"]) {
+        [self uiQaShowFrame:45];
+        capture("ie1-04-flou-40px");
+        [self menuUndo:nil];
+    }
+    // A second blur is refused, not stacked nor reset.
+    CMUiSmokeEffectDrag* again = dragAt("gaussian_blur", 45);
+    [timeline draggingEntered:again];
+    const BOOL stacked = [timeline performDragOperation:again];
+    UiSmokeCheck(!stacked && blurOf(second) == expectedBlur &&
+                     info().find("déjà flouté") != std::string::npos,
+                 ("IE1: a blur dropped on a blurred shot is refused, with "
+                  "its reason in the status line (" +
+                  info() + ")")
+                     .c_str());
+
+    // EF1 -- a dissolve near the end of A lands on the A|B cut, centred,
+    // one second shortened to what the media holds: 24 frames.
+    CMUiSmokeEffectDrag* dissolveDrag = dragAt("cross_dissolve", 27);
+    const NSDragOperation dissolveOver =
+        [timeline draggingEntered:dissolveDrag];
+    UiSmokeCheck(dissolveOver == NSDragOperationCopy &&
+                     self.state->effectDropTarget &&
+                     self.state->effectDropTarget->valid &&
+                     self.state->effectDropTarget->left_clip_id == first &&
+                     self.state->effectDropTarget->right_clip_id == second &&
+                     self.state->effectDropTarget->cut == RationalTime(30, 25),
+                 "IE1: « Fondu enchaîné » near the end of a shot aims at "
+                 "its cut with the next one");
+    capture("ie1-05-fondu-survol");
+    const BOOL dissolveDropped = [timeline performDragOperation:dissolveDrag];
+    const auto transitionOn =
+        [&](const Ulid& left, const Ulid& right) -> const DocumentTransition* {
+        for (const DocumentTransition& transition :
+             self.state->document.sequence.transitions)
+            if (transition.left_clip_id == left &&
+                transition.right_clip_id == right)
+                return &transition;
+        return nullptr;
+    };
+    const DocumentTransition* dissolve = transitionOn(first, second);
+    UiSmokeCheck(dissolveDropped && dissolve != nullptr &&
+                     dissolve->type == kTransitionCrossDissolve &&
+                     dissolve->duration == RationalTime(24, 25),
+                 "IE1: dropped, the cut takes a dissolve of 24 frames");
+    [self uiQaShowFrame:30];
+    capture("ie1-06-fondu-pose");
+    // IE7 -- the Inspector names the dissolve on the shot it opens.
+    self.state->interaction->SelectClip(second);
+    [self updateSelectionInfo];
+    NSTextField* transitionsRow =
+        (NSTextField*)UiQaFindView(self.inspectorView, ^BOOL(NSView* view) {
+          return [view isKindOfClass:NSTextField.class] &&
+                 [((NSTextField*)view).stringValue
+                     hasPrefix:@"Fondu enchaîné à l’entrée"];
+        });
+    UiSmokeCheck(
+        transitionsRow != nil &&
+            [transitionsRow.toolTip
+                isEqualToString:@"Fondu enchaîné à l’entrée · 24 images"],
+        "IE7: the Inspector's « Transitions » row names the "
+        "dissolve at the head of the shot, its length in the "
+        "tooltip");
+
+    // The end of C has nothing after it: a dissolve is refused there,
+    // said in the status line, and leaving the timeline clears the
+    // highlight.
+    CMUiSmokeEffectDrag* nowhere = dragAt("cross_dissolve", 105);
+    const NSDragOperation refused = [timeline draggingEntered:nowhere];
+    UiSmokeCheck(refused == NSDragOperationNone &&
+                     self.state->effectDropTarget &&
+                     !self.state->effectDropTarget->valid &&
+                     info().find("Rien de l’autre côté") != std::string::npos,
+                 ("IE1: a dissolve over the end of the track is refused, "
+                  "with its reason in the status line (" +
+                  info() + ")")
+                     .c_str());
+    [timeline draggingExited:nowhere];
+    UiSmokeCheck(!self.state->effectDropTarget,
+                 "IE1: the drag leaving the timeline clears the highlight");
+
+    // A double click in the list: the cut nearest the playhead on the
+    // selected shot's track, here the end of C, which only a dip takes.
+    self.state->interaction->SelectClip(third);
+    [self requestTimelinePosition:RationalTime(100, 25)];
+    [self effectsPanel:panel applyEffectWithId:@"dip_to_black"];
+    const DocumentTransition* closing = transitionOn(third, Ulid{});
+    UiSmokeCheck(closing != nullptr && closing->type == kTransitionDipToColor &&
+                     closing->alignment == TransitionAlignment::EndAtCut,
+                 "IE1: a double click on « Fondu au noir » closes the track "
+                 "at the end of the shot under the playhead");
+    [self uiQaShowFrame:105];
+    capture("ie1-07-fondu-noir-double-clic");
+    const std::string closed = UiSmokeViewTexts(self.inspectorView);
+    UiSmokeCheck(closed.find("Fondu de sortie au noir") != std::string::npos,
+                 "IE7: and the fade-out at the end of the track");
+
+    while (self.state->editLog.AppliedCount() > base) [self menuUndo:nil];
+    UiSmokeCheck(blurOf(second) == "0/1" &&
+                     self.state->document.sequence.transitions.empty(),
+                 "IE1: every effect undone, the timeline is as it was");
+    [self.mediaTabStrip selectIndex:previousTab];
+    self.state->overlayDirty = true;
+    [self activateTimelineIdentifier:CMStringFromUtf8(previousTimeline)];
+}
+
+// IE3, IE4, IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The Inspector shows
+// what a shot carries and nothing more: a section per effect, its ×, the
+// fixed order; the tab's new rows, by a double click and dropped on the
+// panel; the two that read the rush first, in the background.
+- (void)runUiSmokeScreenInspectorEffectsScenario {
+    using ui::effects::ClipEffectKind;
+    const Ulid previousTimeline = self.state->activeTimelineId;
+    if (![self activateTimelineIdentifier:CMStringFromUtf8(
+                                              gUiSmokeEffectsTimelineId)]) {
+        UiSmokeCheck(false, "IE3: the effects timeline opens");
+        return;
+    }
+    [self setPlaybackDirection:0];
+    [self fitTimelineToViewportWidth];
+    [self.rightDockPanel selectSlot:ui::PanelSlot::Inspector];
+    const size_t base = self.state->editLog.AppliedCount();
+    const Ulid first = gUiSmokeEffectsClipIds[0];
+    const Ulid second = gUiSmokeEffectsClipIds[1];
+    const Ulid third = gUiSmokeEffectsClipIds[2];
+    CMInspectorView* inspector = self.inspectorView;
+    CMEffectsPanelView* panel = self.effectsPanelView;
+    const auto shown = [&] { return inspector.shownEffects; };
+    const auto visible = [](NSView* view) {
+        return view != nil && !view.isHiddenOrHasHiddenAncestor;
+    };
+    const auto info = [&] {
+        return std::string(self.infoLabel.stringValue.UTF8String ?: "");
+    };
+    const auto select = [&](const Ulid& clipId) {
+        self.state->interaction->SelectClip(clipId);
+        [self updateSelectionInfo];
+    };
+    const auto clip = [&](const Ulid& clipId) {
+        return self.state->document.FindClip(clipId);
+    };
+    NSMutableArray<NSSlider*>* sliders = [NSMutableArray array];
+    CollectSliders(inspector, sliders);
+    const auto sliderFor = [&](const char* action, NSInteger tag) -> NSSlider* {
+        for (NSSlider* slider in sliders)
+            if (slider.action == NSSelectorFromString(@(action)) &&
+                (tag < 0 || slider.tag == tag))
+                return slider;
+        return nil;
+    };
+    NSSlider* opacity = sliderFor("cmOpacitySliderChanged:", -1);
+    NSSlider* blur = sliderFor("cmBlurSliderChanged:", -1);
+    NSSlider* exposure = sliderFor("cmGradeSliderChanged:", 0);
+    NSSlider* maskWidth =
+        sliderFor("cmMaskSliderChanged:",
+                  static_cast<NSInteger>(ui::effects::MaskControl::Width));
+    NSTextField* note =
+        (NSTextField*)UiQaFindView(inspector, ^BOOL(NSView* view) {
+          return [view isKindOfClass:NSTextField.class] &&
+                 [((NSTextField*)view).stringValue hasPrefix:@"Aucun effet"];
+        });
+    // A drag of the tab's row for `effectId` over the middle of the panel.
+    const auto dragOnInspector = [&](const char* effectId) {
+        NSTableView* table =
+            (NSTableView*)FindSubviewOfClass(panel, NSTableView.class);
+        NSPasteboard* pasteboard = [NSPasteboard pasteboardWithUniqueName];
+        [pasteboard clearContents];
+        for (NSInteger row = 0; table != nil && row < table.numberOfRows;
+             ++row) {
+            id<NSPasteboardWriting> writer = [panel tableView:table
+                                       pasteboardWriterForRow:row];
+            if ([(NSObject*)writer isKindOfClass:NSPasteboardItem.class] &&
+                [[(NSPasteboardItem*)writer
+                    stringForType:kCutmachineEffectPasteboardType]
+                    isEqualToString:@(effectId)])
+                [pasteboard writeObjects:@[ writer ]];
+        }
+        CMUiSmokeEffectDrag* drag = [[CMUiSmokeEffectDrag alloc] init];
+        drag.pasteboard = pasteboard;
+        drag.window = self.window;
+        drag.location =
+            [inspector convertPoint:NSMakePoint(NSMidX(inspector.bounds),
+                                                NSMidY(inspector.bounds))
+                             toView:nil];
+        return drag;
+    };
+    const auto commitSlider = [&](NSSlider* slider, double value,
+                                  const std::function<bool()>& landed) {
+        slider.doubleValue = value;
+        [slider sendAction:slider.action to:slider.target];
+        return UiSmokeWaitUntil(landed, 3.0);
+    };
+
+    // A shot nothing was done to: properties, opacity, framing; no effect.
+    select(second);
+    UiSmokeCheck(shown().empty() && visible(opacity) && !visible(blur) &&
+                     !visible(exposure) && !visible(maskWidth) && visible(note),
+                 "IE3: a shot nothing was done to shows its properties, its "
+                 "opacity and framing, no effect, and how to add one");
+    [self uiQaShowFrame:45];
+    [self uiQaEffectsCapture:"ie3-01-plan-nu"];
+
+    // The blur, double-clicked: its section, with its ×, and nothing else.
+    [self effectsPanel:panel applyEffectWithId:@"gaussian_blur"];
+    NSButton* removeBlur =
+        FindButtonLabelled(inspector, @"Retirer : Flou gaussien");
+    UiSmokeCheck(shown() == std::vector<ClipEffectKind>{ClipEffectKind::Blur} &&
+                     visible(blur) && visible(removeBlur) &&
+                     removeBlur.enabled && !visible(exposure) && !visible(note),
+                 "IE3: « Flou gaussien » double-clicked on the selected shot "
+                 "gives it a section of its own, with its ×, and no other");
+    [self uiQaEffectsCapture:"ie3-02-flou"];
+    // Dragged to 0, the section stays under the hand.
+    const bool zeroed = commitSlider(blur, 0.0, [&] {
+        return clip(second) != nullptr && clip(second)->blur.num == 0;
+    });
+    UiSmokeCheck(
+        zeroed &&
+            shown() == std::vector<ClipEffectKind>{ClipEffectKind::Blur} &&
+            visible(blur),
+        "IE3: a blur dragged to 0 keeps its section under the hand");
+    [self menuUndo:nil];
+    select(second);
+    // The ×: one edit, and the section goes.
+    const size_t beforeRemove = self.state->editLog.AppliedCount();
+    [removeBlur performClick:nil];
+    UiSmokeCheck(clip(second) != nullptr && clip(second)->blur.num == 0 &&
+                     self.state->editLog.AppliedCount() == beforeRemove + 1 &&
+                     shown().empty() && visible(note),
+                 ("IE3: the × takes the blur off in one edit, and its "
+                  "section goes (" +
+                  info() + ")")
+                     .c_str());
+    [self menuUndo:nil];
+    select(second);
+    UiSmokeCheck(
+        clip(second) != nullptr && clip(second)->blur.num != 0 &&
+            shown() == std::vector<ClipEffectKind>{ClipEffectKind::Blur},
+        "IE3: undone, the blur and its section come back");
+    // IE7 -- a click turned the button's state on, which drew it lit
+    // (accent edge, lighter plate) until the next click.
+    UiSmokeCheck(removeBlur.state == NSControlStateValueOff,
+                 "IE7: a × clicked does not stay lit: a push button's state "
+                 "does not turn with a click");
+
+    // Grading tools are effects: the wheels by a double click, the colour
+    // correction dropped on the Inspector, laid in the fixed order.
+    [self effectsPanel:panel applyEffectWithId:@"color_wheels"];
+    NSView* grid = FindSubviewOfClass(inspector, CMGradeWheelGridView.class);
+    UiSmokeCheck(
+        shown() == std::vector<ClipEffectKind>{ClipEffectKind::Blur,
+                                               ClipEffectKind::Wheels} &&
+            visible(grid) && !visible(exposure),
+        "IE4: « Roues » gives the shot the wheels, and no other "
+        "grading tool");
+    CMUiSmokeEffectDrag* corrector = dragOnInspector("color_correction");
+    id<NSDraggingDestination> target = (id<NSDraggingDestination>)inspector;
+    const NSDragOperation overInspector = [target draggingEntered:corrector];
+    const BOOL corrected = [target performDragOperation:corrector];
+    UiSmokeCheck(
+        overInspector == NSDragOperationCopy && corrected &&
+            shown() ==
+                std::vector<ClipEffectKind>{ClipEffectKind::Blur,
+                                            ClipEffectKind::ColorCorrection,
+                                            ClipEffectKind::Wheels} &&
+            visible(exposure),
+        ("IE3: « Correction colorimétrique » dropped on the "
+         "Inspector lays its section before the wheels: the fixed "
+         "order (" +
+         info() + ")")
+            .c_str());
+    [self uiQaEffectsCapture:"ie3-03-etalonnage"];
+    // IE7 -- the timeline says FX for the blur; the grading tools, at their
+    // neutral, are carried and say nothing until one changes the picture.
+    const auto badges = [&] {
+        std::string labels;
+        if (const DocumentClip* shot = clip(second))
+            for (const ClipBadge& badge :
+                 ClipSignageFor(self.state->document, *shot).badges)
+                labels += badge.label + " ";
+        return labels;
+    };
+    const std::string neutralBadges = badges();
+    const bool exposed =
+        visible(exposure) && commitSlider(exposure, 0.5, [&] {
+            const DocumentClip* shot = clip(second);
+            return shot != nullptr &&
+                   ClipGradeChangesPicture(self.state->document, *shot);
+        });
+    const std::string gradedBadges = badges();
+    const DocumentClip* badged = clip(second);
+    const double shotWidth =
+        badged != nullptr
+            ? self.state->viewport.TimeToX(
+                  badged->timeline_in.add(badged->duration)) -
+                  self.state->viewport.TimeToX(badged->timeline_in)
+            : 0.0;
+    const std::vector<PlacedClipBadge> placed =
+        badged != nullptr
+            ? PlaceClipBadges(
+                  ClipSignageFor(self.state->document, *badged).badges,
+                  shotWidth)
+            : std::vector<PlacedClipBadge>{};
+    UiSmokeCheck(neutralBadges == "FX " && exposed &&
+                     gradedBadges == "FX \xC3\x89TALO " && placed.size() == 2 &&
+                     placed[1].x >= placed[0].x + placed[0].width,
+                 ("IE7: the blurred shot reads FX; its grading tools at "
+                  "their neutral add nothing; its exposure moved, ÉTALO "
+                  "follows FX on the row, without overlap (" +
+                  neutralBadges + "/ " + gradedBadges + ")")
+                     .c_str());
+    [self uiQaShowFrame:45];
+    [self uiQaEffectsCapture:"ie7-01-badges-fx-etalo"];
+
+    // The mask, dropped on the Inspector, shaped by its rows.
+    CMUiSmokeEffectDrag* masking = dragOnInspector("mask");
+    const BOOL masked =
+        [target draggingEntered:masking] == NSDragOperationCopy &&
+        [target performDragOperation:masking];
+    const bool widened =
+        masked && visible(maskWidth) && commitSlider(maskWidth, 80.0, [&] {
+            const DocumentClip* shot = clip(second);
+            return shot != nullptr && shot->mask.width.num == 4 &&
+                   shot->mask.width.den == 5;
+        });
+    UiSmokeCheck(widened && clip(second)->mask.shape == kClipMaskEllipse &&
+                     shown().back() == ClipEffectKind::Mask,
+                 ("IE4: « Masque » dropped on the Inspector lays an ellipse "
+                  "at the end of the sections; its « Largeur » sets 80 % in "
+                  "one edit (" +
+                  info() + ")")
+                     .c_str());
+    [self uiQaShowFrame:45];
+    [self uiQaEffectsCapture:"ie3-04-masque"];
+    // The Inspector scrolled to its end, where the mask's rows are.
+    if (NSScrollView* scroll =
+            (NSScrollView*)FindSubviewOfClass(inspector, NSScrollView.class)) {
+        NSView* body = scroll.documentView;
+        [body scrollPoint:NSMakePoint(0.0, NSMaxY(body.bounds))];
+        [self uiQaEffectsCapture:"ie3-05-masque-inspecteur"];
+        [body scrollPoint:NSZeroPoint];
+    }
+    // Over a masked shot, a second mask and the matte are refused while the
+    // pointer hovers, with the reason.
+    const NSDragOperation secondMask =
+        [target draggingEntered:dragOnInspector("mask")];
+    const std::string secondMaskLine = info();
+    const NSDragOperation matteOnMask =
+        [target draggingEntered:dragOnInspector("person_matte")];
+    UiSmokeCheck(secondMask == NSDragOperationNone &&
+                     secondMaskLine.find("porte déjà") != std::string::npos &&
+                     matteOnMask == NSDragOperationNone &&
+                     info().find("un seul masque") != std::string::npos,
+                 ("IE4: over a masked shot, a second mask and the matte are "
+                  "refused before the drop (" +
+                  secondMaskLine + " / " + info() + ")")
+                     .c_str());
+    while (self.state->editLog.AppliedCount() > base) [self menuUndo:nil];
+    select(second);
+    UiSmokeCheck(shown().empty() && clip(second)->effects.empty() &&
+                     clip(second)->mask.shape.empty(),
+                 "IE3: everything undone, the shot shows no section again");
+
+    // IE5 -- the stabilisation reads the shot's movement in the background,
+    // then lays the framing's keys in one edit.
+    select(first);
+    [self effectsPanel:panel applyEffectWithId:@"stabilize"];
+    const bool started = !self.state->pendingEffectAnalyses.empty();
+    const bool finished = UiSmokeWaitUntil(
+        [&] { return self.state->pendingEffectAnalyses.empty(); }, 60.0);
+    const DocumentClip* steadied = clip(first);
+    UiSmokeCheck(
+        started && finished && steadied != nullptr &&
+            FindClipAnimation(*steadied,
+                              ClipAnimatedParameter::FramingPositionX) !=
+                nullptr &&
+            self.state->editLog.AppliedCount() == base + 1,
+        ("IE5: « Stabilisation » reads the shot in the background, then "
+         "lays the framing's keys in one edit (" +
+         info() + ")")
+            .c_str());
+    while (self.state->editLog.AppliedCount() > base) [self menuUndo:nil];
+
+    // IE5 -- the matte of the grey shot, by Vision, then the person mask.
+    person_matte::InstallVisionSegmenter();
+    select(third);
+    [self effectsPanel:panel applyEffectWithId:@"person_matte"];
+    const bool matteStarted = !self.state->pendingEffectAnalyses.empty();
+    const bool matteDone = UiSmokeWaitUntil(
+        [&] { return self.state->pendingEffectAnalyses.empty(); }, 90.0);
+    UiSmokeCheck(
+        matteStarted && matteDone && clip(third) != nullptr &&
+            clip(third)->mask.shape == kClipMaskPerson &&
+            shown() == std::vector<ClipEffectKind>{ClipEffectKind::PersonMatte},
+        ("IE5: « Détourage » computes the media's matte in the "
+         "background, then lays the person mask, and the Inspector "
+         "shows its section (" +
+         info() + ")")
+            .c_str());
+    while (self.state->editLog.AppliedCount() > base) [self menuUndo:nil];
     self.state->overlayDirty = true;
     [self activateTimelineIdentifier:CMStringFromUtf8(previousTimeline)];
 }

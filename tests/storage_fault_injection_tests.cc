@@ -1,34 +1,28 @@
 // tests/storage_fault_injection_tests.cc -- storage failure coverage.
 //
-// Tests d'injection de pannes de stockage.
-//
-// Objectif : vérifier que le moteur de stockage maintient la propriété
-// "soit l'ancienne génération complète, soit la nouvelle génération
-// complète,
-// jamais un mélange" -- même quand le filesystem panique à mi-chemin.
-//
-// Stratégie :
-//   - Un FaultyFs intercercpte les appels de haut niveau (write, rename, sync)
-//     et peut déclencher un échec au Nième appel.
-//   - ProjectRecovery étant déjà testé en isolation, on teste ici les
-//     invariants de haut niveau sur ProjectStorage (via les fonctions
-//     publiques) en inspectant l'état du disque après chaque panne simulée.
-//
-// Note : comme ProjectStorage écrit directement avec std::ofstream /
-// fs::rename, on injecte les pannes au niveau des wrappers qu'on contrôle ici,
-// en testant les comportements observables sur le vrai filesystem avec
-// des répertoires temporaires -- même approche que project_recovery_tests.cc.
-//
-// Les tests de cette suite ne dépendent pas d'une abstraction FS injectée
-// dans ProjectStorage (qui n'existe pas encore) : ils testent les propriétés
-// externalement observables depuis ProjectStorage::SaveProject et les
-// fonctions de vérification d'intégrité.
+// Audit of 22 November 2026 (P2). This suite promised a fault injector it
+// did not have: its first eight tests check invalid input, the session lock
+// and byte-identical round trips, and no write, rename or fsync ever failed
+// in them. The last three do inject faults, through
+// SetStorageFaultHookForTesting (PackageFiles.h). A project commit that
+// rewrites the project file, the manifest and a timeline, and creates a
+// timeline and its journal, is made to fail at each of its steps in turn;
+// then killed at each of them, in a child process holding the project's
+// lock; and a reader runs while another process saves. Each time the
+// package must load as one whole generation, the one before or the one
+// after, never a mix (SAVING_ROADMAP.md S2). What this does not model: a
+// power cut, which can lose a write the kernel had accepted; a killed
+// process leaves every step it completed visible.
 
 #include "EditLog.h"
+#include "PackageFiles.h"
 #include "Project.h"
 #include "ProjectRecovery.h"
 #include "ProjectStorage.h"
 #include "Ulid.h"
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <chrono>
 #include <filesystem>
@@ -36,6 +30,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "TestSupport.h"
@@ -75,6 +70,109 @@ std::string ReadFile(const fs::path& path) {
 }
 
 Project MakeProject(const std::string& name) { return Project(name); }
+
+// The two generations of a package. A: a project with one timeline. B, one
+// transaction later: the project renamed, its timeline renamed, a second
+// timeline added -- the project file, the manifest and a timeline
+// rewritten, a timeline and journals created.
+struct Generations {
+    fs::path package;    // at A; each run works on a copy
+    std::string before;  // A as LoadStoredProject reads it back
+    std::string after;   // B, the same way
+    Project next;
+    std::map<std::string, EditLog> nextLogs;
+};
+
+const char* kProjectFile = "project.cutmachine.json";
+
+std::string Loaded(const fs::path& package, std::string& error) {
+    Project project;
+    if (!LoadStoredProject((package / kProjectFile).string(), project, error,
+                           false))
+        return {};
+    return project.SaveToString();
+}
+
+fs::path CopyOf(const fs::path& package, const fs::path& into) {
+    const fs::path copy =
+        into / ("run-" + GenerateUlid() + ".cutmachine-project");
+    fs::copy(package, copy, fs::copy_options::recursive);
+    return copy;
+}
+
+bool CommitNext(const Generations& generations, const fs::path& package,
+                std::string& error) {
+    return CommitStoredProjectAndLogs((package / kProjectFile).string(),
+                                      generations.next, generations.nextLogs,
+                                      ProjectEditLog{}, error);
+}
+
+Generations MakeGenerations(const fs::path& root) {
+    Generations generations;
+    std::string projectPath;
+    std::string error;
+    if (!CreatePortableProject((root / "A.cutmachine-project").string(),
+                               Project("Avant"), projectPath, error))
+        throw std::runtime_error("generation A: " + error);
+    generations.package = fs::path(projectPath).parent_path();
+    generations.before = Loaded(generations.package, error);
+    Project next;
+    if (!LoadStoredProject(projectPath, next, error, false))
+        throw std::runtime_error("generation A loads: " + error);
+    next.name = "Après";
+    next.timelines.front().name = "Renommée";
+    DocumentSequence vertical;
+    vertical.id = GenerateUlid();
+    vertical.name = "Verticale";
+    vertical.width = 1080;
+    vertical.height = 1920;
+    next.timelines.push_back(vertical);
+    for (const DocumentSequence& timeline : next.timelines)
+        generations.nextLogs.emplace(timeline.id, EditLog{});
+    generations.next = next;
+    const fs::path reference = CopyOf(generations.package, root);
+    if (!CommitNext(generations, reference, error))
+        throw std::runtime_error("generation B: " + error);
+    generations.after = Loaded(reference, error);
+    if (generations.before.empty() || generations.after.empty() ||
+        generations.before == generations.after)
+        throw std::runtime_error("the two generations differ: " + error);
+    return generations;
+}
+
+// How many hooked steps the commit from A to B takes.
+size_t CountSteps(const Generations& generations, const fs::path& root) {
+    const fs::path package = CopyOf(generations.package, root);
+    size_t steps = 0;
+    SetStorageFaultHookForTesting([&](StorageStep, const fs::path&) {
+        ++steps;
+        return true;
+    });
+    std::string error;
+    const bool committed = CommitNext(generations, package, error);
+    SetStorageFaultHookForTesting({});
+    if (!committed) throw std::runtime_error("counting run: " + error);
+    return steps;
+}
+
+std::string Generation(const Generations& generations,
+                       const std::string& loaded) {
+    if (loaded == generations.before) return "A";
+    if (loaded == generations.after) return "B";
+    return "neither";
+}
+
+void Touch(const fs::path& path) { std::ofstream(path).put('\n'); }
+
+bool WaitFor(const fs::path& path) {
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!fs::exists(path)) {
+        if (std::chrono::steady_clock::now() > deadline) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return true;
+}
 
 }  // namespace
 
@@ -391,6 +489,147 @@ int main() {
                 ReadFile(ProjectRecovery::AutosavePath(projectPath.string()));
             Check(afterReject == validAutosave,
                   "autosave précédent détruit par le rejet");
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // Audit of 22 November 2026 (P2) -- faults actually injected.
+    // ------------------------------------------------------------------
+    TemporaryDirectory faults;
+    const Generations generations = MakeGenerations(faults.path());
+    const size_t steps = CountSteps(generations, faults.path());
+
+    Test("panne à chaque étape d'une sauvegarde : A ou B, jamais un mélange",
+         [&] {
+             Check(steps >= 10,
+                   "the commit has its steps: " + std::to_string(steps));
+             for (size_t failing = 0; failing < steps; ++failing) {
+                 const fs::path package =
+                     CopyOf(generations.package, faults.path());
+                 size_t seen = 0;
+                 SetStorageFaultHookForTesting(
+                     [&](StorageStep, const fs::path&) {
+                         return seen++ != failing;
+                     });
+                 std::string error;
+                 const bool committed = CommitNext(generations, package, error);
+                 SetStorageFaultHookForTesting({});
+                 const std::string at = "step " + std::to_string(failing + 1) +
+                                        " of " + std::to_string(steps);
+                 const std::string loaded = Loaded(package, error);
+                 Check(
+                     Generation(generations, loaded) == (committed ? "B" : "A"),
+                     at + ": a commit that " +
+                         (committed ? "succeeded" : "failed") + " loads as " +
+                         Generation(generations, loaded) + " " + error);
+                 Check(!TextArtifactTransactionPending(package.string()),
+                       at + ": no transaction marker is left");
+             }
+         });
+
+    Test(
+        "processus tué à chaque étape d'une sauvegarde : A ou B, jamais un "
+        "mélange",
+        [&] {
+            for (size_t dying = 0; dying < steps; ++dying) {
+                const fs::path package =
+                    CopyOf(generations.package, faults.path());
+                const pid_t child = fork();
+                if (child == 0) {
+                    ProjectSessionLock lock;
+                    std::string owner;
+                    std::string error;
+                    if (!lock.Acquire((package / kProjectFile).string(), owner,
+                                      error))
+                        _exit(3);
+                    size_t seen = 0;
+                    SetStorageFaultHookForTesting(
+                        [&](StorageStep, const fs::path&) {
+                            if (seen++ == dying) _exit(0);
+                            return true;
+                        });
+                    _exit(CommitNext(generations, package, error) ? 1 : 2);
+                }
+                int status = 0;
+                waitpid(child, &status, 0);
+                const std::string at = "killed before step " +
+                                       std::to_string(dying + 1) + " of " +
+                                       std::to_string(steps);
+                Check(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+                      at + ": the writer died there");
+                std::string error;
+                const std::string loaded = Loaded(package, error);
+                const std::string generation = Generation(generations, loaded);
+                Check(
+                    generation == "A" || generation == "B",
+                    at + ": the next reader loads " + generation + " " + error);
+                Check(!TextArtifactTransactionPending(package.string()),
+                      at + ": and recovers the marker");
+            }
+        });
+
+    Test("lecture pendant la sauvegarde d'un autre processus", [&] {
+        // Paused before its marker (writing a temporary), the writer's
+        // package still reads as A; paused after it (renaming), the reader
+        // waits for the save to end and reads B.
+        for (const bool afterMarker : {false, true}) {
+            const fs::path package = CopyOf(generations.package, faults.path());
+            const fs::path paused =
+                faults.path() / ("paused-" + GenerateUlid());
+            const fs::path go = faults.path() / ("go-" + GenerateUlid());
+            const pid_t child = fork();
+            if (child == 0) {
+                ProjectSessionLock lock;
+                std::string owner;
+                std::string error;
+                if (!lock.Acquire((package / kProjectFile).string(), owner,
+                                  error))
+                    _exit(3);
+                bool once = false;
+                SetStorageFaultHookForTesting([&](StorageStep step,
+                                                  const fs::path& path) {
+                    const bool here =
+                        afterMarker
+                            ? step == StorageStep::kRename &&
+                                  path.filename() != ".cutmachine-transaction"
+                            : step == StorageStep::kWrite;
+                    if (here && !once) {
+                        once = true;
+                        Touch(paused);
+                        if (!WaitFor(go)) _exit(4);
+                    }
+                    return true;
+                });
+                _exit(CommitNext(generations, package, error) ? 0 : 1);
+            }
+            const std::string label =
+                afterMarker ? "after its marker" : "before its marker";
+            Check(WaitFor(paused), label + ": the writer pauses");
+            Check(
+                afterMarker == TextArtifactTransactionPending(package.string()),
+                label + ": the marker is " +
+                    (afterMarker ? "there" : "not there yet"));
+            std::string loaded;
+            std::string error;
+            if (!afterMarker) {
+                // No marker: nothing to wait for, the reader reads now.
+                loaded = Loaded(package, error);
+                Touch(go);
+            } else {
+                // The reader waits for the marker to clear (two seconds at
+                // most); the writer resumes while it does.
+                std::thread reader([&] { loaded = Loaded(package, error); });
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                Touch(go);
+                reader.join();
+            }
+            int status = 0;
+            waitpid(child, &status, 0);
+            Check(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+                  label + ": the writer's save succeeds");
+            Check(Generation(generations, loaded) == (afterMarker ? "B" : "A"),
+                  label + ": the reader loads " +
+                      Generation(generations, loaded) + " " + error);
         }
     });
 

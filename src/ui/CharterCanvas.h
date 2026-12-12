@@ -202,4 +202,49 @@ DragContext PieceDragContext(const PiecePreview& preview,
 bool CaptionDragContextFor(const MotionKitInfo& kit, const PreviewFrame& frame,
                            CaptionDragContext& out);
 
+// A charter dresses films for the social apps: its pieces and its subtitle
+// keep to each size's safe zone, the apps' in 9:16, and the subtitle does
+// not sit on the name. The panel showed the zone only during a drag; a
+// subtitle under the Reels interface in 9:16, or over the name in 1:1, went
+// unsaid (QA of 4 December 2026, `ch6-charte-les-trois`, and the author the
+// next day: « c'est une charte social media donc avec une safezone »).
+
+// The safe zone of `frame` in composition pixels, clockwise from its top
+// left: TimelineMotionSafeZone, the zone a film of that size is checked
+// against and a drag snaps to.
+Quad FrameSafeZone(const PreviewFrame& frame);
+
+// A piece of a frame as the preview drew it, judged on what it shows as
+// the safe-area check reads it (CheckMotionFrameSafeArea): its texts,
+// images and backgrounds a viewer sees, transforms applied, decor left out,
+// a background that bleeds off the frame free on that side. Not its
+// anchor's box: the name's block runs from one margin to the other, its
+// card fills only the left of it.
+struct LaidOutPiece {
+    std::string name;
+    // The bounds of what it shows, in composition pixels; `shows` is false
+    // when it shows nothing on the frame.
+    bool shows = false;
+    Quad drawn{};
+    // The sides of the safe zone it leaves by, in the check's words:
+    // "left", "right", "top", "bottom".
+    std::vector<std::string> edges;
+};
+
+// `evaluated` is the frame the preview rendered of the piece `name` at
+// `scale` of `frame`'s size (MotionFrameImage::evaluated). Judged against
+// the zone of `frame` itself: rounded to the preview's size, 1080x1920 may
+// no longer be 9:16 by cross multiplication.
+LaidOutPiece LayOutPiece(const std::string& name, const MotionFrame& evaluated,
+                         const PreviewFrame& frame, double scale);
+
+// What the panel says of one frame's layout, in this order: each piece that
+// leaves the safe zone, then the subtitle, with the sides it leaves by; then
+// each piece the subtitle sits on. The subtitle is its text block, in
+// composition pixels; on the zone's edge, where a drag snaps it, it is
+// inside. `subtitle` is null when the frame shows none.
+std::vector<std::string> LayoutNotices(const PreviewFrame& frame,
+                                       const std::vector<LaidOutPiece>& pieces,
+                                       const Quad* subtitle);
+
 }  // namespace ui::charter

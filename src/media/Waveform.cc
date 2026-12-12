@@ -152,7 +152,7 @@ bool GenerateAudioWaveform(const std::string& inputPath,
         return false;
     }
     if (!SaveAudioWaveform(outputPath, waveform, error)) return false;
-    context.SetProgress(1.0, "Waveform prête");
+    context.SetProgress(1.0, "Forme d'onde prête");
     return true;
 }
 

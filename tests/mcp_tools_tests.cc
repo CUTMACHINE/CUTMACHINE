@@ -11,6 +11,7 @@
 // tests/mcp_tests.cc for the macOS-only counterpart that goes through the
 // real project file and ApplyOperationCommand byte for byte.
 
+#include "CanonicalHash.h"
 #include "ChatLlmClient.h"
 #include "Document.h"
 #include "EditLog.h"
@@ -21,6 +22,7 @@
 #include "McpBackend.h"
 #include "McpLiveBackend.h"
 #include "McpServer.h"
+#include "McpSession.h"
 #include "McpTools.h"
 #include "MotionDocument.h"
 #include "Procedures.h"
@@ -2754,6 +2756,25 @@ void CheckExportPresets(const Document& fixture) {
     Check(refused.message.find("'export_timeline.timeline_id' is required") !=
               std::string::npos,
           "export_timeline keeps its timeline_id required: " + refused.message);
+    // Issue #399 -- strictness belongs to a target, and is a boolean.
+    refused = call(head + R"("loudness_strict":true})");
+    CheckFailureEnvelope(refused, "loudness_strict without a target",
+                         "ValidationFailed");
+    Check(refused.message.find("loudness_strict' goes with loudness_target") !=
+              std::string::npos,
+          "the refusal names the target it goes with: " + refused.message);
+    CheckFailureEnvelope(
+        call(head + R"("loudness_target":-14,"loudness_strict":"yes"})"),
+        "a loudness_strict that is not a boolean", "ValidationFailed");
+    for (const char* tool : {"export_timeline", "export_timelines"}) {
+        const auto found = std::find_if(
+            registry.Tools().begin(), registry.Tools().end(),
+            [&](const McpTool& entry) { return entry.name == tool; });
+        Check(found != registry.Tools().end() &&
+                  found->input_schema_json.find("\"loudness_strict\"") !=
+                      std::string::npos,
+              std::string(tool) + " declares loudness_strict");
+    }
 }
 
 // PRD17 -- ROADMAP.md. What a series needs of the catalog's schemas: the
@@ -3376,6 +3397,81 @@ void CheckSeriesFindings(const Document& fixture) {
 
 }  // namespace
 
+// Out of lot -- the author, 7 December 2026. paste_clips' copy_of pastes a copy
+// of a clip of the timeline, its settings with it, as the window's Copy and
+// Paste do; a carton pastes as a copy, without a source.
+void CheckPasteCopies(const Document& fixture) {
+    Document document = fixture;
+    DocumentClip& shot = document.sequence.tracks[0].clips[1];
+    ClipEffect exposure;
+    exposure.id = "01K300000000000000000000E1";
+    exposure.type = "color.exposure";
+    exposure.params["amount"] = {1, 2};
+    shot.effects = {exposure};
+    shot.speed = {1, 2};
+    const DocumentClip copied = shot;
+    CaptionStyle style;
+    style.id = "01K300000000000000000000C1";
+    document.sequence.caption_styles.push_back(style);
+    DocumentTrack captions{"01K300000000000000000000C2", "caption", 2, {}};
+    DocumentClip carton{
+        "01K300000000000000000000C3", {}, {0, 25}, {10, 25}, {0, 25}};
+    carton.include_audio = false;
+    carton.caption_group_id = style.id;
+    carton.caption_text = "Bonjour";
+    captions.clips.push_back(carton);
+    document.sequence.tracks.push_back(captions);
+    McpToolRegistry registry;
+    InMemoryBackend backend(document);
+    const auto call = [&](const std::string& json) {
+        mcp_json::Value arguments;
+        std::string parseError;
+        Check(mcp_json::Value::Parse(json, arguments, parseError),
+              "paste_clips arguments parse: " + parseError);
+        return registry.Call(backend, "paste_clips", arguments);
+    };
+    const McpToolCallOutcome pasted = call(
+        R"({"clips":[{"label":"a","track_id":"01K30000000000000000000002",)"
+        R"("copy_of":"01K30000000000000000000004",)"
+        R"("timeline_in":{"value":60,"rate":25}},)"
+        R"({"label":"b","track_id":"01K300000000000000000000C2",)"
+        R"("copy_of":"01K300000000000000000000C3",)"
+        R"("timeline_in":{"value":60,"rate":25}}]})");
+    Check(pasted.ok, "paste_clips pastes copies: " + pasted.message);
+    const DocumentClip* copy = nullptr;
+    const DocumentClip* cartonCopy = nullptr;
+    for (const DocumentTrack& track :
+         backend.CurrentDocument().sequence.tracks) {
+        for (const DocumentClip& clip : track.clips) {
+            if (clip.timeline_in == RationalTime{60, 25}) {
+                (track.kind == "caption" ? cartonCopy : copy) = &clip;
+            }
+        }
+    }
+    Check(copy != nullptr && copy->id != copied.id &&
+              copy->source_in == copied.source_in &&
+              copy->duration == copied.duration && copy->speed.num == 1 &&
+              copy->speed.den == 2 && copy->effects.size() == 1 &&
+              copy->effects[0].type == "color.exposure" &&
+              copy->link_group_id.empty(),
+          "copy_of gives its range and settings, never its links");
+    Check(cartonCopy != nullptr && cartonCopy->source_id.empty() &&
+              cartonCopy->caption_text == "Bonjour" &&
+              cartonCopy->caption_group_id == style.id,
+          "a carton pastes as a copy");
+    const McpToolCallOutcome unknown = call(
+        R"({"clips":[{"label":"a","track_id":"01K30000000000000000000002",)"
+        R"("copy_of":"01K30000000000000000000099",)"
+        R"("timeline_in":{"value":80,"rate":25}}]})");
+    Check(!unknown.ok && unknown.message.find("copy_of") != std::string::npos,
+          "copy_of names a clip of the timeline: " + unknown.message);
+    const McpToolCallOutcome bare = call(
+        R"({"clips":[{"label":"a","track_id":"01K30000000000000000000002",)"
+        R"("timeline_in":{"value":80,"rate":25}}]})");
+    Check(!bare.ok && bare.message.find("source_id") != std::string::npos,
+          "without copy_of, a range is required: " + bare.message);
+}
+
 // FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. The CMX 3600 tools through the
 // catalog: the lists of the selected timeline, its markers out and back in
 // one undo step. The writer itself is tested by edl_tests.
@@ -3874,6 +3970,14 @@ void CheckReviewCutsDispatch(const Document& fixture) {
           "review_cuts reviews the junction a position names, as text when "
           "no band is asked: " +
               byTime.message + byTime.result_json);
+    // RT1, RT6 -- docs/roadmap/RETOURS-2026-12.md. Without transcripts the
+    // speech edges say why they were not measured, and nothing is listed.
+    Check(
+        byTime.result_json.find(R"("speech_edges":{"measured":false,)"
+                                R"("unavailable":")") != std::string::npos &&
+            byTime.result_json.find(R"("listen":[],"listen_omitted":0)") !=
+                std::string::npos,
+        "review_cuts says the edges were not measured: " + byTime.result_json);
     backend.cuts.clear();
     Check(call(R"({"clip_ids":["01K30000000000000000000004"],"max_bands":0})")
                   .ok &&
@@ -4261,6 +4365,58 @@ void CheckCaptionLegibilityDispatch(const Document& fixture) {
     CheckFailureEnvelope(call(R"({"num":1,"den":0})"), "a zero denominator",
                          "ValidationFailed");
     CheckFailureEnvelope(call("4.5"), "a decimal contrast", "ValidationFailed");
+
+    // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without a path the timeline
+    // itself is measured: a timeline without cartons answers at once, and
+    // one with a carton needs the caption renderer, which this test binary
+    // does not have, as the build without a window does not: refused by
+    // name, and check_timeline leaves caption_contrast unrun with that
+    // reason rather than asking for a file.
+    const McpToolCallOutcome bare =
+        CallWithJson(registry, backend, "check_caption_legibility",
+                     R"({"timeline_id":")" + timeline + R"("})");
+    Check(bare.ok &&
+              bare.result_json.find("\"cartons\":0") != std::string::npos &&
+              bare.result_json.find("\"measured_on\":\"timeline\"") !=
+                  std::string::npos,
+          "without a path, a timeline without cartons is measured at once: " +
+              bare.message + bare.result_json);
+    Document captioned = fixture;
+    CaptionStyle style;
+    captioned.sequence.caption_styles.push_back(style);
+    DocumentClip carton;
+    carton.timeline_in = {0, 25};
+    carton.duration = {10, 25};
+    carton.include_audio = false;
+    carton.caption_group_id = style.id;
+    carton.caption_text = "Bonjour";
+    captioned.sequence.tracks.push_back(
+        {GenerateUlid(),
+         "caption",
+         static_cast<int32_t>(captioned.sequence.tracks.size()),
+         {carton}});
+    InMemoryBackend withCartons(captioned);
+    const McpToolCallOutcome unrendered =
+        CallWithJson(registry, withCartons, "check_caption_legibility",
+                     R"({"timeline_id":")" +
+                         withCartons.CurrentDocument().sequence.id + R"("})");
+    Check(
+        !unrendered.ok && unrendered.error_name == "IoError" &&
+            unrendered.message.find("no caption renderer") != std::string::npos,
+        "without the caption renderer, the timeline is refused by name: " +
+            unrendered.message);
+    const McpToolCallOutcome checked =
+        CallWithJson(registry, withCartons, "check_timeline", "{}");
+    Check(checked.ok &&
+              checked.result_json.find(
+                  "{\"name\":\"caption_contrast\",\"status\":\"not_run\","
+                  "\"reason\":\"this process has no caption renderer") !=
+                  std::string::npos &&
+              checked.result_json.find("\"measured_on\":\"timeline\"") !=
+                  std::string::npos,
+          "check_timeline measures the cartons on the timeline, and says why "
+          "it could not: " +
+              checked.message + checked.result_json);
 }
 
 void CheckPlanReadsRushCaches() {
@@ -4335,7 +4491,150 @@ void CheckPlanReadsRushCaches() {
               "/ " + cuts(direct.CurrentDocument()));
 }
 
+// FIABILITE-2026-10 -- schedule a person's edit outside the live writer's
+// atomic section, either after the session check or after alias resolution.
+class InterleavingLiveBackend : public McpLiveBackend {
+public:
+    using McpLiveBackend::McpLiveBackend;
+    std::function<void()> after_revision;
+    std::function<void()> after_snapshot;
+
+    bool Revision(std::string& revision, std::string& message) override {
+        reading_revision_ = true;
+        const bool ok = McpBackend::Revision(revision, message);
+        reading_revision_ = false;
+        if (after_revision && !WriteRevision()) {
+            auto edit = std::move(after_revision);
+            after_revision = {};
+            edit();
+        }
+        return ok;
+    }
+    bool SnapshotDocument(Document& document, std::string& message) override {
+        const bool ok = McpLiveBackend::SnapshotDocument(document, message);
+        if (!reading_revision_ && after_snapshot) {
+            auto edit = std::move(after_snapshot);
+            after_snapshot = {};
+            edit();
+        }
+        return ok;
+    }
+
+private:
+    bool reading_revision_ = false;
+};
+
+// docs/qa/2026-12-08-allers-retours.md -- phases.md gives each phase one
+// ToolSearch query that loads its tools in a single turn. A name that no
+// longer exists would make that query load nothing, silently: every
+// mcp__cutmachine__<tool> a procedure writes must be a tool of the catalog.
+void CheckProcedureToolNames() {
+    const McpToolRegistry registry;
+    const std::string prefix = "mcp__cutmachine__";
+    size_t named = 0;
+    for (const Procedure& procedure : ListProcedures()) {
+        for (const ProcedureFile& listed : procedure.files) {
+            ProcedureText file;
+            std::string errorName;
+            std::string message;
+            if (!ReadProcedureFile(procedure.name, listed.path, file, errorName,
+                                   message)) {
+                Check(false, procedure.name + "/" + listed.path +
+                                 " can be read: " + message);
+                continue;
+            }
+            for (size_t at = file.text.find(prefix); at != std::string::npos;
+                 at = file.text.find(prefix, at + prefix.size())) {
+                size_t end = at + prefix.size();
+                while (end < file.text.size() &&
+                       (std::islower(
+                            static_cast<unsigned char>(file.text[end])) != 0 ||
+                        file.text[end] == '_')) {
+                    ++end;
+                }
+                const std::string tool = file.text.substr(
+                    at + prefix.size(), end - at - prefix.size());
+                ++named;
+                Check(!tool.empty() && registry.Offers(tool),
+                      procedure.name + "/" + listed.path + " names " + prefix +
+                          tool + ", which the catalog does not have");
+            }
+        }
+    }
+    Check(named >= 60,
+          "phases.md names the tools of its five ToolSearch queries: " +
+              std::to_string(named) + " names found");
+}
+
 int main() {
+    Test("a live write rechecks the revision after session and snapshot reads",
+         [] {
+             for (const bool afterSnapshot : {false, true}) {
+                 Document document = Fixture();
+                 EditLog log;
+                 InterleavingLiveBackend backend(document, log);
+                 McpToolRegistry registry;
+                 McpSession session;
+                 std::string revision;
+                 std::string message;
+                 Check(backend.Revision(revision, message),
+                       "read initial revision");
+                 std::string humanState;
+                 const auto humanEdit = [&] {
+                     InsertClipOperation insert;
+                     insert.track_id = document.sequence.tracks[0].id;
+                     insert.source_id = document.sources[0].id;
+                     insert.source_in = {0, 25};
+                     insert.duration = {5, 25};
+                     insert.timeline_in = {0, 25};
+                     EditError error = EditError::None;
+                     Check(log.Apply(document, insert, error, message),
+                           "a person inserts a new A1: " + message);
+                     humanState = document.SaveToString();
+                 };
+                 if (afterSnapshot)
+                     backend.after_snapshot = humanEdit;
+                 else
+                     backend.after_revision = humanEdit;
+                 auto args = mcp_json::Value::MakeObject();
+                 args.Set("clip_id", mcp_json::Value::MakeString("A1"));
+                 args.Set("expected_revision",
+                          mcp_json::Value::MakeString(revision));
+                 const auto result =
+                     session.Call(registry, backend, "remove_clip", args);
+                 CheckFailureEnvelope(result, "an interleaved live edit",
+                                      "StaleRevision");
+                 Check(!humanState.empty() &&
+                           document.SaveToString() == humanState &&
+                           log.AppliedCount() == 1 && !backend.WriteRevision(),
+                       "both clips and the person's journal entry survive "
+                       "refusal");
+             }
+         });
+    Test("a live call advances its own write revision, then refuses a person",
+         [] {
+             Document document = Fixture();
+             EditLog log;
+             McpLiveBackend backend(document, log);
+             std::string revision, result, error, message;
+             backend.Revision(revision, message);
+             McpWriteRevisionScope scope(backend, revision);
+             TrimClipOperation trim;
+             trim.clip_id = document.sequence.tracks[0].clips[0].id;
+             trim.edge = TrimEdge::Tail;
+             trim.delta = {-1, 25};
+             Check(backend.ApplyOperation(trim, result, error, message) &&
+                       backend.ApplyOperation(trim, result, error, message),
+                   "two writes accept the preceding write of their own call");
+             EditError editError = EditError::None;
+             Check(log.Apply(document, trim, editError, message),
+                   "a manual trim");
+             const std::string kept = document.SaveToString();
+             Check(!backend.ApplyOperation(trim, result, error, message) &&
+                       error == "StaleRevision" &&
+                       document.SaveToString() == kept,
+                   "the next write refuses the intervening manual trim");
+         });
     // Built once: Document's default sequence ID is itself a fresh
     // GenerateUlid() on every construction, so two independent Fixture()
     // calls would legitimately disagree on sequence.id alone. Every
@@ -5340,6 +5639,8 @@ int main() {
             "import_project_archive",
             // DEC44 -- the archive's copy: no project at all.
             "backup_project_archive",
+            // DB4 -- a capture written as a new package.
+            "restore_project_archive",
             // The project itself and its library (IA7).
             "create_project", "open_project", "ingest_media",
             // PRD17 -- import_resolve_timeline names the timeline it reads
@@ -5348,8 +5649,10 @@ int main() {
             "add_timeline", "clone_timeline", "create_timeline_variants",
             "export_timelines", "list_timelines",
             // Source media analysis, addressed by media_id.
-            "analyze_audio_beats", "analyze_shot_quality",
-            "list_stable_windows", "analyze_hesitations",
+            // RT3 -- docs/roadmap/RETOURS-2026-12.md. analyze_shot_quality
+            // takes timeline_id (the stretches that timeline reads), so it is
+            // no longer listed here.
+            "analyze_audio_beats", "list_stable_windows", "analyze_hesitations",
             // PL3 -- docs/roadmap/PLANS-2026-10.md. The project's described
             // shots, by media_id: the library is shared by every timeline.
             "search_shots", "analyze_speech_onset", "list_audio_beats",
@@ -5386,7 +5689,10 @@ int main() {
             // PL3 -- a plan names the timeline prepare_edit_plan chose. The
             // reads of a timeline (describe, get_timeline_transcript...) take
             // timeline_id since PL3, to read one without activating it.
-            "apply_edit_plan", "discard_edit_plan",
+            // apply_edit_plan given steps instead of a plan_id names its
+            // timeline as prepare_edit_plan does
+            // (docs/qa/2026-12-08-allers-retours.md).
+            "discard_edit_plan",
             // OR2 -- serialized plans and run requests carry their target;
             // receipts are addressed by their full step ULID.
             "get_edit_plan", "commit_run_step", "get_run_step",
@@ -5424,7 +5730,9 @@ int main() {
             // PA3 -- one rush's voices, by media_id.
             "analyze_speakers", "list_speakers",
             // PA15 -- one rush's people, by media_id.
-            "analyze_person_matte"};
+            "analyze_person_matte",
+            // REFERENCE-2026-11 -- one media's cuts, by media_id.
+            "measure_cuts"};
         McpToolRegistry registry;
         for (const McpTool& tool : registry.Tools()) {
             mcp_json::Value schema;
@@ -5869,6 +6177,110 @@ int main() {
         Check(named.ok, "a strict plan naming its timeline is prepared: " +
                             named.message);
 
+        // docs/qa/2026-12-08-allers-retours.md -- apply_edit_plan given
+        // the steps prepares and applies in one call when no step report
+        // names something to look at.
+        {
+            // A registry of its own: the strict plan above stays kept in
+            // the shared one.
+            const McpToolRegistry own;
+            const auto callOwn = [&](McpBackend& target,
+                                     const std::string& tool,
+                                     const std::string& json) {
+                mcp_json::Value arguments;
+                std::string parseError;
+                Check(mcp_json::Value::Parse(json, arguments, parseError),
+                      tool + " arguments parse: " + parseError);
+                return own.Call(target, tool, arguments);
+            };
+            InMemoryBackend inline_(threeClips);
+            const McpToolCallOutcome clean = callOwn(
+                inline_, "apply_edit_plan",
+                R"({"label":"Couper A1","steps":[{"tool":"remove_clip",)"
+                R"("arguments":{"clip_id":"A1"}}]})");
+            const mcp_json::Value answer = parse(clean.result_json);
+            const mcp_json::Value* appliedFlag = answer.Find("applied");
+            Check(clean.ok && text(answer, "status") == "applied" &&
+                      appliedFlag != nullptr && appliedFlag->AsBool() &&
+                      removed(answer) == std::vector<std::string>{first} &&
+                      answer.Find("steps") != nullptr &&
+                      text(answer, "doc_hash") ==
+                          text(answer, "result_doc_hash") &&
+                      text(answer, "doc_hash") ==
+                          TimelineRevision(inline_.CurrentDocument()),
+                  "a clean plan is prepared and applied in one call, the "
+                  "whole preview in the answer: " +
+                      clean.result_json);
+            Check(inline_.Log().AppliedCount() == 1 &&
+                      inline_.CurrentDocument().FindClip(first) == nullptr &&
+                      own.EditPlans().PlanIds().empty(),
+                  "applied as one journal entry, no plan left kept");
+            Check(own.Call(inline_, "undo", mcp_json::Value::MakeObject()).ok &&
+                      inline_.CurrentDocument().SaveToString() == original,
+                  "one undo reverts the plan applied in one call");
+
+            // A step that applied nothing: the plan stays prepared.
+            const McpToolCallOutcome held = callOwn(
+                inline_, "apply_edit_plan",
+                R"({"label":"Couper et étalonner","steps":[)"
+                R"({"tool":"remove_clip","arguments":{"clip_id":"A1"}},)"
+                R"({"tool":"paste_clip_grade","arguments":)"
+                R"({"from_clip_id":"A2","clip_ids":["A3"]}}]})");
+            const mcp_json::Value heldAnswer = parse(held.result_json);
+            const mcp_json::Value* notApplied = heldAnswer.Find("not_applied");
+            const mcp_json::Value* heldFlag = heldAnswer.Find("applied");
+            Check(held.ok && text(heldAnswer, "status") == "prepared" &&
+                      heldFlag != nullptr && !heldFlag->AsBool() &&
+                      notApplied != nullptr && notApplied->IsArray() &&
+                      !notApplied->AsArray().empty() &&
+                      notApplied->AsArray()[0].AsString().find(
+                          "step 2 (paste_clip_grade)") == 0,
+                  "a plan whose step applied nothing is held, and says "
+                  "why: " +
+                      held.result_json);
+            const std::string heldId = text(heldAnswer, "plan_id");
+            Check(inline_.CurrentDocument().SaveToString() == original &&
+                      inline_.Log().AppliedCount() == 0 &&
+                      own.EditPlans().PlanIds() == std::vector<Ulid>{heldId},
+                  "a held plan changes nothing and stays prepared");
+            Check(callOwn(inline_, "apply_edit_plan",
+                          R"({"plan_id":")" + heldId + R"("})")
+                          .ok &&
+                      inline_.CurrentDocument().FindClip(first) == nullptr,
+                  "the held plan applies by its plan_id, as before");
+            own.Call(inline_, "undo", mcp_json::Value::MakeObject());
+
+            CheckFailureEnvelope(
+                callOwn(inline_, "apply_edit_plan",
+                        R"({"plan_id":")" + heldId +
+                            R"(","label":"x","steps":[{"tool":"remove_clip",)"
+                            R"("arguments":{"clip_id":"A1"}}]})"),
+                "a plan_id and steps together", "ValidationFailed");
+            CheckFailureEnvelope(
+                callOwn(
+                    inline_, "apply_edit_plan",
+                    R"({"label":"x","steps":[)"
+                    R"({"tool":"remove_clip","arguments":{"clip_id":"A1"}},)"
+                    R"({"tool":"remove_clip","arguments":{"clip_id":"A1"}}]})"),
+                "a failing step applied in one call", "UnknownClip");
+            Check(inline_.CurrentDocument().SaveToString() == original &&
+                      own.EditPlans().PlanIds().empty(),
+                  "a refused plan applied in one call changes and keeps "
+                  "nothing");
+
+            InMemoryBackend strictInline(threeClips);
+            strictInline.RequireExplicitTimeline();
+            CheckFailureEnvelope(
+                callOwn(strictInline, "apply_edit_plan", "{" + steps + "}"),
+                "strict steps applied without timeline_id", "TimelineRequired");
+            Check(callOwn(strictInline, "apply_edit_plan",
+                          R"({"timeline_id":")" + threeClips.sequence.id +
+                              R"(",)" + steps + "}")
+                          .ok &&
+                      strictInline.Log().AppliedCount() == 1,
+                  "strict steps naming their timeline are applied");
+        }
+
         // PL1 -- a plan applied inside an intervention folds into it.
         const McpToolCallOutcome begun =
             call(backend, "begin_intervention", "{}");
@@ -6006,6 +6418,92 @@ int main() {
         registry.Call(live, "prepare_edit_plan", plan);
         Check(switches == 0,
               "neither a read nor a plan switches the app's timeline");
+    }
+
+    // Issue #396 -- the app holds the whole project: a read of a timeline it
+    // does not show is answered from there, the window left on its own and
+    // nothing written. A declination's 12 clones were read off the package
+    // on disk for want of it.
+    {
+        const McpToolRegistry registry;
+        Document shown = fixture;
+        shown.sequence.id = "01K3T00000000000000000000A";
+        Project project = Project::FromDocument(shown);
+        DocumentSequence square = shown.sequence;
+        square.id = "01K3T00000000000000000000B";
+        square.name = "Carré";
+        DocumentClip only{"01K3T0000000000000000000C1",
+                          "01K30000000000000000000001",
+                          {300, 25},
+                          {50, 25},
+                          {0, 25}};
+        square.tracks = {{"01K3T0000000000000000000T1", "video", 0, {only}}};
+        project.timelines.push_back(square);
+        Document liveDocument = shown;
+        EditLog liveLog;
+        int switches = 0;
+        McpLiveBackend live(liveDocument, liveLog, nullptr, nullptr, nullptr,
+                            nullptr, nullptr, nullptr, nullptr,
+                            [&](const Ulid&, std::string&) {
+                                ++switches;
+                                return true;
+                            });
+        live.SetProjectSnapshotCallback([&](Project& snapshot, std::string&) {
+            snapshot = project;
+            return true;
+        });
+        const std::string before = liveDocument.SaveToString();
+        mcp_json::Value onSquare = mcp_json::Value::MakeObject();
+        onSquare.Set("timeline_id", mcp_json::Value::MakeString(square.id));
+        const McpToolCallOutcome described =
+            registry.Call(live, "describe", onSquare);
+        Check(described.ok &&
+                  described.result_json.find("01K3T0000000000000000000C1") !=
+                      std::string::npos &&
+                  described.result_json.find("01K30000000000000000000003") ==
+                      std::string::npos,
+              "describe reads the timeline the window does not show: " +
+                  described.message + described.result_json.substr(0, 300));
+        const McpToolCallOutcome stats =
+            registry.Call(live, "timeline_stats", onSquare);
+        Check(stats.ok &&
+                  stats.result_json.find("\"value\":50") != std::string::npos,
+              "timeline_stats reads its 50 frames: " + stats.message +
+                  stats.result_json.substr(0, 300));
+        Check(switches == 0 && liveDocument.SaveToString() == before,
+              "the window stays on its timeline, and nothing is written");
+        const McpToolCallOutcome own =
+            registry.Call(live, "describe", mcp_json::Value::MakeObject());
+        Check(own.ok &&
+                  own.result_json.find("01K30000000000000000000003") !=
+                      std::string::npos &&
+                  own.result_json.find("01K3T0000000000000000000C1") ==
+                      std::string::npos,
+              "the read's scope ends with the call: " +
+                  own.result_json.substr(0, 300));
+        CheckFailureEnvelope(registry.Call(live, "list_motifs", onSquare),
+                             "another timeline's journal, with no reader",
+                             "UnsupportedOperation");
+        EditLog squareLog;
+        live.SetTimelineLogCallback(
+            [&](const Ulid& timelineId, EditLog& log, std::string& message) {
+                if (timelineId != square.id) {
+                    message = "asked for " + timelineId;
+                    return false;
+                }
+                log = squareLog;
+                return true;
+            });
+        const McpToolCallOutcome motifs =
+            registry.Call(live, "list_motifs", onSquare);
+        Check(motifs.ok,
+              "with the window's journal, it is read: " + motifs.message);
+        mcp_json::Value missing = mcp_json::Value::MakeObject();
+        missing.Set("timeline_id",
+                    mcp_json::Value::MakeString("01K3S999999999999999999999"));
+        CheckFailureEnvelope(registry.Call(live, "describe", missing),
+                             "a timeline the project does not have",
+                             "UnknownSequence");
     }
 
     IdResolver fixtureResolver(fixture);
@@ -7674,6 +8172,53 @@ int main() {
         CheckFailureEnvelope(callMontage(R"({"clip_ids":"x"})"),
                              "clip_ids that is not an array",
                              "ValidationFailed");
+
+        // GF1 -- skipping inaudible clips must happen before loading their
+        // caches too: a broken transcript on a muted track is irrelevant.
+        class AudibleWordsBackend : public InMemoryBackend {
+        public:
+            using InMemoryBackend::InMemoryBackend;
+            std::vector<Ulid> read_sources;
+            bool ReadSourceTranscript(const Ulid& id, Transcript& words,
+                                      std::string& message) override {
+                read_sources.push_back(id);
+                return InMemoryBackend::ReadSourceTranscript(id, words,
+                                                             message);
+            }
+        };
+        for (const std::string mode : {"disabled", "muted", "not_solo"}) {
+            Document audible = montage;
+            DocumentTrack ignored = audible.sequence.tracks[1];
+            ignored.id = GenerateUlid();
+            ignored.index = 2;
+            ignored.clips[0].id = GenerateUlid();
+            ignored.clips[0].source_id = GenerateUlid();
+            const Ulid ignoredSource = ignored.clips[0].source_id;
+            DocumentSource other = audible.sources[0];
+            other.id = ignoredSource;
+            audible.sources.push_back(other);
+            if (mode == "disabled") {
+                ignored.clips[0].enabled = false;
+            }
+            if (mode == "muted") {
+                ignored.muted = true;
+            }
+            if (mode == "not_solo") {
+                audible.sequence.tracks[1].solo = true;
+            }
+            audible.sequence.tracks.push_back(ignored);
+            AudibleWordsBackend reader(audible);
+            reader.SetSourceTranscript(transcript);
+            mcp_json::Value args;
+            mcp_json::Value::Parse(
+                R"({"policy":{"cuts_in_words":"forbidden"}})", args,
+                wordsError);
+            const auto checked =
+                wordsRegistry.Call(reader, "check_timeline", args);
+            Check(checked.ok && reader.read_sources.size() == 1 &&
+                      reader.read_sources[0] != ignoredSource,
+                  mode + " audio is excluded before its transcript is read");
+        }
     }
     // Segments are named by span id and resolved by the engine. A caller
     // that could state a source_in could state one landing mid-word, and
@@ -9640,6 +10185,122 @@ int main() {
               "refused");
     }
 
+    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384.
+    // paste_clip_attributes: a shot's framing on another, its sound's gain on
+    // the other's sound, one undo step; a lone shot skipped for the gain, an
+    // unknown attribute refused by name, a motif taken.
+    {
+        Document pasted;
+        pasted.sequence.id = "01K7P00000000000000000000S";
+        pasted.sequence.width = 1080;
+        pasted.sequence.height = 1920;
+        pasted.sequence.frame_rate = {25, 1};
+        LibraryMedia media;
+        media.id = "01K7P000000000000000000001";
+        media.path = "rushes/ITW.MP4";
+        media.filename = "ITW.MP4";
+        media.codec = "h264";
+        media.orientation = "landscape";
+        media.has_video = true;
+        media.has_audio = true;
+        media.audio_rate = 48000;
+        media.audio_channels = 2;
+        media.width = 1920;
+        media.height = 1080;
+        media.rate = {25, 1};
+        media.duration = {1000, 25};
+        pasted.library.push_back(media);
+        pasted.sources.push_back(
+            {media.id, media.path, media.rate, media.duration});
+        DocumentTrack video{"01K7P000000000000000000010", "video", 0, {}};
+        DocumentTrack audio{"01K7P000000000000000000011", "audio", 1, {}};
+        for (int index = 0; index < 3; ++index) {
+            DocumentClip clip;
+            clip.id = "01K7P00000000000000000002" + std::to_string(index);
+            clip.source_id = media.id;
+            clip.source_in = {100 * index, 25};
+            clip.duration = {25, 25};
+            clip.timeline_in = {25 * index, 25};
+            clip.include_audio = false;
+            if (index < 2) {
+                clip.link_group_id =
+                    "01K7P00000000000000000004" + std::to_string(index);
+                DocumentClip sound = clip;
+                sound.id = "01K7P00000000000000000003" + std::to_string(index);
+                audio.clips.push_back(sound);
+            }
+            video.clips.push_back(clip);
+        }
+        video.clips[0].framing.mode = FramingMode::Fill;
+        video.clips[0].framing.position_x = {1, 10};
+        audio.clips[0].audio_gain_db = {-6, 1};
+        pasted.sequence.tracks = {video, audio};
+        std::string fixtureError;
+        Check(pasted.Validate(fixtureError),
+              "paste_clip_attributes fixture validates: " + fixtureError);
+
+        McpToolRegistry registry;
+        InMemoryBackend backend(pasted);
+        const auto call = [&](const std::string& tool,
+                              const std::string& argumentsJson) {
+            mcp_json::Value arguments;
+            std::string parseFailure;
+            Check(
+                mcp_json::Value::Parse(argumentsJson, arguments, parseFailure),
+                tool + " arguments parse: " + parseFailure);
+            return registry.Call(backend, tool, arguments);
+        };
+        const std::string before = backend.CurrentDocument().SaveToString();
+        const McpToolCallOutcome outcome =
+            call("paste_clip_attributes",
+                 R"({"source_clip_id":"01K7P000000000000000000020",)"
+                 R"("clip_ids":["01K7P000000000000000000021",)"
+                 R"("01K7P000000000000000000022"],)"
+                 R"("attributes":["framing","gain"],)"
+                 R"("motif":{"reason":"brief","note":"même cadre"}})");
+        const Document& after = backend.CurrentDocument();
+        Check(outcome.ok &&
+                  after.sequence.tracks[0].clips[1].framing.mode ==
+                      FramingMode::Fill &&
+                  after.sequence.tracks[0].clips[2].framing.position_x.den ==
+                      10 &&
+                  after.sequence.tracks[1].clips[1].audio_gain_db.num == -6,
+              "paste_clip_attributes frames both shots and gives the linked "
+              "sound its gain: " +
+                  outcome.message + outcome.result_json);
+        Check(outcome.result_json.find(
+                  R"({"clip_id":"01K7P000000000000000000031",)"
+                  R"("attributes":["gain"]})") != std::string::npos &&
+                  outcome.result_json.find(
+                      R"("clip_id":"01K7P000000000000000000022",)"
+                      R"("attribute":"gain","reason":"no sound)") !=
+                      std::string::npos &&
+                  outcome.result_json.find(R"("applied":true)") !=
+                      std::string::npos,
+              "the reply names what each clip took and what it could not: " +
+                  outcome.result_json);
+        Check(call("undo", "{}").ok &&
+                  backend.CurrentDocument().SaveToString() == before,
+              "paste_clip_attributes is one undo step");
+        CheckFailureEnvelope(
+            call("paste_clip_attributes",
+                 R"({"source_clip_id":"01K7P000000000000000000020",)"
+                 R"("clip_ids":["01K7P000000000000000000021"],)"
+                 R"("attributes":["stabilization"]})"),
+            "paste_clip_attributes refuses an unknown attribute",
+            "ValidationFailed");
+        const McpToolCallOutcome lone =
+            call("paste_clip_attributes",
+                 R"({"source_clip_id":"01K7P000000000000000000022",)"
+                 R"("clip_ids":["01K7P000000000000000000021"],)"
+                 R"("attributes":["gain"]})");
+        Check(!lone.ok &&
+                  lone.message.find("no gain to copy") != std::string::npos,
+              "a shot with no sound has no gain to copy: " + lone.message);
+        Check(backend.CurrentDocument().SaveToString() == before,
+              "a refused paste changes nothing");
+    }
+
     // R1 -- docs/roadmap/REEL-2026-09.md. set_clip_framing puts one framing
     // on several clips in one reversible step, and list_clip_framing is the
     // only way to know what it produced without exporting: guard rail 4,
@@ -10952,6 +11613,66 @@ int main() {
         Check(seen.checked && seen.carried == "euh~",
               "trim_boundary_air names the quiet word its trim cut into: " +
                   seen.json);
+
+        // docs/qa/2026-12-08-allers-retours.md -- apply_edit_plan given
+        // steps reads their cut_words before applying: the word asked for
+        // alone is applied, a word carried or unchecked holds the plan.
+        {
+            const auto planned = [&](bool withWords, const std::string& step) {
+                InMemoryBackend backend(cuts);
+                backend.SetSourceSpeechOnset(envelope);
+                if (withWords) backend.SetSourceTranscript(aligned);
+                mcp_json::Value arguments;
+                std::string parseError;
+                mcp_json::Value::Parse(
+                    R"({"label":"Couper","steps":[)" + step + "]}", arguments,
+                    parseError);
+                const McpToolCallOutcome outcome =
+                    registry.Call(backend, "apply_edit_plan", arguments);
+                mcp_json::Value answer;
+                mcp_json::Value::Parse(outcome.result_json, answer, parseError);
+                const mcp_json::Value* applied = answer.Find("applied");
+                const mcp_json::Value* reasons = answer.Find("not_applied");
+                std::string why;
+                if (reasons != nullptr && reasons->IsArray()) {
+                    for (const mcp_json::Value& reason : reasons->AsArray()) {
+                        why += reason.AsString() + "\n";
+                    }
+                }
+                return std::make_tuple(
+                    outcome.ok && applied != nullptr && applied->AsBool(), why,
+                    backend.Log().AppliedCount(), outcome.result_json);
+            };
+            const std::string targeted =
+                R"({"tool":"remove_words","arguments":{"clip_id":)"
+                R"("01K30000000000000000000411","ranges":)"
+                R"([{"start_word_index":2,"end_word_index":2}]}})";
+            const std::string carrying =
+                R"({"tool":"remove_source_ranges","arguments":{"clip_id":)"
+                R"("01K30000000000000000000411","ranges":)"
+                R"([{"first_frame":30,"end_frame":36}]}})";
+            auto [cleanApplied, cleanWhy, cleanCount, cleanJson] =
+                planned(true, targeted);
+            Check(cleanApplied && cleanWhy.empty() && cleanCount == 1,
+                  "a plan that cuts only the word asked for is applied in "
+                  "one call: " +
+                      cleanJson);
+            auto [carriedApplied, carriedWhy, carriedCount, carriedJson] =
+                planned(true, carrying);
+            Check(!carriedApplied && carriedCount == 0 &&
+                      carriedWhy.find("step 1 (remove_source_ranges): "
+                                      "carries words not asked for") == 0 &&
+                      carriedWhy.find("à, demain") != std::string::npos,
+                  "a plan that carries words is held, naming them: " +
+                      carriedWhy + carriedJson);
+            auto [uncheckedApplied, uncheckedWhy, uncheckedCount,
+                  uncheckedJson] = planned(false, carrying);
+            Check(
+                !uncheckedApplied && uncheckedCount == 0 &&
+                    uncheckedWhy.find("were not checked") != std::string::npos,
+                "a plan whose words cannot be checked is held: " +
+                    uncheckedWhy + uncheckedJson);
+        }
 
         seen = run(
             cuts, true, "tighten_pauses",
@@ -12740,6 +13461,7 @@ int main() {
     CheckTimelineHistory(fixture);
     // FC7 -- docs/roadmap/FILMCRAFT-2026-10.md.
     CheckEdlTools(fixture);
+    CheckPasteCopies(fixture);
     CheckSeriesFindings(fixture);
     // DC1 -- docs/roadmap/DECOUPAGE-2026-10.md.
     CheckInspectCutDispatch(fixture);
@@ -12751,6 +13473,7 @@ int main() {
     CheckAlignWordsDispatch();
     CheckCaptionLegibilityDispatch(fixture);
     CheckPlanReadsRushCaches();
+    CheckProcedureToolNames();
 
     if (failures != 0) {
         std::cerr << failures << " assertion(s) failed\n";

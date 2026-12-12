@@ -534,6 +534,18 @@ std::string DescribeIssues(const MotionSafeAreaReport& report) {
     return text;
 }
 
+// MW8 -- a box that does not hold its text may hold it in the weight
+// asked: the refusal says which texts were measured in another.
+std::string WeightsNote(const MotionSafeAreaReport& report) {
+    if (report.weights_substituted.empty()) {
+        return {};
+    }
+    return ". Measured in the weight drawn, not the one asked, as the family "
+           "has no face at it: " +
+           DescribeMotionWeightSubstitutions(report.weights_substituted) +
+           " (font_dirs registers a face the machine lacks)";
+}
+
 // DEC34 -- a zone the caller did not name is said to be the timeline's, so
 // that a refusal in social_vertical is never read as a zone asked for.
 std::string ZoneByDefaultNote(bool zoneGiven, const MotionSafeZone& zone) {
@@ -929,7 +941,7 @@ bool DispatchPlace(McpBackend& backend, const IdResolver& resolver,
                       "checked against the " + zone.name + " safe area (" +
                           DescribeMotionSafeZone(zone) + ")" +
                           ZoneByDefaultNote(zoneGiven, zone) + ": " +
-                          DescribeIssues(report) +
+                          DescribeIssues(report) + WeightsNote(report) +
                           ". Shorten the text, lower its size or move it "
                           "(props or edit_motion_composition), or pass "
                           "allow_layout_issues:true to pose it as it is");
@@ -990,6 +1002,9 @@ bool DispatchPlace(McpBackend& backend, const IdResolver& resolver,
         result.Set("duration", TimeValue(placement.duration));
         result.Set("composition_duration",
                    TimeValue(placement.composition_duration));
+        if (!placement.shortened.empty()) {
+            result.Set("shortened", Value::MakeString(placement.shortened));
+        }
         result.Set("safe_area", ReportValue(report, zoneGiven));
         resultJson = result.Dump();
     }
@@ -1299,7 +1314,8 @@ void RegisterMotionClipTools(const McpToolAdder& add) {
         "\"description\":" +
         Quoted(
             "Font directories to register for this process first, as "
-            "render_motion_frame takes them.") +
+            "render_motion_frame takes them; the composition's own fontDirs "
+            "are registered anyway.") +
         "}";
     add("place_motion_clip",
         "Pose an instance of a motion composition where you name it, and let "
@@ -1308,12 +1324,16 @@ void RegisterMotionClipTools(const McpToolAdder& add) {
         "(at). `offset` moves the start later into the anchor. Duration, "
         "unless given: the passage named, else the composition up to the end "
         "of the anchor's shot (a jump cut on the same source does not end it), "
-        "or of the film for `at`. Track, unless given: the lowest video track "
-        "above the anchor that is free over the range; nothing on the timeline "
-        "moves. Every frame is laid out with the real fonts and checked "
-        "against the safe area before it is posed. Returns clip_id, track_id, "
-        "timeline_in, duration and the safe-area report. To see it over the "
-        "picture, inspect_cut on the anchor clip.",
+        "or of the film for `at`. It never lengthens the film, which ends "
+        "where its last clip does: past it, insert_motion_clip lays one at a "
+        "time. Track, unless given: the lowest video track above the anchor "
+        "that is free over the range; nothing on the timeline moves. Every "
+        "frame is laid out with the real fonts and checked against the safe "
+        "area before it is posed. Returns clip_id, track_id, timeline_in, "
+        "duration, the safe-area report (its weights_substituted: a text "
+        "drawn at another weight than asked, its family lacking that face), "
+        "and `shortened` when the anchor cut the composition short. To see it "
+        "over the picture, inspect_cut on the anchor clip.",
         Schema(
             {{"composition_id", Described("string", "Composition to pose.")},
              {"clip_id", Described("string", "Anchor: this clip.")},
@@ -1382,8 +1402,10 @@ void RegisterMotionClipTools(const McpToolAdder& add) {
         "the real fonts: which text or image leaves it (the edges crossed, the "
         "first and last composition frames, its bounds in pixels), and which "
         "word is too long for its box and was broken between two letters "
-        "(word_split). Read-only; run it after set_clip_motion_props or "
-        "edit_motion_composition.",
+        "(word_split). weights_substituted names a text drawn at another "
+        "weight than asked: a family is never replaced, a weight it lacks is, "
+        "by its nearest face. Read-only; run it after set_clip_motion_props "
+        "or edit_motion_composition.",
         Schema(
             {{"clip_id",
               Described("string", "Motion clip to check (or composition_id).")},

@@ -34,6 +34,12 @@ decoding:
   '[{"start_word_index":40,"end_word_index":40}]'
 ./build/cutmachine --shot-quality \
   ./Film.cutmachine-project/project.cutmachine.json '<media-id>'
+./build/cutmachine --shot-quality \
+  ./Film.cutmachine-project/project.cutmachine.json '<media-id>' \
+  --range 2250/25 75/25
+./build/cutmachine --shot-quality \
+  ./Film.cutmachine-project/project.cutmachine.json \
+  --timeline '<timeline-id>' --margin 2/1
 ./build/cutmachine --shot-quality-report \
   ./Film.cutmachine-project/project.cutmachine.json
 ./build/cutmachine --isolated-frames \
@@ -41,6 +47,8 @@ decoding:
 ./build/cutmachine --isolated-frames \
   ./Film.cutmachine-project/project.cutmachine.json --analyze \
   --media '<media-id>' --media '<media-id>'
+./build/cutmachine --measure-cuts \
+  ./Film.cutmachine-project/project.cutmachine.json '<media-id>'
 ./build/cutmachine --contact-sheet \
   ./Film.cutmachine-project/project.cutmachine.json ./contacts.jpg \
   --timeline '<timeline-id>' --max-images 24
@@ -155,7 +163,8 @@ missing <folder> <name>`, `unknown --describe option '--frob'`, `--export
 option '--codec' needs a value`, `--contact-sheet option '--timeline' is
 given twice`, `--export-resolve-xml option '--resolve-scaling' does not take
 'zoom'`) and gives its usage line, the one from `--help`. `--describe`,
-`--shot-quality-report`, `--isolated-frames` and `--locate-source-frame` put
+`--shot-quality-report`, `--isolated-frames`, `--measure-cuts` and
+`--locate-source-frame` put
 `"ok":true` in front of their report, unchanged; the MCP tools that return
 the same reports answer without it (PRD39). A project path where nothing
 exists is refused with `IoError` and the path; a folder that exists without
@@ -306,6 +315,27 @@ reads when the editor says "this clip", "here", "this passage", "between the
 in and the out". Interface state, read-only; a server with no window refuses
 it with `UnsupportedOperation` (AX5, D5).
 
+While a call runs, the stdio server keeps reading its standard input (issue
+#423). A `notifications/cancelled` that names the call is applied at once:
+`check_timeline` and `check_caption_legibility` stop, the FFmpeg of their
+render included, and the call is not answered, as the protocol asks; a call
+still waiting its turn that the client cancelled is never run. A tool that
+does not read the cancellation runs to its end, unanswered, and the calls
+behind it wait for it. A queued cancellation is kept until its message is
+handled, however many other calls are cancelled in the meantime. A
+cancellation naming an unknown or completed request leaves no state that
+could cancel a later request with the same ID.
+The relay writes a request before forwarding its cancellation to the app;
+when cancelled before that write, the request is not forwarded.
+
+With a `progressToken` in `params._meta`, these two checks send
+`notifications/progress`: `progress` out of a `total` of 1, and
+the measure that runs in `message` (`cartons: frames 28/80 rendered`).
+Relayed to the window, both go through: the cancellation reaches the call the
+window runs, and the window's progress reaches the client. Over HTTP neither
+applies; a call asked with `async: true` is followed with `get_task` and
+stopped with `cancel_task` on any transport.
+
 `capture_editor_window` shows the same window as an image (VQA5): the app
 draws it itself, off screen, with the title bar, the panels, Source, Record
 and the timeline, so that the capture works with the window covered or behind
@@ -348,6 +378,11 @@ HEADLESS-2026-10). The time is in UTC, to the millisecond.
 - **For each tool call**: the tool, `ok` or the name of the error, the
   duration in milliseconds, and the timeline when the call names a
   `timeline_id`.
+- **For each measure of `check_timeline`**, before its call line: `step
+  tool=check_timeline step=<measure> ms=<n>`, the measures being `snapshot`,
+  `file`, `words`, `sentence_end`, `shots`, `captions`, `shot_quality`,
+  `motion_weights` and `checks` (the judgements themselves), each written
+  only when it ran (issue #423).
 - **At shutdown**: `stop`, or `stop signal=15` if the process is stopped by
   `SIGTERM`, `SIGINT` or `SIGHUP`.
 - **If the process crashes**: `crash signal=11` or `crash terminate`. The
@@ -395,7 +430,15 @@ included), report of each step, and `base_doc_hash`, the revision of the
 timeline on which the plan was prepared. `apply_edit_plan` applies it as a
 single undo step, with the same identifiers as the preview; if the timeline
 has changed in the meantime, it refuses with `StaleRevision` without applying
-anything. `get_edit_plan` returns the plan serialised by the engine
+anything. Given `label` and `steps` (and `timeline_id`, which strict mode
+requires) instead of a `plan_id`, `apply_edit_plan` prepares the plan and
+applies it in the same call, unless a step report names something to look at:
+words a cut carried beyond those asked for or left at risk, words that could
+not be checked, a step that applied nothing, skipped part of what it was
+asked, or warned. Such a plan is not applied: the answer, the whole preview
+either way, says `applied: false`, lists the reasons in `not_applied`, and
+the plan stays prepared under its `plan_id`, to apply or discard as any
+other. `get_edit_plan` returns the plan serialised by the engine
 (`plan_json`, its exact operations and the generated identifiers), without
 writing anything: this is what you keep before `commit_run_step`, so that a
 server restart does not change the proposed edit (see
@@ -470,9 +513,11 @@ Reads of a timeline — `describe`, `get_timeline_transcript`,
 `read_frame` and `list_multicam_groups` — also take an optional
 `timeline_id`, and read the named timeline **without activating it**; in
 strict mode, they too must name their timeline. On the CLI, `--describe`,
-`--timeline-stats` and `--check-timeline` take `--timeline <id>`. The
-application's Agent panel reads only the timeline on screen: it refuses to
-read another rather than switch to it.
+`--timeline-stats` and `--check-timeline` take `--timeline <id>`. In the
+application, an agent (its Agent panel, or one it relays) reads another
+timeline from the project the window holds, as it stands in the window, and
+the window keeps showing its own; that timeline's journal is the one the
+window keeps for it.
 
 ### History of a timeline
 
@@ -611,10 +656,11 @@ journal in version 2.
 `transcribe_timeline` directly decodes the source ranges of the audio clips,
 puts them back on their exact time grid and passes the assembled PCM to
 Whisper without an intermediate video export. Its cache depends on the
-timeline's identity, the bounds and positions of its audible clips, the
-model, the language, the verbatim mode and the decoding profile: an audio
-cut therefore cannot
-reuse a stale text. `--srt-from-media` uses the same transcription path to
+timeline's identity, the bounds, positions, speed, gain and fades of its
+audible clips, their resolved source paths, source rates and durations, file
+sizes and modification times, the model, language, verbatim mode and decoding
+profile. Changes to these source properties invalidate the cached reading.
+`--srt-from-media` uses the same transcription path to
 produce an SRT from a deliverable without creating a throwaway project.
 
 All three transcription commands accept `--decoding-profile`. Without it,
@@ -636,7 +682,9 @@ millisecond: at most 0.5 ms, less than half a frame at any frame rate under
 1000 fps, so that the file read back lands on the same frame. This is the
 only rounding on the path, and it is declared: `rounded_timestamps` counts
 the rounded bounds. A subtitle shorter than a millisecond is refused, and a
-refusal never touches the destination file.
+refusal never touches the destination file. SRT and WebVTT exports require a
+new destination: an existing file, symbolic link or hard link is refused.
+Choose a new filename for each delivery.
 
 `--export-vtt` writes the same cues as WebVTT, with the same rounding and the
 same count; `--export-edl`, `--export-edl-markers` and `--import-edl-markers`

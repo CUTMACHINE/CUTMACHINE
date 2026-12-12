@@ -115,6 +115,6 @@ bool GenerateMediaThumbnail(const std::string& inputPath,
         std::filesystem::remove(temporary, filesystemError);
         return false;
     }
-    context.SetProgress(1.0, "Thumbnail prête");
+    context.SetProgress(1.0, "Vignette prête");
     return true;
 }

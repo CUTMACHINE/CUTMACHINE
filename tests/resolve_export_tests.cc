@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 
 #include "TestSupport.h"
@@ -348,6 +349,20 @@ int main() {
         const ResolveSendLoss* rounded = FindLoss(exported, "fades_rounded");
         Check(rounded != nullptr && rounded->ids == std::vector<Ulid>{kVoice},
               "un fondu arrondi est nommé");
+        Check(FindLoss(exported, "fade_curves") == nullptr,
+              "des fondus linéaires ne perdent rien de leur courbe");
+        // Issue #398 -- la courbe d'un fondu ne voyage pas : c'est dit.
+        Document curved = styled;
+        ClipById(curved, kVoice).audio_fade_out_curve =
+            AudioFadeCurve::EqualPower;
+        ResolveTimelineExport curvedExport;
+        const ResolveSendLoss* curve =
+            BuildResolveTimelineExport(curved, curvedExport, error)
+                ? FindLoss(curvedExport, "fade_curves")
+                : nullptr;
+        Check(curve != nullptr && curve->ids == std::vector<Ulid>{kVoice},
+              "un fondu à puissance constante est nommé parmi les pertes : " +
+                  error);
         const std::string json = SerializeResolveTimelineExport(exported);
         Check(json.find("\"enabled\":false") != std::string::npos &&
                   json.find("\"opacity\":50") != std::string::npos &&
@@ -728,6 +743,28 @@ print(json.dumps({"ok": True, "timeline": name, "project": "projet",
                   result.find("\"dry_run\":true") != std::string::npos &&
                   result.find("\"video_clips\":2") != std::string::npos,
               "dry_run écrit le descripteur sans chercher le pont : " + result);
+        std::map<std::string, std::string> deliveries;
+        for (int version = 0; version < 8; ++version) {
+            Document variant = lossy;
+            variant.sequence.name = "Version " + std::to_string(version);
+            Check(SendTimelineToResolve(variant, "/projet", request, settings,
+                                        result, errorName, error),
+                  "a repeated dry run succeeds: " + error);
+            mcp_json::Value sent;
+            Check(mcp_json::Value::Parse(result, sent, error),
+                  "the send reports its descriptor");
+            const auto path = sent.Find("descriptor")->AsString();
+            std::ifstream file(path);
+            std::string bytes((std::istreambuf_iterator<char>(file)), {});
+            Check(deliveries.emplace(path, bytes).second,
+                  "each send to the same name has its own file");
+        }
+        for (const auto& [path, bytes] : deliveries) {
+            std::ifstream file(path);
+            Check(std::string((std::istreambuf_iterator<char>(file)), {}) ==
+                      bytes,
+                  "later sends leave every earlier descriptor byte-identical");
+        }
         request.dry_run = false;
         Check(!SendTimelineToResolve(lossy, "/projet", request, settings,
                                      result, errorName, error) &&

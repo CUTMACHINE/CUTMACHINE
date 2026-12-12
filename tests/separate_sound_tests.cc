@@ -497,6 +497,25 @@ void CheckGesture() {
                 "-0,500 s, -24000 éch.",
         "an offset reads in frames when it is whole ones, else in seconds "
         "and samples");
+
+    // QA of 4 December 2026: the offset in samples, in the middle of the
+    // line, pushed « ⌘Z annule tout. » past the bar's edge.
+    const std::string aligned =
+        ui::separate_sound::AlignedText("-0,500 s, -24000 éch.", "A1");
+    Check(aligned ==
+              "Son calé sous le plan et lié, son caméra (A1) coupé. ⌘Z "
+              "annule tout. Décalage -0,500 s, -24000 éch.",
+          "the aligned line: " + aligned);
+    Check(aligned.find("⌘Z") < aligned.find("Décalage"),
+          "what changed and its undo come before the offset, which a "
+          "narrow bar cuts first");
+    Check(ui::separate_sound::AlignedText("+3 im.", "") ==
+              "Son calé sous le plan et lié. ⌘Z annule tout. Décalage +3 im.",
+          "no camera track turned off: nothing said of one");
+    Check(ui::separate_sound::AlreadyAlignedText("+3 im.") ==
+              "Son déjà calé sous le plan et lié : rien à faire. Décalage "
+              "+3 im.",
+          "already there: nothing to do, the offset last");
 }
 
 }  // namespace

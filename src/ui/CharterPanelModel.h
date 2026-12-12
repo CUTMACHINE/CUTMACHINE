@@ -23,6 +23,7 @@
 #include "Json.h"
 #include "MotionKitEdit.h"
 #include "MotionTemplates.h"
+#include "NumberScrub.h"
 
 #include <cstdint>
 #include <optional>
@@ -113,6 +114,17 @@ std::vector<Field> KitFields(const mcp_json::Value& kitFile,
 // is EditMotionKit's to say.
 bool FieldEdit(const Field& field, const std::string& typedText,
                MotionKitEdit& edit, std::string& messageFr);
+
+// CH9 -- a Number or Integer field dragged across (NumberScrub.h): its
+// bounds, its step -- the one FieldEdit rounds a typed value to, 1 for an
+// integer and for a number without one -- and the value the drag starts
+// from: the one shown, else the minimum, else 0. False for any other kind.
+bool FieldScrub(const Field& field, ui::scrub::Spec& spec, double& start);
+
+// `value`, reached by dragging `field`, as the text the field shows and
+// commits: spelt as FieldEdit writes it, so that FieldEdit of this text
+// writes this very value.
+std::string FieldScrubText(const Field& field, double value);
 
 // `edits`, preceded by `format: "brand-kit.v1"` when `kitFile` is not
 // already a brand's charter and one of them writes a field only a brand's

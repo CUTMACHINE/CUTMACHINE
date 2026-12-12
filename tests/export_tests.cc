@@ -1,3 +1,4 @@
+#include "AudioMixFilters.h"
 #include "CaptionRender.h"
 #include "Cli.h"
 #include "ClipAnimation.h"
@@ -2266,6 +2267,140 @@ void CheckSlowedAudioExport(const std::filesystem::path& directory) {
               std::to_string(worst) + " s):" + report);
 }
 
+// Issue #398 -- a fade out's curve, heard. A steady 440 Hz tone faded out
+// over its last second: halfway through, a linear fade has it 6 dB down,
+// an equal power one 3 dB, within 0.2 dB, and playback's envelope
+// (audio_mix::ClipAudioEnvelopeAt) gives the same gain as the file.
+void CheckFadeCurveExport(const std::filesystem::path& directory) {
+    const auto source = directory / "fade-curve-tone.mov";
+    const std::string generate =
+        Quote(FFMPEG_EXECUTABLE) +
+        " -hide_banner -loglevel error "
+        "-f lavfi -i 'testsrc2=size=64x36:rate=25:duration=3' "
+        "-f lavfi -i \"aevalsrc='0.25*sin(2*PI*440*t)':s=48000:d=3\" "
+        "-c:v libx264 -pix_fmt yuv420p -c:a pcm_s16le -shortest -y " +
+        Quote(source.string());
+    Check(std::system(generate.c_str()) == 0,
+          "fade curve: the tone is generated");
+
+    Document document;
+    document.sequence.width = 64;
+    document.sequence.height = 36;
+    document.sequence.frame_rate = {25, 1};
+    LibraryMedia media;
+    media.id = "01K5F7W3000000000000000001";
+    media.path = source.string();
+    media.filename = source.filename().string();
+    media.codec = "h264";
+    media.width = 64;
+    media.height = 36;
+    media.rate = {25, 1};
+    media.duration = {75, 25};
+    media.orientation = "landscape";
+    media.has_video = true;
+    media.has_audio = true;
+    media.audio_rate = 48000;
+    media.audio_channels = 1;
+    media.metadata_complete = true;
+    document.library = {media};
+    document.sources = {{media.id, source.string(), {25, 1}, {75, 25}}};
+    DocumentClip picture;
+    picture.id = "01K5F7W3000000000000000011";
+    picture.source_id = media.id;
+    picture.source_in = {0, 25};
+    picture.duration = {50, 25};
+    picture.timeline_in = {0, 25};
+    picture.include_audio = false;
+    DocumentClip sound = picture;
+    sound.id = "01K5F7W3000000000000000012";
+    sound.include_audio = true;
+    sound.audio_fade_out = {25, 25};
+    document.sequence.tracks = {
+        {"01K5F7W3000000000000000030", "video", 0, {picture}},
+        {"01K5F7W3000000000000000031", "audio", 1, {sound}},
+    };
+
+    constexpr int kRate = 48000;
+    // RMS of `length` samples from `start` seconds, in dB.
+    const auto level = [](const std::vector<float>& samples, double start,
+                          int length) {
+        const size_t first = static_cast<size_t>(start * kRate);
+        double energy = 0.0;
+        for (int index = 0; index < length; ++index)
+            energy += double(samples[first + index]) * samples[first + index];
+        return 10.0 * std::log10(energy / length);
+    };
+    for (const AudioFadeCurve curve :
+         {AudioFadeCurve::Linear, AudioFadeCurve::EqualPower}) {
+        const bool equalPower = curve == AudioFadeCurve::EqualPower;
+        const std::string name = equalPower ? "equal_power" : "linear";
+        document.sequence.tracks[1].clips[0].audio_fade_out_curve = curve;
+        std::string error;
+        Check(document.Validate(error),
+              "fade curve: the " + name + " timeline validates: " + error);
+        const auto output = directory / ("fade-curve-" + name + ".mp4");
+        ExportSettings settings = Exporter::H264Preset(output.string());
+        settings.encoder = ExportEncoder::H264Software;
+        settings.width = 64;
+        settings.height = 36;
+        settings.frame_rate = {25, 1};
+        settings.ffmpeg_path = FFMPEG_EXECUTABLE;
+        ExportPlan plan;
+        const bool rendered =
+            Exporter::BuildPlan(document,
+                                (directory / "fade-curve.json").string(),
+                                settings, plan, error) &&
+            Exporter::Run(plan, {}, nullptr, error);
+        Check(rendered, "fade curve: the " + name + " fade exports: " + error);
+        if (!rendered) continue;
+
+        const auto samplesPath = directory / ("fade-curve-" + name + ".f32");
+        const std::string decode = Quote(FFMPEG_EXECUTABLE) +
+                                   " -hide_banner -loglevel error -i " +
+                                   Quote(output.string()) +
+                                   " -map 0:a:0 -ac 1 -ar 48000 -f f32le -y " +
+                                   Quote(samplesPath.string());
+        std::vector<float> samples;
+        if (std::system(decode.c_str()) == 0) {
+            std::ifstream input(samplesPath, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(input)),
+                                    std::istreambuf_iterator<char>());
+            samples.resize(bytes.size() / sizeof(float));
+            std::memcpy(samples.data(), bytes.data(),
+                        samples.size() * sizeof(float));
+        }
+        Check(samples.size() >= static_cast<size_t>(19 * kRate / 10),
+              "fade curve: 2 s of the " + name + " fade decode");
+        if (samples.size() < static_cast<size_t>(19 * kRate / 10)) continue;
+
+        // Before the fade, half a second; halfway through it, 20 ms around
+        // 1.5 s, where the gain moves by 2 % of its range.
+        const double before = level(samples, 0.25, kRate / 2);
+        const double halfway = level(samples, 1.49, kRate / 50);
+        const double drop = halfway - before;
+        const double expected = equalPower ? -3.0103 : -6.0206;
+        const float envelope = audio_mix::ClipAudioEnvelopeAt(
+            3 * kRate / 2, 2 * kRate, 0, kRate, false, equalPower);
+        const double played = 20.0 * std::log10(envelope);
+        std::cout << "fade curve: " << name << " halfway " << drop
+                  << " dB, playback " << played << " dB\n";
+        Check(std::abs(drop - expected) <= 0.2,
+              "fade curve: halfway through the " + name + " fade the tone is " +
+                  std::to_string(expected) + " dB, within 0.2, got " +
+                  std::to_string(drop));
+        Check(std::abs(drop - played) <= 0.2,
+              "fade curve: playback's " + name +
+                  " envelope gives the file's gain, " + std::to_string(played) +
+                  " dB against " + std::to_string(drop));
+        Check(
+            plan.filter_graph.find(
+                equalPower ? "afade=t=out:st=1.0:d=1.0:curve=qsin,"
+                           : "afade=t=out:st=1.0:d=1.0,") != std::string::npos,
+            "fade curve: the " + name +
+                " fade is written as such: " + plan.filter_graph);
+    }
+}
+
 // R1 -- docs/roadmap/REEL-2026-09.md, criterion 1. A 1920x1080 rush filled
 // into a 1080x1920 sequence at three horizontal positions: no black bar,
 // and the picture delivered is the source region ClipFraming.h named,
@@ -4113,6 +4248,7 @@ void CheckFramingVerification(const std::filesystem::path& directory) {
 // compared, none diverging -- used to read "exact": true.
 void CheckExactVerdict() {
     ExportVerificationReport report;
+    report.delivery.measured = true;
     report.expected_frames = 150;
     report.exported_frames = 150;
     report.checked_frames = 39;
@@ -4308,8 +4444,17 @@ void CheckLoudnessTarget(const std::filesystem::path& directory) {
     const std::string result = Exporter::ResultJson(levelled);
     Check(result.find("\"loudness\":{\"target_lufs\":-14,\"silent\":false,"
                       "\"mix_lufs\":") != std::string::npos &&
-              result.find("\"delivered_lufs\":") != std::string::npos,
+              result.find("\"delivered_lufs\":") != std::string::npos &&
+              result.find("\"limited_db\":") != std::string::npos,
           "loudness: the answer says what was measured: " + result);
+    // Issue #399 -- a sine with headroom reaches its target: the limiter
+    // holds back next to nothing, and nothing is said.
+    Check(
+        levelled.loudness_outcome->limited_db &&
+            std::fabs(*levelled.loudness_outcome->limited_db) < 1.0 &&
+            levelled.loudness_outcome->warning.empty() &&
+            result.find("\"warning\"") == std::string::npos,
+        "loudness: a mix with headroom reaches its target unwarned: " + result);
     Check(!std::filesystem::exists(directory / ".loudness-target-level.mp4"),
           "loudness: nothing is left beside the delivery");
     {
@@ -4336,6 +4481,63 @@ void CheckLoudnessTarget(const std::filesystem::path& directory) {
     Check(std::fabs(assembled + 14.0) <= 0.5 && audioCodec(segmented) == "aac",
           "loudness: a film rendered by segments is at its target too: " +
               std::to_string(assembled));
+
+    // Issue #399 -- short clicks peaking at -5 dBFS, far under the target:
+    // the gain lifts them into the limiter, which holds it back. The file
+    // misses its target and the answer says so; strict, it is refused and
+    // nothing is delivered.
+    {
+        const auto clicksRush = directory / "loudness-clicks-rush.mp4";
+        Check(std::system((Quote(FFMPEG_EXECUTABLE) +
+                           " -hide_banner -loglevel error -f lavfi -i "
+                           "'testsrc2=size=320x180:rate=25:duration=6' -f "
+                           "lavfi -i \"aevalsrc='0.56*lt(mod(t,0.5),0.002)':"
+                           "s=48000:d=6\" -c:v libx264 -pix_fmt yuv420p "
+                           "-c:a pcm_s16le -ac 2 -shortest -y " +
+                           Quote(clicksRush.string()))
+                              .c_str()) == 0,
+              "loudness: the clicks render");
+        const Document sine = document;
+        document.sources[0].path = clicksRush.string();
+        ExportPlan clicks;
+        if (deliver("loudness-clicks", true, 0, clicks)) {
+            const ExportLoudnessOutcome& outcome = *clicks.loudness_outcome;
+            const std::string answer = Exporter::ResultJson(clicks);
+            Check(outcome.delivered_lufs &&
+                      *outcome.delivered_lufs < -14.0 - kLoudnessToleranceLu &&
+                      outcome.limited_db && *outcome.limited_db > 1.0 &&
+                      outcome.warning.find("LU under the -14 LUFS target: the "
+                                           "limiter held back") !=
+                          std::string::npos &&
+                      answer.find("\"warning\":\"delivered at ") !=
+                          std::string::npos,
+                  "loudness: clicks miss their target, and the answer says "
+                  "so: " +
+                      answer);
+        }
+        ExportSettings strict = Exporter::H264Preset(
+            (directory / "loudness-clicks-strict.mp4").string());
+        strict.encoder = ExportEncoder::H264Software;
+        strict.width = 320;
+        strict.height = 180;
+        strict.frame_rate = {25, 1};
+        strict.ffmpeg_path = FFMPEG_EXECUTABLE;
+        strict.loudness.requested = true;
+        strict.loudness.integrated_millilufs = -14000;
+        strict.loudness.strict = true;
+        ExportPlan refusedPlan;
+        std::string error;
+        Check(Exporter::BuildPlan(document, (directory / "p").string(), strict,
+                                  refusedPlan, error) &&
+                  !Exporter::Run(refusedPlan, {}, nullptr, error) &&
+                  error.find("loudness_strict: delivered at ") !=
+                      std::string::npos &&
+                  !std::filesystem::exists(strict.output_path),
+              "loudness: strict, a delivery off its target is refused and "
+              "not written: " +
+                  error);
+        document = sine;
+    }
 
     // A silent film has no loudness to bring anywhere: delivered, and said.
     Document silent = document;
@@ -4456,6 +4658,38 @@ void CheckTimelineOnDeliveredFile(const std::filesystem::path& directory) {
                           "\"01K9D00000000000000000000B\",\"text\":"
                           "\"PALE\",\"frame\":10,") != std::string::npos,
             "check: white on pale grey is under 3:1: " + json);
+    }
+
+    // RT4 -- docs/roadmap/RETOURS-2026-12.md. The same carton judged before
+    // any export, as check_timeline does without a file: measured on the
+    // timeline, it fails the same way.
+    {
+        TimelineContentMeasures content;
+        MeasureTimelineCaptions(document, directory, FFMPEG_EXECUTABLE,
+                                content);
+        TimelineCheckReport early;
+        std::string failure;
+        Check(content.legibility_measured &&
+                  CheckTimeline(document, TimelinePolicy{}, nullptr, early,
+                                failure, &content),
+              "check: the cartons are measured on the timeline: " +
+                  content.legibility_error + failure);
+        const std::string json = SerializeTimelineCheck(early);
+        Check(
+            status(early, "caption_contrast") == TimelineCheckStatus::Failed &&
+                json.find("\"measured_on\":\"timeline\",\"cartons\":1,"
+                          "\"below_minimum\":[{\"clip_id\":"
+                          "\"01K9D00000000000000000000B\",\"text\":"
+                          "\"PALE\",\"frame\":10,") != std::string::npos,
+            "check: white on pale grey fails before the export too: " + json);
+        TimelineContentMeasures unsaved;
+        MeasureTimelineCaptions(document, {}, FFMPEG_EXECUTABLE, unsaved);
+        Check(!unsaved.legibility_measured &&
+                  unsaved.legibility_error.find("save the project") !=
+                      std::string::npos,
+              "check: an unsaved project leaves the cartons unmeasured, and "
+              "says why: " +
+                  unsaved.legibility_error);
     }
 
     Document faded = document;
@@ -4741,6 +4975,20 @@ void CheckGraphicsExport(const std::filesystem::path& directory) {
           "graphics: a graded graphic under colour management is refused "
           "by name: " +
               refusal);
+    // INSPECTEUR-2026-11 IE7 -- a grading tool at its neutral drops
+    // nothing, and does not stop the export.
+    Document neutral = documentFor(managed, true);
+    ClipEffect wheels;
+    wheels.type = "color.wheels";
+    neutral.sequence.tracks[1].clips[0].effects = {wheels};
+    ExportPlan neutralPlan;
+    std::string neutralError;
+    Check(Exporter::BuildPlan(neutral,
+                              (directory / "graphics-neutral.json").string(),
+                              refusedSettings, neutralPlan, neutralError),
+          "graphics: wheels at their neutral on a graphic under colour "
+          "management are no grade, and the plan builds: " +
+              neutralError);
 }
 
 int main() {
@@ -4788,6 +5036,7 @@ int main() {
     CheckGraphicsExport(directory);
     CheckRampExport(directory);
     CheckSlowedAudioExport(directory);
+    CheckFadeCurveExport(directory);
     CheckFramingExport(directory);
     CheckAnimatedFramingExport(directory);
     CheckAnimatedClipAfterDissolve(directory);

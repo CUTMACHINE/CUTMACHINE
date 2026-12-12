@@ -34,8 +34,8 @@
 //
 // Portable: no AppKit (tests/agent_journal_tests.cc).
 
+#include "AgentEvent.h"
 #include "ChatTranscript.h"
-#include "McpEndpoint.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -80,8 +80,7 @@ public:
 
     // Takes one event of the window's endpoint, in the order they came.
     // True when the entries or the marks changed.
-    bool Record(const McpEndpoint::Event& event,
-                const AgentJournalContext& context);
+    bool Record(const AgentEvent& event, const AgentJournalContext& context);
 
     // Oldest first.
     const std::deque<AgentJournalEntry>& Entries() const { return entries_; }
@@ -116,9 +115,8 @@ private:
         std::vector<uint64_t> steps;
     };
 
-    bool Close(const McpEndpoint::Event& event,
-               const AgentJournalContext& context);
-    Intervention* InterventionOf(const McpEndpoint::Event& event);
+    bool Close(const AgentEvent& event, const AgentJournalContext& context);
+    Intervention* InterventionOf(const AgentEvent& event);
     // Numbers the entry, keeps it, and answers its ID.
     uint64_t Append(AgentJournalEntry entry);
     void RememberPlan(const std::string& planId, const McpDeltaSummary& delta);

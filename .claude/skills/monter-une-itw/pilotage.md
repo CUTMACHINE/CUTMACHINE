@@ -43,6 +43,17 @@ Chacune pour sa question — ne les échange pas :
 Une édition ailleurs dans le projet périme la première, pas la deuxième ; un
 étalonnage périme les deux premières, pas la troisième.
 
+## Un plan en un appel
+
+`apply_edit_plan` avec `label` et `steps` (et `timeline_id`) prépare le plan
+et l'applique dans le même appel, sauf si un pas signale quelque chose à
+regarder : des mots emportés ou en danger près d'une coupe, des mots non
+vérifiés, un pas qui n'a rien fait, qui a sauté une partie ou qui avertit.
+La réponse est l'aperçu entier. Avec `applied: false`, rien n'a changé :
+lis `not_applied`, puis applique le plan par son `plan_id` ou écarte-le
+(`discard_edit_plan`). `prepare_edit_plan` seul reste fait pour proposer
+sans appliquer.
+
 ## Après la création du montage
 
 `create_interview_short` nomme la nouvelle timeline dans sa réponse

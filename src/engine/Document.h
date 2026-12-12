@@ -285,9 +285,6 @@ struct LibraryMedia {
     // Empty means the project root. Bins organize library media only and do
     // not change source or clip identity.
     Ulid bin_id;
-    // Derived video-only media used for interactive decoding. Export and
-    // audio always resolve the original path above.
-    std::string proxy_path;
 
     // Version-1 sources do not contain technical metadata. They are promoted
     // to the library on load without fabricating values; a later ingest of the
@@ -526,6 +523,14 @@ bool ClipMaskIsValid(const ClipMask& mask, std::string& error);
 // the default one, whatever its other fields held.
 ClipMask ReduceClipMask(const ClipMask& mask);
 
+// Issue #398 -- the shape of a clip's own fade. Linear is the ramp every
+// fade had before; equal power is a quarter sine (FFmpeg's `qsin`), the
+// curve EF2 already gave a cross fade's sides: -3 dB halfway instead of
+// -6 dB. Premiere's and Resolve's default fade is equal power; a film
+// rebuilt from a Premiere export measured up to 3.3 dB lower halfway
+// through its fade out with the linear one.
+enum class AudioFadeCurve { Linear, EqualPower };
+
 struct DocumentClip {
     Ulid id = GenerateUlid();
     Ulid source_id;
@@ -561,6 +566,10 @@ struct DocumentClip {
     EffectParamValue audio_gain_db{0, 1};
     RationalTime audio_fade_in{0, 1};
     RationalTime audio_fade_out{0, 1};
+    // Issue #398 -- each fade's curve. Linear on a clip whose fade is zero:
+    // Document::Validate holds a curve to the fade it shapes.
+    AudioFadeCurve audio_fade_in_curve = AudioFadeCurve::Linear;
+    AudioFadeCurve audio_fade_out_curve = AudioFadeCurve::Linear;
     // MOTION-2026-09 M4 -- ROADMAP.md, docs/MOTION_FORMAT.md. A motion clip
     // reads its pictures from a composition of the project instead of a
     // media: `composition_id` names it and source_id stays empty. source_in
@@ -1031,6 +1040,12 @@ inline constexpr int32_t kDocumentVersionWithClipMask = 26;
 // 27 has it say instead that the file is newer than it reads. A document
 // without such a mask keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithPersonMask = 27;
+// Issue #398. The version that carries a fade's curve. A binary before it
+// reads an equal power fade without its key and plays it linear, 3 dB lower
+// halfway, under no error. Version 28 has that binary refuse the file
+// instead; a document whose fades are all linear keeps the version and the
+// bytes it had.
+inline constexpr int32_t kDocumentVersionWithFadeCurve = 28;
 
 class Document {
 public:
@@ -1256,6 +1271,24 @@ inline bool ClipHasPersonMask(const DocumentClip& clip) {
 // PA15 -- a sequence with such a clip: what version 27 holds.
 bool HoldsPersonMask(const DocumentSequence& sequence);
 
+// Issue #398 -- a clip with a fade that is not linear.
+inline bool ClipHasFadeCurve(const DocumentClip& clip) {
+    return clip.audio_fade_in_curve != AudioFadeCurve::Linear ||
+           clip.audio_fade_out_curve != AudioFadeCurve::Linear;
+}
+
+// Issue #398 -- an edge whose fade a cut, a trim or an edit took to zero
+// goes back to the linear default, as Document::Validate wants it.
+inline void LinearizeEmptyFades(DocumentClip& clip) {
+    if (clip.audio_fade_in.value == 0)
+        clip.audio_fade_in_curve = AudioFadeCurve::Linear;
+    if (clip.audio_fade_out.value == 0)
+        clip.audio_fade_out_curve = AudioFadeCurve::Linear;
+}
+
+// Issue #398 -- a sequence with such a clip: what version 28 holds.
+bool HoldsFadeCurve(const DocumentSequence& sequence);
+
 // EF3 -- a sequence with a blurred clip: what version 24 holds too.
 bool HoldsClipBlur(const DocumentSequence& sequence);
 
@@ -1283,7 +1316,8 @@ inline bool HoldsShotDescriptions(const std::vector<LibraryMedia>& library) {
 // that, GR16's Resolve primaries the one after that again, a disabled
 // clip (29 October 2026) the one after that, EF2's cross fade or EF3's
 // blur -- the effects of the « Effets » tab -- the one after that again, and
-// GN6b's voice with its reference words the one after that.
+// GN6b's voice with its reference words the one after that; PA8's clip mask,
+// PA15's mask of the people and #398's fade curve one after another again.
 int32_t DocumentFormatVersion(
     bool hasCompositions, bool hasMotionClips = false,
     bool hasClipSpeed = false, bool hasClipFraming = false,
@@ -1294,4 +1328,5 @@ int32_t DocumentFormatVersion(
     bool hasGeneratedMedia = false, bool hasGraphicsInput = false,
     bool hasResolvePrimaries = false, bool hasDisabledClips = false,
     bool hasTimelineEffects = false, bool hasVoiceReference = false,
-    bool hasClipMask = false, bool hasPersonMask = false);
+    bool hasClipMask = false, bool hasPersonMask = false,
+    bool hasFadeCurve = false);

@@ -282,6 +282,11 @@ const std::vector<CliCommand>& CliCommands() {
          "retry pending SQL captures without editing", CliSection::kAgents},
         {"--import-project-archive", "<database> <project>...",
          "import up to 100 existing projects into SQLite", CliSection::kAgents},
+        // DB4 -- docs/roadmap/DONNEES-2026-10.md.
+        {"--restore-project-archive",
+         "<database> <snapshot-id> <destination> [--keep-project-id]",
+         "write one archived capture as a new project package",
+         CliSection::kAgents},
         // DEC44 -- docs/roadmap/DONNEES-2026-10.md.
         {"--backup-project-archive", "",
          "copy the local SQL archive into CUTMACHINE_ARCHIVE_BACKUP_DIR now",
@@ -386,14 +391,22 @@ const std::vector<CliCommand>& CliCommands() {
          "where a rush's voice speaks, and the gain a music under it would "
          "follow; read only",
          CliSection::kAnalyses},
-        {"--shot-quality", "<project> <media-id>",
-         "measure the picture quality of a rush", CliSection::kAnalyses},
+        {"--shot-quality",
+         "<project> (<media-id> [--range <source-in> <duration>]... | "
+         "--timeline <id> [--margin <time>])",
+         "measure the picture quality of a rush, of ranges of it "
+         "(value/rate), or of what a timeline's pictures read",
+         CliSection::kAnalyses},
         {"--shot-quality-report", "<project>",
          "the grades of the timeline's clips", CliSection::kAnalyses},
         {"--isolated-frames",
          "<project> [--analyze] [--timeline <id>] [--media <media-id>]...",
          "the frames a shot holds that its neighbours do not; --analyze "
          "measures what no cache covers",
+         CliSection::kAnalyses},
+        {"--measure-cuts", "<project> <media-id>",
+         "where a film cuts and how: shots, transitions, cuts per minute, "
+         "cuts on the beat; measured once, then cached",
          CliSection::kAnalyses},
         {"--disfluencies", "<project> <clip-id>",
          "the hesitations of a clip, by word index", CliSection::kAnalyses},

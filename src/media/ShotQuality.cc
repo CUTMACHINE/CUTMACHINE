@@ -4,6 +4,7 @@
 
 #include "ClipEnabled.h"
 #include "FfmpegBinary.h"
+#include "IsolatedFrames.h"
 #include "Json.h"
 #include "SequenceFormat.h"
 #include "Ulid.h"
@@ -11,9 +12,11 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <sstream>
 #include <utility>
@@ -336,6 +339,71 @@ std::optional<int64_t> CameraSpeed(const ShotQualityReport& report,
                                              report.samples_per_second));
 }
 
+// RT3 -- docs/roadmap/RETOURS-2026-12.md.
+int64_t ShotQualitySampleIndex(const ShotQualityReport& report,
+                               const ShotQualitySample& sample) {
+    if (sample.time.rate <= 0 || report.samples_per_second == 0) return 0;
+    if (static_cast<uint32_t>(sample.time.rate) == report.samples_per_second)
+        return sample.time.value;
+    return static_cast<int64_t>(static_cast<__int128>(sample.time.value) *
+                                report.samples_per_second / sample.time.rate);
+}
+
+std::vector<ShotQualitySpan> ShotQualityCoverage(
+    const ShotQualityReport& report) {
+    if (report.complete) {
+        if (report.samples.empty()) return {};
+        return {ShotQualitySpan{
+            0, ShotQualitySampleIndex(report, report.samples.back()) + 1}};
+    }
+    return report.coverage;
+}
+
+bool ShotQualityCovers(const ShotQualityReport& report, int64_t first,
+                       int64_t end) {
+    if (end <= first) return true;
+    for (const ShotQualitySpan& span : ShotQualityCoverage(report)) {
+        if (span.first <= first && end <= span.end) return true;
+    }
+    return false;
+}
+
+namespace {
+
+int64_t GridFloor(const RationalTime& time, uint32_t samplesPerSecond) {
+    if (time.rate <= 0 || time.value <= 0) return 0;
+    return static_cast<int64_t>(static_cast<__int128>(time.value) *
+                                samplesPerSecond / time.rate);
+}
+
+int64_t GridCeil(const RationalTime& time, uint32_t samplesPerSecond) {
+    if (time.rate <= 0 || time.value <= 0) return 0;
+    const __int128 numerator =
+        static_cast<__int128>(time.value) * samplesPerSecond;
+    return static_cast<int64_t>((numerator + time.rate - 1) / time.rate);
+}
+
+}  // namespace
+
+ShotQualitySpan ShotQualityGridSpan(const RationalTime& start,
+                                    const RationalTime& end,
+                                    uint32_t samplesPerSecond, int64_t last) {
+    ShotQualitySpan span;
+    if (samplesPerSecond == 0 || last < 0) return span;
+    span.first = std::min(GridFloor(start, samplesPerSecond), last);
+    span.end = std::min(GridCeil(end, samplesPerSecond), last) + 1;
+    if (span.end < span.first) span.end = span.first;
+    return span;
+}
+
+int64_t ShotQualityLastSample(const ShotQualityReport& report,
+                              const RationalTime& duration) {
+    if (report.end_sample > 0) return report.end_sample - 1;
+    if (report.samples_per_second == 0) return -1;
+    return std::max<int64_t>(0,
+                             GridCeil(duration, report.samples_per_second) - 1);
+}
+
 bool ListStableWindows(const ShotQualityReport& report, MediaRate sourceRate,
                        int32_t displayWidth, int32_t displayHeight,
                        const StableWindowSettings& settings,
@@ -371,6 +439,11 @@ bool ListStableWindows(const ShotQualityReport& report, MediaRate sourceRate,
     int64_t tooSoft = 0;
     for (size_t index = 1; index < count; ++index) {
         const ShotQualitySample& sample = report.samples[index];
+        // RT3 -- two samples of a partial report with a gap between them
+        // are no interval: nothing measured what the camera did there.
+        if (ShotQualitySampleIndex(report, sample) !=
+            ShotQualitySampleIndex(report, report.samples[index - 1]) + 1)
+            continue;
         const std::optional<int64_t> speed =
             CameraSpeed(report, sample, displayWidth, displayHeight);
         if (!speed) {
@@ -515,14 +588,33 @@ bool SummarizeClipShotQuality(const DocumentClip& clip,
         sharpness.push_back(sample.sharpness);
         motion.push_back(sample.motion);
     }
+    // RT3 -- the grid samples of the clip's range a partial report lacks.
+    int32_t unmeasured = 0;
+    if (!report.complete) {
+        const int64_t first =
+            GridCeil(clip.source_in, report.samples_per_second);
+        int64_t end = GridCeil(clipEnd, report.samples_per_second);
+        if (report.end_sample > 0) end = std::min(end, report.end_sample);
+        int64_t measured = 0;
+        for (const ShotQualitySpan& span : report.coverage) {
+            measured += std::max<int64_t>(
+                0, std::min(end, span.end) - std::max(first, span.first));
+        }
+        unmeasured = static_cast<int32_t>(
+            std::max<int64_t>(0, (end - first) - measured));
+    }
     if (sharpness.empty()) {
-        error = "clip is shorter than one analysis sample interval";
+        error = unmeasured > 0
+                    ? "the clip's source range was not measured: run "
+                      "analyze_shot_quality on its range or its timeline"
+                    : "clip is shorter than one analysis sample interval";
         return false;
     }
 
     summary = ClipShotQuality{};
     summary.clip_id = clip.id;
     summary.source_id = clip.source_id;
+    summary.unmeasured_samples = unmeasured;
     summary.samples = static_cast<int32_t>(sharpness.size());
     summary.sharpness_median = ShotQualityPercentile(sharpness, 50);
     summary.sharpness_worst = ShotQualityPercentile(sharpness, 10);
@@ -581,8 +673,24 @@ std::vector<SourceShot> DetectSourceShots(
     // measurement, so it can never be a detected boundary itself. For the
     // same reason it is left out of every neighbourhood below.
     std::vector<size_t> starts = {0};
+    // RT3 -- docs/roadmap/RETOURS-2026-12.md. On a partial report, each
+    // measured span opens a shot of its own: what lies between two spans was
+    // never seen, so no shot runs across it, and no neighbourhood either.
+    std::vector<bool> spanStart(report.samples.size(), false);
+    std::vector<size_t> spanOf(report.samples.size(), 0);
+    if (!report.samples.empty()) spanStart[0] = true;
+    for (size_t index = 1; index < report.samples.size(); ++index) {
+        spanStart[index] =
+            ShotQualitySampleIndex(report, report.samples[index]) !=
+            ShotQualitySampleIndex(report, report.samples[index - 1]) + 1;
+        spanOf[index] = spanOf[index - 1] + (spanStart[index] ? 1 : 0);
+    }
     std::vector<int64_t> neighbourhood;
     for (size_t index = 1; index < report.samples.size(); ++index) {
+        if (spanStart[index]) {
+            starts.push_back(index);
+            continue;
+        }
         const ShotQualitySample& sample = report.samples[index];
         if (sample.motion < settings.cut_motion_floor) continue;
         if (sample.histogram_distance < histogramAt) continue;
@@ -595,7 +703,8 @@ std::vector<SourceShot> DetectSourceShots(
         const size_t limit = std::min(report.samples.size(), index + reach + 1);
         neighbourhood.clear();
         for (size_t other = first; other < limit; ++other)
-            if (other != index)
+            if (other != index && spanOf[other] == spanOf[index] &&
+                !spanStart[other])
                 neighbourhood.push_back(report.samples[other].motion);
         // A median of zero means nothing around this sample moved at all,
         // and no multiple of zero is reachable. That is not a reason to
@@ -618,11 +727,20 @@ std::vector<SourceShot> DetectSourceShots(
     }
     // The tail gets the same minimum as everything else. Without this a cut
     // near the very end of a source leaves a stub shot that no rule
-    // upstream would have allowed anywhere else in it.
-    if (starts.size() > 1 &&
-        static_cast<int64_t>(report.samples.size() - starts.back()) <
-            settings.minimum_samples)
-        starts.pop_back();
+    // upstream would have allowed anywhere else in it. RT3 -- the same for
+    // the tail of every measured span: a detected cut whose shot the span's
+    // end leaves too short is dropped, never a span's own start.
+    for (size_t position = starts.size(); position-- > 1;) {
+        const size_t next = position + 1 < starts.size()
+                                ? starts[position + 1]
+                                : report.samples.size();
+        if (!spanStart[starts[position]] &&
+            static_cast<int64_t>(next - starts[position]) <
+                settings.minimum_samples &&
+            (position + 1 == starts.size() || spanStart[next]))
+            starts.erase(starts.begin() +
+                         static_cast<std::ptrdiff_t>(position));
+    }
 
     shots.reserve(starts.size());
     for (size_t shotIndex = 0; shotIndex < starts.size(); ++shotIndex) {
@@ -633,8 +751,12 @@ std::vector<SourceShot> DetectSourceShots(
         SourceShot shot;
         shot.first_sample = static_cast<int32_t>(first);
         shot.sample_count = static_cast<int32_t>(limit - first);
-        shot.start = RationalTime{static_cast<int64_t>(first), rate};
-        shot.end = RationalTime{static_cast<int64_t>(limit), rate};
+        // RT3 -- the samples' own grid times: on a partial report the
+        // array index is not the grid index.
+        shot.start = report.samples[first].time;
+        shot.end = RationalTime{
+            ShotQualitySampleIndex(report, report.samples[limit - 1]) + 1,
+            rate};
 
         std::vector<int64_t> sharpness;
         std::vector<int64_t> motion;
@@ -654,7 +776,7 @@ std::vector<SourceShot> DetectSourceShots(
                 keyframe = index;
         }
         shot.keyframe_sample = static_cast<int32_t>(keyframe);
-        shot.keyframe = RationalTime{static_cast<int64_t>(keyframe), rate};
+        shot.keyframe = report.samples[keyframe].time;
         shot.median_sharpness = ShotQualityPercentile(std::move(sharpness), 50);
         shot.median_motion = ShotQualityPercentile(std::move(motion), 50);
         shots.push_back(shot);
@@ -669,14 +791,34 @@ std::vector<SourceShot> DetectSourceShots(
 // which keeps a one-hour rush's cache in the low hundreds of kilobytes and
 // still reads plainly in a text editor. There is no float literal anywhere
 // in the file.
+//
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. A partial analysis is version 5:
+// the same arrays, holding the measured samples only, with `coverage`
+// saying which grid spans they fill, in order, and `end_sample` when an
+// analysis reached the end of the media. A complete one keeps writing
+// version 4, byte for byte as before, so a build without RT3 still reads
+// every whole analysis.
 std::string SerializeShotQuality(const ShotQualityReport& report) {
     std::ostringstream output;
-    output << "{\"version\":" << (report.has_global_motion ? 4 : 3)
+    const bool partial = !report.complete;
+    output << "{\"version\":"
+           << (partial ? 5 : (report.has_global_motion ? 4 : 3))
            << ",\"media_id\":\"" << mcp_json::EscapeJsonString(report.media_id)
            << "\",\"samples_per_second\":" << report.samples_per_second
            << ",\"analysis_width\":" << report.analysis_width
-           << ",\"analysis_height\":" << report.analysis_height
-           << ",\"median_sharpness\":" << report.median_sharpness
+           << ",\"analysis_height\":" << report.analysis_height;
+    if (partial) {
+        output << ",\"coverage\":[";
+        for (size_t index = 0; index < report.coverage.size(); ++index) {
+            if (index > 0) output << ',';
+            output << '[' << report.coverage[index].first << ','
+                   << report.coverage[index].end << ']';
+        }
+        output << ']';
+        if (report.end_sample > 0)
+            output << ",\"end_sample\":" << report.end_sample;
+    }
+    output << ",\"median_sharpness\":" << report.median_sharpness
            << ",\"median_motion\":" << report.median_motion
            << ",\"median_histogram_distance\":"
            << report.median_histogram_distance << ",\"sharpness\":[";
@@ -695,7 +837,7 @@ std::string SerializeShotQuality(const ShotQualityReport& report) {
         output << report.samples[index].histogram_distance;
     }
     output << ']';
-    if (report.has_global_motion) {
+    if (report.has_global_motion || partial) {
         const auto series = [&](const char* key, auto member) {
             output << ",\"" << key << "\":[";
             for (size_t index = 0; index < report.samples.size(); ++index) {
@@ -741,7 +883,7 @@ bool DeserializeVersionedShotQuality(const std::string& json,
     // sharpness, steadiness and shots; it only lacks what version 4 added,
     // and says so through has_global_motion rather than inventing zeros.
     if (!ReadInt64Field(root, "version", version) ||
-        (version != 3 && version != 4)) {
+        (version != 3 && version != 4 && version != 5)) {
         error = (version == 1 || version == 2)
                     ? "shot quality cache predates shot segmentation; "
                       "re-run the analysis"
@@ -792,7 +934,53 @@ bool DeserializeVersionedShotQuality(const std::string& json,
         error = "shot quality cache metric arrays are missing or mismatched";
         return false;
     }
-    parsed.has_global_motion = version == 4;
+    parsed.has_global_motion = version >= 4;
+    // RT3 -- a partial analysis says which grid spans its samples fill:
+    // ascending, apart from each other, as many samples as they hold.
+    std::vector<int64_t> gridIndices;
+    if (version == 5) {
+        parsed.complete = false;
+        const Value* coverage = root.Find("coverage");
+        if (coverage == nullptr || !coverage->IsArray()) {
+            error = "partial shot quality cache has no coverage";
+            return false;
+        }
+        int64_t previousEnd = -1;
+        for (const Value& item : coverage->AsArray()) {
+            int64_t first = 0;
+            int64_t end = 0;
+            if (!item.IsArray() || item.AsArray().size() != 2 ||
+                !item.AsArray()[0].AsInt64(first) ||
+                !item.AsArray()[1].AsInt64(end) || first < 0 || end <= first ||
+                first <= previousEnd ||
+                end - first >
+                    static_cast<int64_t>(sharpness->AsArray().size())) {
+                error = "partial shot quality cache has an invalid coverage";
+                return false;
+            }
+            parsed.coverage.push_back({first, end});
+            for (int64_t index = first; index < end; ++index)
+                gridIndices.push_back(index);
+            if (gridIndices.size() > sharpness->AsArray().size()) {
+                error = "partial shot quality cache has an invalid coverage";
+                return false;
+            }
+            previousEnd = end;
+        }
+        if (gridIndices.size() != sharpness->AsArray().size()) {
+            error =
+                "partial shot quality cache coverage does not match its "
+                "samples";
+            return false;
+        }
+        if (const Value* end = root.Find("end_sample")) {
+            if (!end->AsInt64(parsed.end_sample) ||
+                parsed.end_sample < previousEnd) {
+                error = "partial shot quality cache has an invalid end_sample";
+                return false;
+            }
+        }
+    }
     const Value* translationX = root.Find("translation_x");
     const Value* translationY = root.Find("translation_y");
     const Value* zoom = root.Find("zoom");
@@ -830,11 +1018,13 @@ bool DeserializeVersionedShotQuality(const std::string& json,
             }
             sample.motion_blocks = static_cast<int32_t>(blockCount);
         }
-        sample.time =
-            RationalTime{static_cast<int64_t>(index),
-                         static_cast<int32_t>(parsed.samples_per_second)};
+        sample.time = RationalTime{
+            parsed.complete ? static_cast<int64_t>(index) : gridIndices[index],
+            static_cast<int32_t>(parsed.samples_per_second)};
         parsed.samples.push_back(sample);
     }
+    if (parsed.complete)
+        parsed.end_sample = static_cast<int64_t>(parsed.samples.size());
     report = std::move(parsed);
     return true;
 }
@@ -884,30 +1074,60 @@ bool LoadShotQuality(const std::string& path, ShotQualityReport& report,
     return read.state == ShotQualityCacheState::Loaded;
 }
 
-bool GenerateShotQuality(const std::string& inputPath,
-                         const std::string& outputPath,
-                         const std::string& mediaId,
-                         const RationalTime& duration,
-                         const ShotQualitySettings& settings,
-                         MediaTaskContext& context, std::string& error) {
-    error.clear();
-    if (duration.rate <= 0 || duration.value <= 0 ||
-        settings.samples_per_second == 0 ||
-        settings.samples_per_second > std::numeric_limits<int32_t>::max() ||
-        settings.analysis_width < 3 || settings.analysis_height < 3) {
-        error = "invalid shot quality settings or source duration";
-        return false;
-    }
-    std::error_code filesystemError;
-    const std::filesystem::path destination(outputPath);
-    std::filesystem::create_directories(destination.parent_path(),
-                                        filesystemError);
-    if (filesystemError) {
-        error = "unable to create shot quality directory: " +
-                filesystemError.message();
-        return false;
-    }
+namespace {
 
+// One analysis plane measured, against the previous one when there is one.
+ShotQualitySample MeasurePlane(const uint8_t* previous, const uint8_t* frame,
+                               int64_t index,
+                               const ShotQualitySettings& settings) {
+    ShotQualitySample sample;
+    sample.time =
+        RationalTime{index, static_cast<int32_t>(settings.samples_per_second)};
+    sample.sharpness = FrameSharpnessMetric(frame, settings.analysis_width,
+                                            settings.analysis_height);
+    if (previous == nullptr) return sample;
+    sample.motion = FrameMotionMetric(previous, frame, settings.analysis_width,
+                                      settings.analysis_height);
+    sample.histogram_distance = FrameHistogramDistanceMetric(
+        previous, frame, settings.analysis_width, settings.analysis_height);
+    const GlobalMotion global = EstimateGlobalMotion(
+        previous, frame, settings.analysis_width, settings.analysis_height);
+    sample.motion_blocks = global.blocks;
+    sample.translation_x = static_cast<int64_t>(
+        std::llround(global.translation_x / settings.analysis_width *
+                     kShotQualityMetricScale));
+    sample.translation_y = static_cast<int64_t>(
+        std::llround(global.translation_y / settings.analysis_height *
+                     kShotQualityMetricScale));
+    sample.zoom = static_cast<int64_t>(
+        std::llround(global.zoom * kShotQualityMetricScale));
+    return sample;
+}
+
+// A grid time as FFmpeg's -ss reads it: seconds, to the microsecond. At four
+// samples a second every grid time is exact in it.
+std::string GridSeconds(int64_t index, uint32_t samplesPerSecond) {
+    const int64_t micros = static_cast<int64_t>(
+        (static_cast<__int128>(index) * 1000000 + samplesPerSecond / 2) /
+        samplesPerSecond);
+    char text[48];
+    std::snprintf(text, sizeof(text), "%lld.%06lld",
+                  static_cast<long long>(micros / 1000000),
+                  static_cast<long long>(micros % 1000000));
+    return text;
+}
+
+// RT3 -- the decode both passes share. `firstIndex` is the grid index of
+// the first plane FFmpeg emits: 0 for the whole source, read from its start;
+// otherwise the stretch is sought to by input seeking, which lands on the
+// frames a whole pass resamples (see GenerateShotQualityRanges). `frames`,
+// when positive, is how many planes to read at most. `onPlane` receives each
+// plane with its grid index, `onProgress` how many came so far.
+bool DecodeAnalysisPlanes(
+    const std::string& inputPath, int64_t firstIndex, int64_t frames,
+    const ShotQualitySettings& settings, MediaTaskContext& context,
+    const std::function<void(int64_t, const uint8_t*)>& onPlane,
+    const std::function<void(int64_t)>& onProgress, std::string& error) {
     // `fps` resamples onto the analysis grid, so sample k is the frame the
     // filter emitted for time k/samples_per_second regardless of the source's
     // own frame rate -- which is what lets ShotQualitySample::time be
@@ -918,39 +1138,31 @@ bool GenerateShotQuality(const std::string& inputPath,
         ",scale=" + std::to_string(settings.analysis_width) + ":" +
         std::to_string(settings.analysis_height) +
         ":flags=bilinear,format=gray";
-    std::vector<std::string> storage = {
-        settings.ffmpeg_path,
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostdin",
-        "-i",
-        inputPath,
-        "-map",
-        "0:v:0",
-        "-an",
-        "-sn",
-        "-vf",
-        filter,
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "gray",
-        "pipe:1",
-    };
+    std::vector<std::string> storage = {settings.ffmpeg_path, "-hide_banner",
+                                        "-loglevel", "error", "-nostdin"};
+    if (firstIndex > 0) {
+        storage.insert(
+            storage.end(),
+            {"-ss", GridSeconds(firstIndex, settings.samples_per_second)});
+    }
+    if (frames > 0) {
+        // One sample more than asked: -frames:v below is the bound, this
+        // only stops the demuxer from reading on to the end of the file.
+        storage.insert(
+            storage.end(),
+            {"-t", GridSeconds(frames + 1, settings.samples_per_second)});
+    }
+    storage.insert(storage.end(), {"-i", inputPath, "-map", "0:v:0", "-an",
+                                   "-sn", "-vf", filter});
+    if (frames > 0) {
+        storage.insert(storage.end(), {"-frames:v", std::to_string(frames)});
+    }
+    storage.insert(storage.end(),
+                   {"-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"});
     const size_t frameBytes = static_cast<size_t>(settings.analysis_width) *
                               static_cast<size_t>(settings.analysis_height);
-    ShotQualityReport report;
-    report.media_id = mediaId;
-    report.has_global_motion = true;
-    report.samples_per_second = settings.samples_per_second;
-    report.analysis_width = settings.analysis_width;
-    report.analysis_height = settings.analysis_height;
-    std::vector<uint8_t> previousFrame;
     std::vector<char> pendingBytes;
-    const long double expectedFrames =
-        static_cast<long double>(duration.value) / duration.rate *
-        settings.samples_per_second;
+    int64_t emitted = 0;
     process::Request request;
     request.arguments = std::move(storage);
     request.standard_output = process::Stream::kPipe;
@@ -962,49 +1174,13 @@ bool GenerateShotQuality(const std::string& inputPath,
         pendingBytes.insert(pendingBytes.end(), bytes, bytes + count);
         size_t offset = 0;
         while (pendingBytes.size() - offset >= frameBytes) {
-            const uint8_t* frame =
-                reinterpret_cast<const uint8_t*>(pendingBytes.data() + offset);
-            ShotQualitySample sample;
-            sample.time =
-                RationalTime{static_cast<int64_t>(report.samples.size()),
-                             static_cast<int32_t>(settings.samples_per_second)};
-            sample.sharpness = FrameSharpnessMetric(
-                frame, settings.analysis_width, settings.analysis_height);
-            sample.motion = previousFrame.empty()
-                                ? 0
-                                : FrameMotionMetric(previousFrame.data(), frame,
-                                                    settings.analysis_width,
-                                                    settings.analysis_height);
-            sample.histogram_distance =
-                previousFrame.empty()
-                    ? 0
-                    : FrameHistogramDistanceMetric(previousFrame.data(), frame,
-                                                   settings.analysis_width,
-                                                   settings.analysis_height);
-            if (!previousFrame.empty()) {
-                const GlobalMotion global = EstimateGlobalMotion(
-                    previousFrame.data(), frame, settings.analysis_width,
-                    settings.analysis_height);
-                sample.motion_blocks = global.blocks;
-                sample.translation_x = static_cast<int64_t>(std::llround(
-                    global.translation_x / settings.analysis_width *
-                    kShotQualityMetricScale));
-                sample.translation_y = static_cast<int64_t>(std::llround(
-                    global.translation_y / settings.analysis_height *
-                    kShotQualityMetricScale));
-                sample.zoom = static_cast<int64_t>(
-                    std::llround(global.zoom * kShotQualityMetricScale));
-            }
-            report.samples.push_back(sample);
-            previousFrame.assign(frame, frame + frameBytes);
+            onPlane(firstIndex + emitted, reinterpret_cast<const uint8_t*>(
+                                              pendingBytes.data() + offset));
+            ++emitted;
             offset += frameBytes;
         }
         pendingBytes.erase(pendingBytes.begin(), pendingBytes.begin() + offset);
-        context.SetProgress(
-            expectedFrames <= 0.0L
-                ? 0.0
-                : static_cast<double>(report.samples.size() / expectedFrames),
-            "Analyse image");
+        onProgress(emitted);
     };
     const process::Result result = ffmpeg::Run(std::move(request));
     if (!result.Started()) {
@@ -1021,24 +1197,25 @@ bool GenerateShotQuality(const std::string& inputPath,
                     : result.error_tail;
         return false;
     }
-    if (report.samples.empty()) {
-        error = "video stream produced no analysis samples";
-        return false;
-    }
+    return true;
+}
+
+// The source's medians, over every sample measured. The sample at grid 0
+// has no predecessor, so its zero is an absence of measurement rather than
+// a still frame; counting it would drag the median down on a short source.
+// Both change metrics share that.
+void ComputeMedians(ShotQualityReport& report) {
     std::vector<int64_t> allSharpness;
     std::vector<int64_t> allMotion;
     std::vector<int64_t> allHistogram;
     allSharpness.reserve(report.samples.size());
     allMotion.reserve(report.samples.size());
     allHistogram.reserve(report.samples.size());
-    for (size_t index = 0; index < report.samples.size(); ++index) {
-        allSharpness.push_back(report.samples[index].sharpness);
-        // The first sample has no predecessor, so its zero is an absence of
-        // measurement rather than a still frame; counting it would drag the
-        // median down on a short source. Both change metrics share that.
-        if (index > 0) {
-            allMotion.push_back(report.samples[index].motion);
-            allHistogram.push_back(report.samples[index].histogram_distance);
+    for (const ShotQualitySample& sample : report.samples) {
+        allSharpness.push_back(sample.sharpness);
+        if (ShotQualitySampleIndex(report, sample) > 0) {
+            allMotion.push_back(sample.motion);
+            allHistogram.push_back(sample.histogram_distance);
         }
     }
     report.median_sharpness =
@@ -1046,10 +1223,15 @@ bool GenerateShotQuality(const std::string& inputPath,
     report.median_motion = ShotQualityPercentile(std::move(allMotion), 50);
     report.median_histogram_distance =
         ShotQualityPercentile(std::move(allHistogram), 50);
+}
 
-    // Written through a neighbouring temporary and renamed, so a cancelled
-    // or crashed run never leaves a half-parsed cache behind for the next
-    // reader to trust.
+// Written through a neighbouring temporary and renamed, so a cancelled
+// or crashed run never leaves a half-parsed cache behind for the next
+// reader to trust.
+bool PublishShotQuality(const ShotQualityReport& report,
+                        const std::filesystem::path& destination,
+                        std::string& error) {
+    std::error_code filesystemError;
     const std::filesystem::path temporary =
         destination.parent_path() /
         (destination.stem().string() + ".partial-" + GenerateUlid() +
@@ -1072,6 +1254,306 @@ bool GenerateShotQuality(const std::string& inputPath,
         error = "unable to publish shot quality cache: " +
                 filesystemError.message();
         return false;
+    }
+    return true;
+}
+
+bool ValidShotQualitySettings(const RationalTime& duration,
+                              const ShotQualitySettings& settings) {
+    return duration.rate > 0 && duration.value > 0 &&
+           settings.samples_per_second > 0 &&
+           settings.samples_per_second <=
+               static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) &&
+           settings.analysis_width >= 3 && settings.analysis_height >= 3;
+}
+
+bool CreateCacheDirectory(const std::filesystem::path& destination,
+                          std::string& error) {
+    std::error_code filesystemError;
+    std::filesystem::create_directories(destination.parent_path(),
+                                        filesystemError);
+    if (filesystemError) {
+        error = "unable to create shot quality directory: " +
+                filesystemError.message();
+        return false;
+    }
+    return true;
+}
+
+// Spans sorted and joined where they overlap or touch.
+std::vector<ShotQualitySpan> JoinSpans(std::vector<ShotQualitySpan> spans) {
+    std::sort(spans.begin(), spans.end(),
+              [](const ShotQualitySpan& left, const ShotQualitySpan& right) {
+                  return left.first < right.first;
+              });
+    std::vector<ShotQualitySpan> joined;
+    for (const ShotQualitySpan& span : spans) {
+        if (span.end <= span.first) continue;
+        if (!joined.empty() && span.first <= joined.back().end) {
+            joined.back().end = std::max(joined.back().end, span.end);
+        } else {
+            joined.push_back(span);
+        }
+    }
+    return joined;
+}
+
+// `wanted` with `held` taken out, and the parts of `wanted` `held` covers.
+void SplitSpans(const std::vector<ShotQualitySpan>& wanted,
+                const std::vector<ShotQualitySpan>& held,
+                std::vector<ShotQualitySpan>& missing,
+                std::vector<ShotQualitySpan>& covered) {
+    missing.clear();
+    covered.clear();
+    for (const ShotQualitySpan& span : wanted) {
+        int64_t cursor = span.first;
+        for (const ShotQualitySpan& have : held) {
+            if (have.end <= cursor || have.first >= span.end) continue;
+            if (have.first > cursor) missing.push_back({cursor, have.first});
+            const int64_t from = std::max(cursor, have.first);
+            const int64_t to = std::min(span.end, have.end);
+            if (to > from) covered.push_back({from, to});
+            cursor = std::max(cursor, to);
+            if (cursor >= span.end) break;
+        }
+        if (cursor < span.end) missing.push_back({cursor, span.end});
+    }
+}
+
+}  // namespace
+
+bool GenerateShotQuality(const std::string& inputPath,
+                         const std::string& outputPath,
+                         const std::string& mediaId,
+                         const RationalTime& duration,
+                         const ShotQualitySettings& settings,
+                         MediaTaskContext& context, std::string& error) {
+    error.clear();
+    if (!ValidShotQualitySettings(duration, settings)) {
+        error = "invalid shot quality settings or source duration";
+        return false;
+    }
+    const std::filesystem::path destination(outputPath);
+    if (!CreateCacheDirectory(destination, error)) return false;
+
+    const size_t frameBytes = static_cast<size_t>(settings.analysis_width) *
+                              static_cast<size_t>(settings.analysis_height);
+    ShotQualityReport report;
+    report.media_id = mediaId;
+    report.has_global_motion = true;
+    report.samples_per_second = settings.samples_per_second;
+    report.analysis_width = settings.analysis_width;
+    report.analysis_height = settings.analysis_height;
+    std::vector<uint8_t> previousFrame;
+    const long double expectedFrames =
+        static_cast<long double>(duration.value) / duration.rate *
+        settings.samples_per_second;
+    if (!DecodeAnalysisPlanes(
+            inputPath, 0, 0, settings, context,
+            [&](int64_t index, const uint8_t* frame) {
+                report.samples.push_back(MeasurePlane(
+                    previousFrame.empty() ? nullptr : previousFrame.data(),
+                    frame, index, settings));
+                previousFrame.assign(frame, frame + frameBytes);
+            },
+            [&](int64_t emitted) {
+                context.SetProgress(
+                    expectedFrames <= 0.0L
+                        ? 0.0
+                        : static_cast<double>(emitted / expectedFrames),
+                    "Analyse image");
+            },
+            error)) {
+        return false;
+    }
+    if (report.samples.empty()) {
+        error = "video stream produced no analysis samples";
+        return false;
+    }
+    // RT3 -- a whole analysis covers the source to its end, and replaces a
+    // partial one.
+    report.complete = true;
+    report.end_sample = static_cast<int64_t>(report.samples.size());
+    ComputeMedians(report);
+    return PublishShotQuality(report, destination, error);
+}
+
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. Input seeking (-ss before -i)
+// shifts every timestamp by the time sought, which is a grid time, so the
+// `fps` filter assigns each source frame to the same grid sample as in a
+// whole pass: checked byte for byte on the analysis planes of H.264
+// fixtures at 25 and 29.97 i/s, one with a start offset of 0.137 s, seeking
+// to 0.5, 2.25, 3.75, 7.5 and 9.5 s. Each stretch is decoded from the
+// sample before it, so its first sample carries its change metrics too.
+bool GenerateShotQualityRanges(const std::string& inputPath,
+                               const std::string& outputPath,
+                               const std::string& mediaId,
+                               const RationalTime& duration,
+                               const std::vector<ShotQualityRange>& ranges,
+                               const ShotQualitySettings& settings,
+                               MediaTaskContext& context, std::string& error,
+                               ShotQualityRangeOutcome* outcome) {
+    error.clear();
+    if (outcome != nullptr) *outcome = ShotQualityRangeOutcome{};
+    if (!ValidShotQualitySettings(duration, settings)) {
+        error = "invalid shot quality settings or source duration";
+        return false;
+    }
+    if (ranges.empty()) {
+        error = "no range to analyse";
+        return false;
+    }
+    const std::filesystem::path destination(outputPath);
+    if (!CreateCacheDirectory(destination, error)) return false;
+
+    // What the cache holds already, when it is on the same grid.
+    ShotQualityReport report;
+    const ShotQualityCacheRead read = ReadShotQualityCache(outputPath, report);
+    const bool reusable =
+        read.state == ShotQualityCacheState::Loaded &&
+        report.media_id == mediaId && report.has_global_motion &&
+        report.samples_per_second == settings.samples_per_second &&
+        report.analysis_width == settings.analysis_width &&
+        report.analysis_height == settings.analysis_height;
+    if (!reusable) {
+        report = ShotQualityReport{};
+        report.media_id = mediaId;
+        report.has_global_motion = true;
+        report.samples_per_second = settings.samples_per_second;
+        report.analysis_width = settings.analysis_width;
+        report.analysis_height = settings.analysis_height;
+        report.complete = false;
+    }
+    const int64_t last = ShotQualityLastSample(report, duration);
+    std::vector<ShotQualitySpan> wanted;
+    for (size_t index = 0; index < ranges.size(); ++index) {
+        const ShotQualityRange& range = ranges[index];
+        if (range.source_in.rate <= 0 || range.duration.rate <= 0 ||
+            range.source_in.value < 0 || range.duration.value <= 0) {
+            error = "range " + std::to_string(index) +
+                    " needs a source_in at or after zero and a duration "
+                    "longer than zero";
+            return false;
+        }
+        if (!(range.source_in < duration)) {
+            error = "range " + std::to_string(index) +
+                    " starts at or past the end of the media";
+            return false;
+        }
+        wanted.push_back(ShotQualityGridSpan(
+            range.source_in, range.source_in.add(range.duration),
+            settings.samples_per_second, last));
+    }
+    wanted = JoinSpans(std::move(wanted));
+    std::vector<ShotQualitySpan> missing;
+    std::vector<ShotQualitySpan> covered;
+    SplitSpans(wanted, ShotQualityCoverage(report), missing, covered);
+    if (outcome != nullptr) {
+        outcome->decoded = missing;
+        outcome->already_measured = covered;
+    }
+    if (missing.empty()) {
+        context.SetProgress(1.0, "Analyse image");
+        return true;
+    }
+
+    int64_t total = 0;
+    for (const ShotQualitySpan& span : missing)
+        total += span.end - span.first + (span.first > 0 ? 1 : 0);
+    int64_t done = 0;
+    const size_t frameBytes = static_cast<size_t>(settings.analysis_width) *
+                              static_cast<size_t>(settings.analysis_height);
+    std::map<int64_t, ShotQualitySample> merged;
+    for (const ShotQualitySample& sample : report.samples)
+        merged[ShotQualitySampleIndex(report, sample)] = sample;
+    int64_t endSample = report.end_sample;
+    for (const ShotQualitySpan& span : missing) {
+        const int64_t from = span.first > 0 ? span.first - 1 : 0;
+        const int64_t frames = span.end - from;
+        std::vector<uint8_t> previousFrame;
+        int64_t emitted = 0;
+        if (!DecodeAnalysisPlanes(
+                inputPath, from, frames, settings, context,
+                [&](int64_t index, const uint8_t* frame) {
+                    ++emitted;
+                    if (index >= span.first) {
+                        merged[index] = MeasurePlane(previousFrame.empty()
+                                                         ? nullptr
+                                                         : previousFrame.data(),
+                                                     frame, index, settings);
+                    }
+                    previousFrame.assign(frame, frame + frameBytes);
+                },
+                [&](int64_t count) {
+                    context.SetProgress(static_cast<double>(done + count) /
+                                            static_cast<double>(total),
+                                        "Analyse image");
+                },
+                error)) {
+            return false;
+        }
+        done += frames;
+        // Fewer planes than asked: the media ended inside the stretch.
+        if (emitted < frames) endSample = from + emitted;
+    }
+    report.samples.clear();
+    report.coverage.clear();
+    for (const auto& [index, sample] : merged) {
+        if (endSample > 0 && index >= endSample) break;
+        if (!report.coverage.empty() && report.coverage.back().end == index) {
+            ++report.coverage.back().end;
+        } else {
+            report.coverage.push_back({index, index + 1});
+        }
+        report.samples.push_back(sample);
+    }
+    if (report.samples.empty()) {
+        error = "video stream produced no analysis samples in the ranges";
+        return false;
+    }
+    report.end_sample = endSample;
+    // Measured from its first sample to its last: that is a whole analysis.
+    report.complete = report.end_sample > 0 && report.coverage.size() == 1 &&
+                      report.coverage.front().first == 0 &&
+                      report.coverage.front().end == report.end_sample;
+    if (report.complete) report.coverage.clear();
+    ComputeMedians(report);
+    return PublishShotQuality(report, destination, error);
+}
+
+bool PlanTimelineShotQualityRanges(const Document& document,
+                                   const RationalTime& margin,
+                                   std::vector<ShotQualityMediaRanges>& plan,
+                                   std::string& error) {
+    plan.clear();
+    error.clear();
+    if (margin.rate <= 0 || margin.value < 0) {
+        error = "the margin must be a non-negative time";
+        return false;
+    }
+    // The extents the isolated-frame scan reads, without its context
+    // frames: the margin below is this analysis's own.
+    IsolatedFrameScanSettings settings;
+    settings.context_frames = 0;
+    std::vector<IsolatedFrameScanTarget> targets;
+    if (!PlanIsolatedFrameScan(document, settings, targets, error))
+        return false;
+    for (const IsolatedFrameScanTarget& target : targets) {
+        ShotQualityMediaRanges media;
+        media.media_id = target.media_id;
+        for (const SourceFrameSpan& span : target.spans) {
+            RationalTime in{span.first_frame * target.rate.den,
+                            target.rate.num};
+            RationalTime end{span.end_frame * target.rate.den, target.rate.num};
+            in = in.sub(margin);
+            if (in < RationalTime{}) in = RationalTime{};
+            end = end.add(margin);
+            if (target.duration.value > 0 && target.duration < end)
+                end = target.duration;
+            if (end <= in) continue;
+            media.ranges.push_back({in, end.sub(in)});
+        }
+        if (!media.ranges.empty()) plan.push_back(std::move(media));
     }
     return true;
 }
@@ -1255,6 +1737,12 @@ std::string DescribeShotQualityForAgent(
             entry.Set("motion_peak", Value::MakeInt(summary.motion_peak));
             entry.Set("source_median_motion",
                       Value::MakeInt(summary.source_median_motion));
+            // RT3 -- a clip a partial analysis covers in part is graded on
+            // what was measured, and says how much was not.
+            if (summary.unmeasured_samples > 0) {
+                entry.Set("unmeasured_samples",
+                          Value::MakeInt(summary.unmeasured_samples));
+            }
             // ITW6 -- the camera itself, in absolute terms, beside the
             // relative change above: px/s at 1080 width and zoom per second.
             const ShotQualityReport& report = found->second;
@@ -1311,6 +1799,21 @@ std::string DescribeShotQualityForAgent(
         item.Set("median_motion", Value::MakeInt(report.median_motion));
         item.Set("median_histogram_distance",
                  Value::MakeInt(report.median_histogram_distance));
+        // RT3 -- what was measured: the whole source, or these stretches,
+        // from their first sample to their last, in source time; the medians
+        // and the shots are theirs only.
+        item.Set("complete", Value::MakeBool(report.complete));
+        if (!report.complete) {
+            Value measured = Value::MakeArray();
+            const auto rate = static_cast<int32_t>(report.samples_per_second);
+            for (const ShotQualitySpan& span : report.coverage) {
+                Value stretch = Value::MakeObject();
+                stretch.Set("start", TimeValue({span.first, rate}));
+                stretch.Set("end", TimeValue({span.end - 1, rate}));
+                measured.Push(std::move(stretch));
+            }
+            item.Set("measured", std::move(measured));
+        }
         Value shotList = Value::MakeArray();
         for (const SourceShot& shot : DetectSourceShots(report, segmentation)) {
             Value described = Value::MakeObject();

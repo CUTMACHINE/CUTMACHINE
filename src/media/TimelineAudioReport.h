@@ -67,6 +67,9 @@ struct TimelineAudioReport {
     int64_t windows = 0;
     int64_t unmeasured_windows = 0;
     std::vector<Ulid> sources_without_floor;
+    // REM2 -- included in level measurements; their composed sound has no
+    // source-level speech floor, so pacing inside them remains unmeasured.
+    std::vector<Ulid> motion_clips_without_floor;
 };
 
 // `floors` maps source ids to their speech onset analysis; the noise floor

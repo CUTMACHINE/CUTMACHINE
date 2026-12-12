@@ -74,6 +74,30 @@ NSSlider* CMMakeStyledSlider(double minValue, double maxValue, id target,
 
 @end
 
+// CH9 -- docs/roadmap/CHARTE-2026-11.md, then every number field of the
+// window (the author, 22 November 2026). A number field dragged across, left to
+// lower and right to raise (NumberScrub.h), as in Resolve's Inspector. A
+// press that does not travel ui::scrub::kThresholdPoints is a click, and
+// types in the field, its text selected. While it drags, the pointer is
+// hidden and held where the press began, so the value never jumps at the
+// screen's edge; Escape cancels.
+//
+// Its owner decides what a drag does. `scrubBegan` answers NO when the
+// field takes none; `scrubMoved` gets each event's travel in points,
+// rightward positive, with the modifiers held then; `scrubEnded` the
+// release, or the cancellation. Without `scrubBegan` it is a plain text
+// field.
+@interface CMScrubNumberField : NSTextField
+@property(nonatomic, copy) BOOL (^scrubBegan)(void);
+@property(nonatomic, copy) void (^scrubMoved)
+    (double deltaPoints, BOOL fine, BOOL coarse);
+@property(nonatomic, copy) void (^scrubEnded)(BOOL cancelled);
+// Whether a drag is on: its owner leaves the text alone meanwhile. NO
+// again by the time `scrubEnded` runs, so that the refresh a commit causes
+// writes the field.
+@property(nonatomic, readonly) BOOL scrubbing;
+@end
+
 #ifdef __cplusplus
 #include <cstdint>
 #include <string>

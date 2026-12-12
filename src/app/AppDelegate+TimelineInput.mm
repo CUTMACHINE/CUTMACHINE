@@ -138,15 +138,25 @@
 
 - (NSDragOperation)timelineDragEffectId:(NSString*)effectId
                             atViewPoint:(NSPoint)point {
-    const ui::effects::DropTarget target = [self effectDropTargetForId:effectId
-                                                           atViewPoint:point];
+    ui::effects::DropTarget target = [self effectDropTargetForId:effectId
+                                                     atViewPoint:point];
+    // IE1 -- docs/roadmap/INSPECTEUR-2026-11.md. What the drop will do, or
+    // why not, said while the pointer hovers; only a target the drop takes
+    // is highlighted.
+    const ui::effects::Effect* effect =
+        ui::effects::FindEffect(effectId.UTF8String ?: "");
+    const ui::effects::DropPreview preview =
+        effect != nullptr
+            ? ui::effects::PreviewDrop(self.state->document, *effect, target)
+            : ui::effects::DropPreview{false, target.refusal};
+    if (!preview.accepted) {
+        target.valid = false;
+        target.refusal = preview.line;
+    }
     self.state->effectDropTarget = target;
     self.state->overlayDirty = true;
-    if (!target.valid) {
-        self.infoLabel.stringValue = CMStringFromUtf8(target.refusal);
-        return NSDragOperationNone;
-    }
-    return NSDragOperationCopy;
+    self.infoLabel.stringValue = CMStringFromUtf8(preview.line);
+    return preview.accepted ? NSDragOperationCopy : NSDragOperationNone;
 }
 
 - (void)timelineEffectDragEnded {
@@ -391,6 +401,7 @@
     self.state->duplicateDragClipboard.clear();
     self.state->zoomBarDrag.reset();
     self.state->fadeDrag.reset();
+    self.state->gainDrag.reset();
     const NSPoint point = [self timelinePointForEvent:event];
     const double timelineHeight = [self timelineHeight];
     if (point.y < 0.0 || point.y > timelineHeight) return;
@@ -408,6 +419,7 @@
         (target.kind == TimelinePointerTargetKind::ClipBody ||
          target.kind == TimelinePointerTargetKind::None ||
          target.kind == TimelinePointerTargetKind::FadeHandle ||
+         target.kind == TimelinePointerTargetKind::GainLine ||
          (target.kind == TimelinePointerTargetKind::ClipEdge &&
           !self.state->pressShift)))
         [self leaveTrimMode];
@@ -550,6 +562,19 @@
         self.state->overlayDirty = true;
         return;
     }
+    // Out of lot -- the author, 4 December 2026. The gain line is taken hold of
+    // the same way: the selection stays, the line follows the pointer up
+    // and down until the release, one edit.
+    if (target.kind == TimelinePointerTargetKind::GainLine) {
+        [self setPlaybackDirection:0];
+        if (const std::optional<TimelineGainDrag> press = BeginTimelineGainDrag(
+                self.state->document, target.clip_id, point.y)) {
+            self.state->gainDrag = AppState::GainDrag{*press, std::nullopt};
+            [self showGainReadout:press->start];
+        }
+        self.state->overlayDirty = true;
+        return;
+    }
     const TimelineTool tool = [self effectiveTool];
     self.state->lassoCandidate = false;
     self.state->lassoDragging = false;
@@ -655,14 +680,13 @@
         [self showTrimStatus];
         return;
     }
-    if (tool == TimelineTool::Select &&
-        target.kind == TimelinePointerTargetKind::None &&
-        point.x >= self.state->viewport.header_width &&
-        !target.track_id.empty()) {
+    // Out of lot -- the author, 7 December 2026. Anywhere empty in the tracks'
+    // zone, the space under the last track included; the press leaves the
+    // playhead where it is (TimelinePointerTarget::lasso).
+    if (tool == TimelineTool::Select && target.lasso) {
         self.state->lassoCandidate = true;
         self.state->lassoStartX = self.state->lassoCurrentX = point.x;
         self.state->lassoStartY = self.state->lassoCurrentY = point.y;
-        self.state->lassoPlayhead = self.state->requestedPosition;
     }
     [self setPlaybackDirection:0];
     const bool optionGesture =
@@ -755,6 +779,22 @@
         self.state->overlayDirty = true;
         return;
     }
+    if (self.state->gainDrag) {
+        // Out of lot -- the author, 4 December 2026. The line follows the
+        // pointer, Option slower and to the tenth (TimelineView.h).
+        if (self.state->document.FindClip(
+                self.state->gainDrag->press.clip_id) == nullptr) {
+            self.state->gainDrag.reset();
+            self.state->overlayDirty = true;
+            return;
+        }
+        self.state->gainDrag->reached = UpdateTimelineGainDrag(
+            self.state->gainDrag->press, point.y,
+            (event.modifierFlags & NSEventModifierFlagOption) != 0);
+        [self showGainReadout:*self.state->gainDrag->reached];
+        self.state->overlayDirty = true;
+        return;
+    }
     if (self.state->markerStretch) {
         // D6 -- the span follows the pointer, on whole frames; the policy
         // (which side, a point again on the anchor) is TimelineView.h's.
@@ -822,9 +862,6 @@
         if (!self.state->lassoDragging && std::hypot(deltaX, deltaY) >= 4.0) {
             self.state->lassoDragging = true;
             self.state->scrubDragging = false;
-            // The press jumped the playhead to it before the gesture could
-            // tell a lasso from a scrub; selecting does not move it.
-            [self requestTimelinePosition:self.state->lassoPlayhead];
         }
         if (self.state->lassoDragging) {
             std::vector<Ulid> selected = LassoHitTestTimeline(
@@ -915,7 +952,8 @@
          hoverTool == TimelineTool::Trim) &&
                 (target.kind == TimelinePointerTargetKind::ClipBody ||
                  target.kind == TimelinePointerTargetKind::ClipEdge ||
-                 target.kind == TimelinePointerTargetKind::FadeHandle)
+                 target.kind == TimelinePointerTargetKind::FadeHandle ||
+                 target.kind == TimelinePointerTargetKind::GainLine)
             ? target.clip_id
             : Ulid{};
 
@@ -941,18 +979,25 @@
         previousHoveredControl != self.state->hoveredTrackControl ||
         previousHoveredMarker != self.state->hoveredMarkerId ||
         previousHoveredClip != self.state->hoveredClipId;
-    NSString* const fadeHint =
+    NSString* const handleHint =
         target.kind == TimelinePointerTargetKind::FadeHandle
             ? (target.edge == TimelineHitEdge::Head
                    ? @"FONDU D’ENTRÉE · glisser pour l’allonger ou le "
                      @"raccourcir"
                    : @"FONDU DE SORTIE · glisser pour l’allonger ou le "
                      @"raccourcir")
+        // Out of lot -- the author, 4 December 2026.
+        : target.kind == TimelinePointerTargetKind::GainLine
+            ? @"GAIN · glisser pour monter ou baisser le son (Option : plus "
+              @"fin)"
             : nil;
+    const bool gainLineHint =
+        target.kind == TimelinePointerTargetKind::GainLine;
     if ([self effectiveTool] == TimelineTool::Select) {
-        if (fadeHint != nil) {
-            [NSCursor.resizeLeftRightCursor set];
-            self.infoLabel.stringValue = fadeHint;
+        if (handleHint != nil) {
+            [(gainLineHint ? NSCursor.resizeUpDownCursor
+                           : NSCursor.resizeLeftRightCursor) set];
+            self.infoLabel.stringValue = handleHint;
         } else if (target.kind == TimelinePointerTargetKind::ClipEdge) {
             [[self edgeCursorFor:target] set];
             if (TimelineTrimModeStretches(target.trim_mode))
@@ -975,8 +1020,8 @@
         // FC4 -- the Trim tool: an edge ripples (Command rolls), the body
         // slips.
         // DEC40 -- its stretch ripples.
-        if (fadeHint != nil)
-            self.infoLabel.stringValue = fadeHint;
+        if (handleHint != nil)
+            self.infoLabel.stringValue = handleHint;
         else if (target.kind == TimelinePointerTargetKind::ClipEdge)
             self.infoLabel.stringValue =
                 TimelineTrimModeStretches(target.trim_mode)
@@ -996,8 +1041,9 @@
         // the double arrow on an edge, an open hand on the body that slips
         // the content, a pointing hand on the name bar that slides the clip
         // -- before the press, not only on the status line.
-        if (fadeHint != nil)
-            [NSCursor.resizeLeftRightCursor set];
+        if (handleHint != nil)
+            [(gainLineHint ? NSCursor.resizeUpDownCursor
+                           : NSCursor.resizeLeftRightCursor) set];
         else if (target.kind == TimelinePointerTargetKind::ClipBody)
             [(target.trim_mode == TimelineTrimMode::Slide
                   ? NSCursor.pointingHandCursor
@@ -1024,8 +1070,7 @@
     if (clip) {
         const RationalTime cut =
             self.state->viewport.XToTime(point.x, clip->duration.rate);
-        if (cut > clip->timeline_in &&
-            cut < clip->timeline_in.add(clip->duration)) {
+        if (ui::menu_rules::CutsInside(*clip, cut)) {
             self.state->cutPreviewX = self.state->viewport.TimeToX(cut);
             const auto tracks =
                 TimelineTracksInDisplayOrder(self.state->document);
@@ -1082,6 +1127,35 @@
                          EditErrorName(error), message.c_str());
             self.infoLabel.stringValue =
                 [NSString stringWithFormat:@"Fondu refusé : %@",
+                                           CMStringFromUtf8(message)];
+        }
+        return;
+    }
+    if (self.state->gainDrag) {
+        // Out of lot -- the author, 4 December 2026. Released: the gain the
+        // line reached is one edit; a press that moved nothing changes nothing.
+        const AppState::GainDrag drag = *self.state->gainDrag;
+        self.state->gainDrag.reset();
+        self.state->overlayDirty = true;
+        if (!drag.reached) return;
+        const SetClipAudioOperation& reached = *drag.reached;
+        if (reached.gain_db.num == drag.press.start.gain_db.num &&
+            reached.gain_db.den == drag.press.start.gain_db.den)
+            return;
+        EditError error = EditError::None;
+        std::string message;
+        const RationalTime playhead = self.state->requestedPosition;
+        if ([self applyAndPersistTimelineOperation:Operation{reached}
+                                             error:error
+                                           message:message]) {
+            [self refreshTimelineAfterEditFromPosition:playhead];
+            [self updateSelectionInfo];
+            [self showGainReadout:reached];
+        } else {
+            std::fprintf(stderr, "Gain rejected (%s): %s\n",
+                         EditErrorName(error), message.c_str());
+            self.infoLabel.stringValue =
+                [NSString stringWithFormat:@"Gain refusé : %@",
                                            CMStringFromUtf8(message)];
         }
         return;
@@ -1398,12 +1472,24 @@
         [self menuToggleLinkedSelection:nil];
         return YES;
     }
+    if ([self event:event matchesShortcut:@"edit.cut"]) {
+        if (!event.isARepeat) [self menuCutTimelineClips:nil];
+        return YES;
+    }
+    if ([self event:event matchesShortcut:@"edit.cut.ripple"]) {
+        if (!event.isARepeat) [self menuRippleCutTimelineClips:nil];
+        return YES;
+    }
     if ([self event:event matchesShortcut:@"edit.copy"]) {
         [self menuCopyTimelineClips:nil];
         return YES;
     }
     if ([self event:event matchesShortcut:@"edit.paste"]) {
         [self menuPasteTimelineClips:nil];
+        return YES;
+    }
+    if ([self event:event matchesShortcut:@"edit.paste.attributes"]) {
+        if (!event.isARepeat) [self pasteClipAttributes:nil];
         return YES;
     }
     if ([self event:event matchesShortcut:@"transition.add"]) {
@@ -1638,6 +1724,7 @@
         self.state->interaction->CancelDrag();
         self.state->markerStretch.reset();
         self.state->fadeDrag.reset();
+        self.state->gainDrag.reset();
         self.state->navigationDragging = false;
         self.state->scrubDragging = false;
         self.state->editDragging = false;
@@ -1685,7 +1772,9 @@
             [typed undo];
         return YES;
     }
-    if (shift) return NO;
+    // Out of lot, 7 December 2026 -- Shift+Cmd+X cuts clips in ripple: a
+    // field being typed in has no use for it, and keeps it from the montage.
+    if (shift) return [key isEqualToString:@"x"];
     if ([key isEqualToString:@"c"])
         [text copy:nil];
     else if ([key isEqualToString:@"v"])
@@ -1762,6 +1851,18 @@
                                  key:@""]];
         [menu addItem:[self menuItem:@"Activer / désactiver le plan"
                               action:@selector(menuToggleClipsEnabled:)
+                                 key:@""]];
+        // IE8 (#384) -- as in Premiere's clip menu: copy the clip, paste
+        // its attributes on the selection.
+        [menu addItem:NSMenuItem.separatorItem];
+        [menu addItem:[self menuItem:@"Couper"
+                              action:@selector(menuCutTimelineClips:)
+                                 key:@""]];
+        [menu addItem:[self menuItem:@"Copier"
+                              action:@selector(menuCopyTimelineClips:)
+                                 key:@""]];
+        [menu addItem:[self menuItem:@"Coller les attributs…"
+                              action:@selector(pasteClipAttributes:)
                                  key:@""]];
         [menu addItem:NSMenuItem.separatorItem];
         [menu addItem:[self autoAlignMenuItem]];

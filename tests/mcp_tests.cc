@@ -13,12 +13,15 @@
 // against an in-memory backend instead of a project file.
 
 #include "CanonicalHash.h"
+#include "CaptionRender.h"
+#include "CaptionRenderer.h"
 #include "Cli.h"
 #include "Document.h"
 #include "EditLog.h"
 #include "IdResolver.h"
 #include "Ingest.h"
 #include "Json.h"
+#include "McpEndpoint.h"
 #include "McpLiveBackend.h"
 #include "McpProjectBackend.h"
 #include "McpServer.h"
@@ -41,7 +44,9 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -49,6 +54,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -289,7 +295,7 @@ void CheckChatTranscriptionParity(const std::filesystem::path& directory) {
     const McpToolCallOutcome liveCancelled =
         call(live, "transcribe_media", speechArguments);
     Check(routed.calls == 1 && routed.kind == MediaTaskKind::Transcription &&
-              routed.label == "Whisper 1 media",
+              routed.label == "Whisper 1 média",
           "the chat's transcription runs as a task of the app's manager");
     Check(
         !liveCancelled.ok && liveCancelled.message == "transcription cancelled",
@@ -703,7 +709,7 @@ void CheckChatIngestParity(const std::filesystem::path& directory) {
           "a bin the project does not have is refused, nothing read: " +
               unknownBin.error_name + " " + unknownBin.message);
     Check(routed.calls == 1 && routed.kind == MediaTaskKind::Probe &&
-              routed.label == "Import 3 files",
+              routed.label == "Import de 3 fichiers",
           "the window's ingest reads its files as a task of the editor's "
           "manager, named as the File menu's import names it: " +
               routed.label);
@@ -1919,6 +1925,35 @@ void CheckBackgroundTasksAndReplays(const std::filesystem::path& directory) {
               result != nullptr && result->Find("words") != nullptr &&
               stale != nullptr && !stale->AsBool(),
           "the result is read after the disconnect: " + handle.Dump());
+    // IA5 -- the longest wait is taken, and a finished task answers it at
+    // once; one second more is refused by the bound the schema states.
+    const std::string longest = std::to_string(kMcpTaskMaximumWaitSeconds);
+    const auto waitStarted = std::chrono::steady_clock::now();
+    handle = call(
+        "get_task",
+        "{\"task_id\":\"" + taskId + "\",\"wait_seconds\":" + longest + "}",
+        isError);
+    Check(!isError && text(handle, "state") == "succeeded" &&
+              std::chrono::steady_clock::now() - waitStarted <
+                  std::chrono::seconds(10),
+          "the longest wait on a finished task answers at once: " +
+              handle.Dump());
+    mcp_json::Value tooLong =
+        call("get_task",
+             "{\"task_id\":\"" + taskId + "\",\"wait_seconds\":" +
+                 std::to_string(kMcpTaskMaximumWaitSeconds + 1) + "}",
+             isError);
+    Check(isError && text(tooLong, "error") == "ValidationFailed" &&
+              text(tooLong, "detail").find("from 0 to " + longest) !=
+                  std::string::npos,
+          "a wait past the bound is refused, naming it: " + tooLong.Dump());
+    const McpToolRegistry catalog;
+    const McpTool* getTask = nullptr;
+    for (const McpTool& tool : catalog.Tools())
+        if (tool.name == "get_task") getTask = &tool;
+    Check(getTask != nullptr && getTask->input_schema_json.find(
+                                    "(0-" + longest + ",") != std::string::npos,
+          "get_task's schema states the bound the session applies");
     Check(runs.load() == 1,
           "the model ran once for the lost start and its "
           "replay");
@@ -2092,6 +2127,27 @@ void CheckBackgroundTasksAndReplays(const std::filesystem::path& directory) {
           "a request behind a silent connection is served after the idle "
           "timeout: " +
               std::to_string(waited.count()) + " ms");
+
+    // IA5 -- a long poll leaves the HTTP request loop available to cancel it.
+    release = false;
+    handle = call("transcribe_timeline", "{\"async\":true}", isError);
+    const std::string pollId = text(handle, "task_id");
+    const std::string pollBody =
+        body("get_task", "{\"task_id\":\"" + pollId + "\",\"wait_seconds\":5}");
+    std::string pollResponse;
+    std::thread polling([&] {
+        pollResponse = HttpBody(HttpPostJson(server.Port(), "/mcp", pollBody));
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    const auto cancelStart = std::chrono::steady_clock::now();
+    handle = call("cancel_task", "{\"task_id\":\"" + pollId + "\"}", isError);
+    Check(!isError && text(handle, "state") == "cancelled" &&
+              std::chrono::steady_clock::now() - cancelStart <
+                  std::chrono::seconds(2),
+          "HTTP cancellation does not wait for the five-second long poll");
+    polling.join();
+    Check(pollResponse.find("cancelled") != std::string::npos,
+          "the pending HTTP poll sees the cancellation: " + pollResponse);
 
     server.Stop();
     ::unsetenv("CUTMACHINE_WHISPER_MODEL");
@@ -2385,12 +2441,290 @@ void CheckBackgroundTaskSynonyms(const std::filesystem::path& directory) {
           "the refused call left no task behind: " + tasks.Dump());
 }
 
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. A speech task asked for while a
+// picture analysis of several rushes runs starts after the rush being
+// analysed, not after all of them; the analysis then goes on.
+void CheckSpeechBeforeNextPictureMedium(
+    const std::filesystem::path& directory) {
+    const Ulid first = "01K33000000000000000000021";
+    const Ulid second = "01K33000000000000000000022";
+    const auto videoRush = [](const Ulid& id, const std::string& file) {
+        LibraryMedia media;
+        media.id = id;
+        media.path = file;
+        media.filename = file;
+        media.codec = "h264";
+        media.width = 160;
+        media.height = 90;
+        media.orientation = "landscape";
+        media.rate = {25, 1};
+        media.duration = {50, 25};
+        media.has_audio = true;
+        media.audio_rate = 48000;
+        media.audio_channels = 1;
+        return media;
+    };
+    Document document;
+    document.sequence.id = "01K33000000000000000000023";
+    document.sources = {{first, "a.mp4", {25, 1}, {50, 25}},
+                        {second, "b.mp4", {25, 1}, {50, 25}}};
+    document.library = {videoRush(first, "a.mp4"), videoRush(second, "b.mp4")};
+    std::string path;
+    std::string error;
+    Check(CreatePortableProject(
+              (directory / "SpeechFirst.cutmachine-project").string(),
+              Project::FromDocument(document, "Parole d'abord"), path, error),
+          "speech-first fixture package saves: " + error);
+
+    std::mutex orderMutex;
+    std::vector<std::string> order;
+    std::atomic<int> pictureRuns{0};
+    std::atomic<bool> releaseFirst{false};
+    McpProjectBackend backend(path);
+    McpServer server(backend);
+    server.Session().SetMediaWorkDecorator([&](MediaTaskKind kind,
+                                               const std::string&,
+                                               MediaTaskManager::Work) {
+        return MediaTaskManager::Work([&, kind](MediaTaskContext& context,
+                                                std::string& taskError) {
+            const bool picture = kind == MediaTaskKind::ShotQuality;
+            {
+                std::lock_guard<std::mutex> lock(orderMutex);
+                order.push_back(picture ? "picture" : "speech");
+            }
+            if (picture && ++pictureRuns == 1) {
+                while (!releaseFirst.load()) {
+                    if (context.Cancelled()) {
+                        taskError = "analysis cancelled";
+                        return false;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+            }
+            return true;
+        });
+    });
+    int requestId = 760;
+    const auto call = [&](const std::string& tool,
+                          const std::string& arguments) {
+        std::string response;
+        server.HandleJsonRpc(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(++requestId) +
+                ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool +
+                "\",\"arguments\":" + arguments + "}}",
+            response);
+        mcp_json::Value parsed;
+        mcp_json::Value payload;
+        std::string failure;
+        if (!mcp_json::Value::Parse(response, parsed, failure) ||
+            parsed.Find("result") == nullptr)
+            return payload;
+        mcp_json::Value::Parse(parsed.Find("result")
+                                   ->Find("content")
+                                   ->AsArray()[0]
+                                   .Find("text")
+                                   ->AsString(),
+                               payload, failure);
+        return payload;
+    };
+    const auto text = [](const mcp_json::Value& value, const std::string& key) {
+        const mcp_json::Value* field = value.Find(key);
+        return field != nullptr && field->IsString() ? field->AsString()
+                                                     : std::string();
+    };
+
+    const std::string picture = text(
+        call("analyze_shot_quality", R"({"media_ids":[")" + first + R"(",")" +
+                                         second + R"("],"async":true})"),
+        "task_id");
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (pictureRuns.load() < 1 &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const std::string speech =
+        text(call("analyze_speech_onset",
+                  R"({"media_id":")" + first + R"(","async":true})"),
+             "task_id");
+    Check(!picture.empty() && !speech.empty() && pictureRuns.load() == 1,
+          "the picture analysis runs its first rush, the speech task waits");
+    releaseFirst = true;
+    const mcp_json::Value pictureDone = call(
+        "get_task", R"({"task_id":")" + picture + R"(","wait_seconds":5})");
+    const mcp_json::Value speechDone =
+        call("get_task", R"({"task_id":")" + speech + R"(","wait_seconds":5})");
+    std::vector<std::string> seen;
+    {
+        std::lock_guard<std::mutex> lock(orderMutex);
+        seen = order;
+    }
+    // The stand-in work writes no onset cache, so the speech command fails
+    // once its work is done: what matters is that it ran, and when.
+    Check(text(pictureDone, "state") == "succeeded" &&
+              (text(speechDone, "state") == "succeeded" ||
+               text(speechDone, "state") == "failed"),
+          "both tasks end, the analysis succeeding: " + pictureDone.Dump() +
+              " / " + speechDone.Dump());
+    Check(seen == std::vector<std::string>{"picture", "speech", "picture"},
+          "the speech task ran between the two rushes of the picture "
+          "analysis, got " +
+              std::to_string(seen.size()) + " steps");
+}
+
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. analyze_shot_quality over parts
+// of rushes: ranges, or what a timeline's pictures read. The media work is
+// a stand-in, so what is checked is what the tool asks for and refuses.
+void CheckShotQualityPartsOverMcp(const std::filesystem::path& directory) {
+    const Ulid first = "01K33000000000000000000031";
+    const Ulid second = "01K33000000000000000000032";
+    const Ulid sequence = "01K33000000000000000000033";
+    const auto videoRush = [](const Ulid& id, const std::string& file) {
+        LibraryMedia media;
+        media.id = id;
+        media.path = file;
+        media.filename = file;
+        media.codec = "h264";
+        media.width = 160;
+        media.height = 90;
+        media.orientation = "landscape";
+        media.rate = {25, 1};
+        media.duration = {50, 25};
+        return media;
+    };
+    Document document;
+    document.sequence.id = sequence;
+    document.sequence.frame_rate = {25, 1};
+    document.sources = {{first, "a.mp4", {25, 1}, {50, 25}},
+                        {second, "b.mp4", {25, 1}, {50, 25}}};
+    document.library = {videoRush(first, "a.mp4"), videoRush(second, "b.mp4")};
+    document.sequence.tracks = {
+        {"01K33000000000000000000034",
+         "video",
+         0,
+         {{"01K33000000000000000000035", first, {10, 25}, {25, 25}, {0, 25}}}}};
+    std::string path;
+    std::string error;
+    Check(CreatePortableProject(
+              (directory / "Parts.cutmachine-project").string(),
+              Project::FromDocument(document, "Parties"), path, error),
+          "parts fixture package saves: " + error);
+
+    std::atomic<int> runs{0};
+    McpProjectBackend backend(path);
+    McpServer server(backend);
+    server.Session().SetMediaWorkDecorator(
+        [&](MediaTaskKind, const std::string&, MediaTaskManager::Work) {
+            return MediaTaskManager::Work([&](MediaTaskContext&, std::string&) {
+                ++runs;
+                return true;
+            });
+        });
+    int requestId = 780;
+    const auto call = [&](const std::string& tool, const std::string& arguments,
+                          bool& isError) {
+        std::string response;
+        server.HandleJsonRpc(
+            "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(++requestId) +
+                ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool +
+                "\",\"arguments\":" + arguments + "}}",
+            response);
+        mcp_json::Value parsed;
+        mcp_json::Value payload;
+        std::string failure;
+        isError = true;
+        if (!mcp_json::Value::Parse(response, parsed, failure) ||
+            parsed.Find("result") == nullptr)
+            return payload;
+        const mcp_json::Value* result = parsed.Find("result");
+        const mcp_json::Value* flag = result->Find("isError");
+        isError = flag == nullptr || flag->AsBool();
+        mcp_json::Value::Parse(
+            result->Find("content")->AsArray()[0].Find("text")->AsString(),
+            payload, failure);
+        return payload;
+    };
+    const auto text = [](const mcp_json::Value& value, const std::string& key) {
+        const mcp_json::Value* field = value.Find(key);
+        return field != nullptr && field->IsString() ? field->AsString()
+                                                     : std::string();
+    };
+    const std::string range =
+        R"({"media_id":")" + first +
+        R"(","source_in":{"value":10,"rate":25},"duration":{"value":5,"rate":25}})";
+
+    bool isError = false;
+    mcp_json::Value refused = call(
+        "analyze_shot_quality",
+        R"({"media_id":")" + first + R"(","ranges":[)" + range + "]}", isError);
+    Check(isError && text(refused, "error") == "ValidationFailed" &&
+              text(refused, "detail").find("not both") != std::string::npos,
+          "whole media and parts are not asked for in one call: " +
+              refused.Dump());
+    refused =
+        call("analyze_shot_quality",
+             R"({"ranges":[)" + range + R"(],"margin":{"value":1,"rate":1}})",
+             isError);
+    Check(isError &&
+              text(refused, "detail").find("timeline_id") != std::string::npos,
+          "a margin widens a timeline's ranges only: " + refused.Dump());
+    refused = call("analyze_shot_quality",
+                   R"({"timeline_id":"01K330000000000000000000ZZ"})", isError);
+    Check(isError && text(refused, "error") == "UnknownSequence",
+          "an unknown timeline is named: " + refused.Dump());
+    refused = call(
+        "analyze_shot_quality",
+        R"({"ranges":[{"media_id":")" + first +
+            R"(","source_in":{"value":40,"rate":25},"duration":{"value":20,"rate":25}}]})",
+        isError);
+    Check(
+        isError &&
+            text(refused, "detail").find("past the end") != std::string::npos &&
+            runs.load() == 0,
+        "a range past the rush's end is refused before any decode: " +
+            refused.Dump());
+
+    const auto finished = [&](const std::string& arguments) {
+        bool failed = false;
+        const std::string taskId =
+            text(call("analyze_shot_quality", arguments, failed), "task_id");
+        return call("get_task",
+                    R"({"task_id":")" + taskId + R"(","wait_seconds":5})",
+                    failed);
+    };
+    const mcp_json::Value timeline =
+        finished(R"({"timeline_id":")" + sequence + R"(","async":true})");
+    const mcp_json::Value* result = timeline.Find("result");
+    const mcp_json::Value* results =
+        result != nullptr ? result->Find("results") : nullptr;
+    Check(text(timeline, "state") == "succeeded" && results != nullptr &&
+              results->AsArray().size() == 1 &&
+              text(results->AsArray()[0], "media_id") == first &&
+              runs.load() == 1,
+          "a timeline's parts are analysed rush by rush, the rush its clip "
+          "reads only: " +
+              timeline.Dump());
+    const mcp_json::Value ranges = finished(
+        R"({"ranges":[)" + range + R"(,{"media_id":")" + second +
+        R"(","source_in":{"value":0,"rate":25},"duration":{"value":25,"rate":25}}],"async":true})");
+    result = ranges.Find("result");
+    int64_t analyzed = 0;
+    Check(text(ranges, "state") == "succeeded" && result != nullptr &&
+              result->Find("analyzed") != nullptr &&
+              result->Find("analyzed")->AsInt64(analyzed) && analyzed == 2 &&
+              runs.load() == 3,
+          "ranges of two rushes answer as a batch: " + ranges.Dump());
+}
+
 // PRD16 -- ROADMAP.md. A stand-in for FFmpeg, for a test that names it in
 // CUTMACHINE_FFMPEG: an export is the call that asks for -progress, and a
 // capability probe goes unanswered, which refuses nothing. It writes the
 // partial file Exporter::Run hands it, reports a frame count as FFmpeg's
 // -progress does, and holds while `hold` exists -- so the kill of a running
 // encoder and the removal of its partial file are the exporter's own.
+//
+// HEADLESS-2026-10 H8 -- written, it is launched once, untimed, before the
+// test asks anything of it: an antivirus that scans an executable at its
+// first launch can hold that launch longer than the test waits for frames.
 std::filesystem::path WriteFfmpegStandIn(const std::filesystem::path& script,
                                          const std::filesystem::path& hold) {
     std::ofstream(script)
@@ -2410,6 +2744,11 @@ std::filesystem::path WriteFfmpegStandIn(const std::filesystem::path& script,
                                  std::filesystem::perms::owner_all |
                                      std::filesystem::perms::group_read |
                                      std::filesystem::perms::others_read);
+    // Not an export, so it exits 1 at once: what matters is that it ran.
+    process::Request prime;
+    prime.arguments = {script.string(), "-version"};
+    Check(process::Run(prime).Started(),
+          "the FFmpeg stand-in starts: " + script.string());
     return script;
 }
 
@@ -2880,6 +3219,520 @@ void CheckBackgroundExports(const std::filesystem::path& directory) {
               legibility.Dump());
     ::unsetenv("CUTMACHINE_FFMPEG");
     server.Stop();
+}
+
+// #423 -- a client of a stdio transport, in process: `serve`
+// (McpServer::ServeStdio, or the relay in front of the app) on a thread,
+// fed and read through two pipes.
+class PipeClient {
+public:
+    explicit PipeClient(std::function<int(std::FILE*, std::FILE*)> serve) {
+        int toServer[2];
+        int fromServer[2];
+        if (::pipe(toServer) != 0 || ::pipe(fromServer) != 0) std::abort();
+        to_server_ = toServer[1];
+        from_server_ = fromServer[0];
+        std::FILE* serverIn = ::fdopen(toServer[0], "r");
+        std::FILE* serverOut = ::fdopen(fromServer[1], "w");
+        thread_ =
+            std::thread([serve = std::move(serve), serverIn, serverOut, this] {
+                status_ = serve(serverIn, serverOut);
+                std::fclose(serverIn);
+                std::fclose(serverOut);
+            });
+    }
+    ~PipeClient() { Close(); }
+    PipeClient(const PipeClient&) = delete;
+    PipeClient& operator=(const PipeClient&) = delete;
+
+    void Send(const std::string& line) {
+        const std::string text = line + "\n";
+        size_t written = 0;
+        while (written < text.size()) {
+            const ssize_t sent = ::write(to_server_, text.data() + written,
+                                         text.size() - written);
+            if (sent <= 0) return;
+            written += static_cast<size_t>(sent);
+        }
+    }
+    // The next line the server writes; empty when none comes within
+    // `seconds`.
+    std::string Receive(int seconds = 30) {
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+        for (;;) {
+            const size_t end = buffer_.find('\n');
+            if (end != std::string::npos) {
+                std::string line = buffer_.substr(0, end);
+                buffer_.erase(0, end + 1);
+                return line;
+            }
+            const auto left =
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    deadline - std::chrono::steady_clock::now());
+            if (left.count() <= 0) return {};
+            pollfd watched{from_server_, POLLIN, 0};
+            if (::poll(&watched, 1, static_cast<int>(left.count())) <= 0)
+                continue;
+            char chunk[65536];
+            const ssize_t received = ::read(from_server_, chunk, sizeof chunk);
+            if (received <= 0) return {};
+            buffer_.append(chunk, static_cast<size_t>(received));
+        }
+    }
+    int Close() {
+        if (to_server_ >= 0) {
+            ::close(to_server_);
+            to_server_ = -1;
+        }
+        if (thread_.joinable()) thread_.join();
+        if (from_server_ >= 0) {
+            ::close(from_server_);
+            from_server_ = -1;
+        }
+        return status_;
+    }
+
+private:
+    int to_server_ = -1;
+    int from_server_ = -1;
+    std::string buffer_;
+    std::thread thread_;
+    int status_ = -1;
+};
+
+// #423 -- the checks that render frames for minutes, as background tasks,
+// over the real project backend and HTTP. A real run first: the task's
+// answer is the synchronous call's, and get_task said how far it went. Then
+// FFmpeg is stood in for (WriteFfmpegStandIn) so that the cartons' render
+// holds: get_task names the measure that runs, an edit meanwhile marks the
+// report stale, and cancel_task stops the check and the FFmpeg it runs.
+void CheckBackgroundChecks(const std::filesystem::path& directory) {
+    const CaptionRenderer* previousRenderer = CurrentCaptionRenderer();
+    InstallCaptionRenderer();
+    const std::filesystem::path folder = directory / "Checks";
+    std::filesystem::create_directories(folder);
+    const Ulid rush = "01K34100000000000000000001";
+    LibraryMedia media;
+    media.id = rush;
+    media.path = "rush.mp4";
+    media.filename = "rush.mp4";
+    media.codec = "h264";
+    media.width = 320;
+    media.height = 180;
+    media.rate = {25, 1};
+    media.duration = {50, 25};
+    media.orientation = "landscape";
+    Document document;
+    document.sequence.id = "01K34100000000000000000002";
+    document.sequence.name = "Contrôle";
+    document.sequence.width = 320;
+    document.sequence.height = 180;
+    document.sequence.frame_rate = {25, 1};
+    document.library = {media};
+    document.sources = {{rush, "rush.mp4", {25, 1}, {50, 25}}};
+    const Ulid clip = "01K34100000000000000000004";
+    CaptionStyle style;
+    style.font_size = 24;
+    document.sequence.caption_styles = {style};
+    std::vector<DocumentClip> cartons;
+    for (int index = 0; index < 3; ++index) {
+        DocumentClip carton;
+        carton.id = "01K3410000000000000000001" + std::to_string(index);
+        carton.timeline_in = {index * 15, 25};
+        carton.duration = {12, 25};
+        carton.include_audio = false;
+        carton.caption_group_id = style.id;
+        carton.caption_text = "CARTON " + std::to_string(index + 1);
+        cartons.push_back(carton);
+    }
+    document.sequence.tracks = {
+        {"01K34100000000000000000003",
+         "video",
+         0,
+         {{clip, rush, {0, 25}, {50, 25}, {0, 25}}}},
+        {"01K34100000000000000000005", "caption", 1, cartons}};
+    std::string path;
+    std::string error;
+    Check(CreatePortableProject(
+              (folder / "Controle.cutmachine-project").string(),
+              Project::FromDocument(document, "Contrôle"), path, error),
+          "check fixture package saves: " + error);
+    const std::filesystem::path package =
+        std::filesystem::path(path).parent_path();
+    const std::string generate =
+        std::string("'") + FFMPEG_EXECUTABLE +
+        "' -hide_banner -loglevel error "
+        "-f lavfi -i 'testsrc2=size=320x180:rate=25:duration=2' "
+        "-c:v libx264 -pix_fmt yuv420p -y '" +
+        (package / "rush.mp4").string() + "'";
+    Check(std::system(generate.c_str()) == 0, "FFmpeg generates the rush");
+
+    McpProjectBackend backend(path);
+    McpServer server(backend);
+    Check(server.Start(0, error), "check task server starts: " + error);
+    int requestId = 2600;
+    const auto call = [&](const std::string& tool, const std::string& arguments,
+                          bool& isError) {
+        mcp_json::Value response;
+        mcp_json::Value payload;
+        std::string failure;
+        isError = true;
+        const std::string body =
+            "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(++requestId) +
+            ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool +
+            "\",\"arguments\":" + arguments + "}}";
+        if (!mcp_json::Value::Parse(
+                HttpBody(HttpPostJson(server.Port(), "/mcp", body)), response,
+                failure) ||
+            response.Find("result") == nullptr)
+            return payload;
+        const mcp_json::Value* result = response.Find("result");
+        const mcp_json::Value* flag = result->Find("isError");
+        isError = flag == nullptr || flag->AsBool();
+        const mcp_json::Value* content = result->Find("content");
+        if (content != nullptr && content->IsArray() &&
+            !content->AsArray().empty())
+            mcp_json::Value::Parse(
+                content->AsArray()[0].Find("text")->AsString(), payload,
+                failure);
+        return payload;
+    };
+    const auto text = [](const mcp_json::Value& value, const std::string& key) {
+        const mcp_json::Value* field = value.Find(key);
+        return field != nullptr && field->IsString() ? field->AsString()
+                                                     : std::string();
+    };
+    const auto waitFor = [](const std::function<bool()>& condition) {
+        for (int attempt = 0; attempt < 2000 && !condition(); ++attempt)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return condition();
+    };
+    const auto member = [](const mcp_json::Value& value,
+                           const std::string& key) {
+        const mcp_json::Value* field = value.Find(key);
+        return field != nullptr ? field->Dump() : std::string();
+    };
+    const std::string timeline = document.sequence.id;
+    bool isError = true;
+
+    // ---- refused before anything is queued, as the tools refuse ----
+    mcp_json::Value refused =
+        call("check_caption_legibility", R"({"async":true})", isError);
+    Check(isError && text(refused, "error") == "ValidationFailed" &&
+              text(refused, "detail").find("(" + timeline + ")") !=
+                  std::string::npos,
+          "a background carton check naming no timeline is refused with the "
+          "timelines there are: " +
+              refused.Dump());
+    refused = call("check_timeline",
+                   R"({"timeline_id":"01K34100000000000000000099",)"
+                   R"("async":true})",
+                   isError);
+    Check(isError && text(refused, "error") == "UnknownSequence",
+          "a background check of a timeline the project lacks is refused: " +
+              refused.Dump());
+
+    // ---- a real run: the task answers what the call answers ----
+    const mcp_json::Value direct =
+        call("check_caption_legibility",
+             R"({"timeline_id":")" + timeline + R"("})", isError);
+    Check(!isError && member(direct, "cartons") == "3",
+          "the three cartons are measured on the timeline: " + direct.Dump());
+    mcp_json::Value handle =
+        call("check_caption_legibility",
+             R"({"timeline_id":")" + timeline + R"(","async":true})", isError);
+    const std::string cartonsId = text(handle, "task_id");
+    Check(!isError && !cartonsId.empty(),
+          "check_caption_legibility with async answers with a task_id: " +
+              handle.Dump());
+    handle = call("get_task",
+                  "{\"task_id\":\"" + cartonsId + "\",\"wait_seconds\":60}",
+                  isError);
+    const mcp_json::Value* result = handle.Find("result");
+    Check(
+        !isError && text(handle, "state") == "succeeded" && result != nullptr &&
+            member(*result, "results") == member(direct, "results") &&
+            member(*result, "below_minimum") == member(direct, "below_minimum"),
+        "the background carton check measures what the call measures: " +
+            handle.Dump());
+    const mcp_json::Value checked =
+        call("check_timeline", R"({"async":true})", isError);
+    handle = call("get_task",
+                  "{\"task_id\":\"" + text(checked, "task_id") +
+                      "\",\"wait_seconds\":60}",
+                  isError);
+    result = handle.Find("result");
+    Check(
+        !isError && text(handle, "state") == "succeeded" && result != nullptr &&
+            result->Dump().find("\"caption_contrast\"") != std::string::npos &&
+            result->Dump().find("\"measured_on\":\"timeline\"") !=
+                std::string::npos,
+        "check_timeline runs in the background, cartons measured on the "
+        "timeline: " +
+            handle.Dump());
+
+    // ---- held: the measure named, `stale` after an edit, then stopped ----
+    const std::filesystem::path hold = directory / "check-hold";
+    std::ofstream(hold) << "hold";
+    ::setenv("CUTMACHINE_FFMPEG",
+             WriteFfmpegStandIn(directory / "check-ffmpeg", hold).c_str(), 1);
+    // Whether the stand-in runs: the processes' command lines, read by ps.
+    const auto standIns = [&] {
+        std::string listed;
+        process::Request list;
+        list.arguments = {"/bin/ps", "-axww", "-o", "args="};
+        list.standard_output = process::Stream::kPipe;
+        list.on_output = [&listed](const char* bytes, size_t count) {
+            listed.append(bytes, count);
+        };
+        process::Run(list);
+        return listed.find((directory / "check-ffmpeg").string()) !=
+               std::string::npos;
+    };
+    handle = call("check_timeline", R"({"async":true})", isError);
+    const std::string heldId = text(handle, "task_id");
+    mcp_json::Value read;
+    Check(waitFor([&] {
+              read =
+                  call("get_task", "{\"task_id\":\"" + heldId + "\"}", isError);
+              return text(read, "detail").rfind("cartons", 0) == 0 &&
+                     standIns();
+          }),
+          "get_task names the measure that runs: " + read.Dump());
+    const mcp_json::Value trimmed =
+        call("trim_clip",
+             "{\"timeline_id\":\"" + timeline + "\",\"clip_id\":\"" + clip +
+                 "\",\"edge\":\"Tail\",\"delta\":{\"value\":-10,\"rate\":25}}",
+             isError);
+    Check(!isError,
+          "the montage is edited while it is checked: " + trimmed.Dump());
+    std::filesystem::remove(hold);
+    handle =
+        call("get_task", "{\"task_id\":\"" + heldId + "\",\"wait_seconds\":30}",
+             isError);
+    const mcp_json::Value* stale = handle.Find("stale");
+    Check(!isError && text(handle, "state") == "succeeded" &&
+              stale != nullptr && stale->AsBool() &&
+              text(handle, "stale_reason").find(timeline) != std::string::npos,
+          "a check whose timeline moved meanwhile says its report is of the "
+          "montage as it was asked on: " +
+              handle.Dump());
+
+    std::ofstream(hold) << "hold";
+    handle =
+        call("check_caption_legibility",
+             R"({"timeline_id":")" + timeline + R"(","async":true})", isError);
+    const std::string stoppedId = text(handle, "task_id");
+    Check(waitFor([&] { return standIns(); }),
+          "the carton check renders its first window");
+    const auto cancelStart = std::chrono::steady_clock::now();
+    handle =
+        call("cancel_task", "{\"task_id\":\"" + stoppedId + "\"}", isError);
+    const auto cancelled =
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - cancelStart);
+    std::cout << "#423 cancel_task stopped a carton check in "
+              << cancelled.count() << " ms\n";
+    Check(
+        !isError && text(handle, "state") == "cancelled" &&
+            cancelled.count() < 2000 && waitFor([&] { return !standIns(); }),
+        "cancel_task stops the check and the FFmpeg it runs: " + handle.Dump());
+
+    // ---- called directly, the client cancels it: stopped, unanswered ----
+    // #423 -- what a client sends while a direct call runs is read as it
+    // comes (McpRequest.h): the progress goes to the progressToken, a
+    // notifications/cancelled stops the render, and the next call is
+    // served at once.
+    const std::string initialize =
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":)"
+        R"({"protocolVersion":"2025-06-18","capabilities":{},)"
+        R"("clientInfo":{"name":"mcp-tests","version":"1"}}})";
+    const std::string initialized =
+        R"({"jsonrpc":"2.0","method":"notifications/initialized"})";
+    const auto heldCheck = [&](int id, const std::string& token) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) +
+               ",\"method\":\"tools/call\",\"params\":{\"name\":"
+               "\"check_caption_legibility\",\"arguments\":{\"timeline_id\":"
+               "\"" +
+               timeline + "\"},\"_meta\":{\"progressToken\":\"" + token +
+               "\"}}}";
+    };
+    const auto cancel = [](int id) {
+        return "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\","
+               "\"params\":{\"requestId\":" +
+               std::to_string(id) + ",\"reason\":\"timed out\"}}";
+    };
+    const auto ping = [](int id) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) +
+               ",\"method\":\"ping\"}";
+    };
+    const auto abandonQueued = [&](PipeClient& client) {
+        // #423 -- more than the old 64-key history, all cancelled while
+        // the first check still renders: none may run or get an answer.
+        for (int id = 100; id < 165; ++id) {
+            client.Send("{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) +
+                        ",\"method\":\"tools/call\",\"params\":{\"name\":"
+                        "\"list_timelines\",\"arguments\":{}}}");
+        }
+        for (int id = 100; id < 165; ++id) {
+            client.Send(cancel(id));
+        }
+    };
+    const auto isProgress = [](const std::string& line,
+                               const std::string& token) {
+        mcp_json::Value message;
+        std::string failure;
+        if (!mcp_json::Value::Parse(line, message, failure)) return false;
+        const mcp_json::Value* method = message.Find("method");
+        const mcp_json::Value* params = message.Find("params");
+        if (method == nullptr || !method->IsString() ||
+            method->AsString() != "notifications/progress" || params == nullptr)
+            return false;
+        const mcp_json::Value* given = params->Find("progressToken");
+        const mcp_json::Value* said = params->Find("message");
+        return given != nullptr && given->IsString() &&
+               given->AsString() == token && said != nullptr &&
+               said->IsString() &&
+               said->AsString() == "cartons: frames 0/3 rendered";
+    };
+    const auto answers = [](const std::string& line, int id) {
+        mcp_json::Value message;
+        std::string failure;
+        if (!mcp_json::Value::Parse(line, message, failure)) return false;
+        const mcp_json::Value* given = message.Find("id");
+        int64_t number = 0;
+        return given != nullptr && given->AsInt64(number) && number == id &&
+               message.Find("result") != nullptr;
+    };
+    {
+        McpServer stdioServer(backend);
+        PipeClient client([&stdioServer](std::FILE* in, std::FILE* out) {
+            return stdioServer.ServeStdio(in, out);
+        });
+        client.Send(initialize);
+        Check(answers(client.Receive(), 1), "the stdio server initialises");
+        client.Send(initialized);
+        client.Send(heldCheck(11, "carton-11"));
+        const std::string progress = client.Receive();
+        Check(isProgress(progress, "carton-11"),
+              "a direct check reports its progress to the client's token: " +
+                  progress);
+        Check(waitFor([&] { return standIns(); }),
+              "the direct check renders its first window");
+        // Queued behind it, and given up on before its turn: never run.
+        abandonQueued(client);
+        const auto start = std::chrono::steady_clock::now();
+        client.Send(cancel(11));
+        Check(waitFor([&] { return !standIns(); }),
+              "the client's cancellation stops the FFmpeg of a direct check");
+        const auto stopped =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - start);
+        std::cout << "#423 a cancelled direct check stopped in "
+                  << stopped.count() << " ms\n";
+        Check(stopped.count() < 2000,
+              "a direct check stops within two seconds of its cancellation");
+        client.Send(ping(13));
+        const std::string next = client.Receive();
+        Check(answers(next, 13),
+              "the cancelled call and the call given up on behind it are not "
+              "answered; the next call is, at once: " +
+                  next);
+        client.Send(ping(100));
+        Check(answers(client.Receive(), 100),
+              "stdio reuses the ID of a discarded cancelled call");
+        Check(client.Close() == 0, "the stdio server ends with its client");
+    }
+
+    // ---- the same through the relay to the app ----
+    {
+        McpProjectBackend app;
+        std::string opened;
+        std::string openedName;
+        std::string socket;
+        Check(app.OpenProject(path, opened, openedName, error),
+              "the app holds the project: " + error);
+        McpEndpoint endpoint(app);
+        Check(PrepareMcpSocketPath(GenerateUlid(), socket, error) &&
+                  endpoint.Start(socket, error) &&
+                  endpoint.Announce(path, error),
+              "the app's endpoint listens: " + error);
+        McpProjectBackend relayBackend;
+        McpServer relayServer(relayBackend);
+        {
+            PipeClient client([&relayServer](std::FILE* in, std::FILE* out) {
+                return ServeMcpStdio(relayServer, in, out);
+            });
+            client.Send(initialize);
+            Check(answers(client.Receive(), 1), "the relay initialises");
+            client.Send(initialized);
+            client.Send(
+                R"({"jsonrpc":"2.0","id":20,"method":"tools/call","params":)"
+                R"({"name":"open_project","arguments":{"path":")" +
+                path + R"("}}})");
+            const std::string relayed = client.Receive();
+            // Opened here, it would be refused: the app holds the lock.
+            Check(answers(relayed, 20) &&
+                      relayed.find("\"isError\":false") != std::string::npos,
+                  "open_project relays to the app: " + relayed);
+            client.Send(heldCheck(21, "carton-21"));
+            const std::string progress = client.Receive();
+            Check(isProgress(progress, "carton-21"),
+                  "the app's progress reaches the client through the relay: " +
+                      progress);
+            Check(waitFor([&] { return standIns(); }),
+                  "the relayed check renders its first window");
+            abandonQueued(client);
+            const auto start = std::chrono::steady_clock::now();
+            client.Send(cancel(21));
+            Check(waitFor([&] { return !standIns(); }),
+                  "the cancellation reaches the app and stops its FFmpeg");
+            const auto stopped =
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - start);
+            std::cout << "#423 a cancelled relayed check stopped in "
+                      << stopped.count() << " ms\n";
+            Check(stopped.count() < 2000,
+                  "a relayed check stops within two seconds of its "
+                  "cancellation");
+            client.Send(ping(22));
+            const std::string next = client.Receive();
+            Check(answers(next, 22),
+                  "the relay drops the cancelled call's answer and serves the "
+                  "next call: " +
+                      next);
+            client.Send(ping(100));
+            Check(answers(client.Receive(), 100),
+                  "the relay reuses the ID of a discarded cancelled call");
+        }
+        std::filesystem::remove(hold);
+        ::unsetenv("CUTMACHINE_FFMPEG");
+
+        // A relay built before #423 says nothing first, and reads the line
+        // after a request as its answer: the app writes it no progress.
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        std::memcpy(address.sun_path, socket.c_str(), socket.size() + 1);
+        const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+        Check(fd >= 0 && ::connect(fd, reinterpret_cast<sockaddr*>(&address),
+                                   sizeof address) == 0,
+              "an old relay connects to the app");
+        const std::string old = heldCheck(31, "carton-31") + "\n";
+        Check(::write(fd, old.data(), old.size()) ==
+                  static_cast<ssize_t>(old.size()),
+              "an old relay sends a call with a progressToken");
+        std::string first;
+        char byte = 0;
+        while (::read(fd, &byte, 1) == 1 && byte != '\n') first.push_back(byte);
+        ::close(fd);
+        Check(answers(first, 31),
+              "the first line an old relay reads is its call's answer: " +
+                  first.substr(0, 200));
+        endpoint.Stop();
+    }
+    server.Stop();
+    SetCaptionRenderer(previousRenderer);
 }
 
 // PRD17 -- ROADMAP.md. A series: N agents editing N timelines of one project
@@ -3917,6 +4770,43 @@ void CheckProjectMotifs(const std::filesystem::path& directory) {
             .timeline_id;
     Check(!backend.CurrentEditMotifs().motif,
           "the call's motif is cleared once it has ended");
+    // Issue #396 -- the answer gives the clone's id of each track and clip
+    // of the source, paired as the engine copied them.
+    {
+        Project project;
+        mcp_json::Value answer;
+        std::string readError;
+        bool paired =
+            LoadStoredProject(path, project, readError) &&
+            mcp_json::Value::Parse(cloned.result_json, answer, readError) &&
+            answer.Find("clip_ids") != nullptr &&
+            answer.Find("track_ids") != nullptr;
+        const DocumentSequence* from = project.FindTimeline(main);
+        const DocumentSequence* to = project.FindTimeline(clone);
+        paired = paired && from != nullptr && to != nullptr &&
+                 from->tracks.size() == to->tracks.size();
+        size_t clips = 0;
+        for (size_t track = 0; paired && track < from->tracks.size(); ++track) {
+            const mcp_json::Value* trackId =
+                answer.Find("track_ids")->Find(from->tracks[track].id);
+            paired = trackId != nullptr &&
+                     trackId->AsString() == to->tracks[track].id;
+            for (size_t clip = 0;
+                 paired && clip < from->tracks[track].clips.size(); ++clip) {
+                const mcp_json::Value* clipId =
+                    answer.Find("clip_ids")
+                        ->Find(from->tracks[track].clips[clip].id);
+                paired =
+                    clipId != nullptr &&
+                    clipId->AsString() == to->tracks[track].clips[clip].id &&
+                    clipId->AsString() != from->tracks[track].clips[clip].id;
+                ++clips;
+            }
+        }
+        Check(paired && clips > 0,
+              "clone_timeline gives the clone's id of each clip: " + readError +
+                  " " + cloned.result_json.substr(0, 400));
+    }
 
     const McpToolCallOutcome added = call(
         backend, "add_timeline",
@@ -5088,6 +5978,137 @@ void CheckMotionKitsOverMcp(const std::filesystem::path& directory) {
     server.Stop();
 }
 
+// MOTION-WEB-2026-10 MW8 -- ROADMAP.md. A text asked at a weight its family
+// lacks is drawn in the nearest face, and every tool that draws it says so.
+// The fixture's Fira Sans Condensed has Medium (500) and SemiBold (600):
+// a label asked at 300 is drawn at 500; a title asked at 600 is not named.
+void CheckMotionWeightsOverMcp(const std::filesystem::path& directory) {
+    InstallMotionFrameRenderer();
+    Document document;
+    document.sequence.width = 1080;
+    document.sequence.height = 1920;
+    const Ulid source = "01K5W000000000000000000001";
+    document.sources = {{source, "folder/A.MP4", {25, 1}, {1000, 25}}};
+    DocumentClip shot;
+    shot.id = "01K5W000000000000000000002";
+    shot.source_id = source;
+    shot.source_in = {0, 25};
+    shot.duration = {50, 25};
+    shot.timeline_in = {0, 25};
+    document.sequence.tracks = {
+        {"01K5W000000000000000000003", "video", 0, {shot}},
+        {"01K5W000000000000000000004", "video", 1, {}}};
+    std::string path;
+    std::string error;
+    Check(CreatePortableProject(
+              (directory / "Weights.cutmachine-project").string(),
+              Project::FromDocument(document, "Weights"), path, error),
+          "weights package saves: " + error);
+    McpProjectBackend backend(path);
+    McpServer server(backend);
+    Check(server.Start(0, error), "weights MCP server starts: " + error);
+    const int port = server.Port();
+    const std::string fonts = MOTION_FONT_DIR;
+
+    const mcp_json::Value clean = ToolCall(port, 1, "check_timeline", "{}");
+    Check(ToolOk(clean) &&
+              ToolText(clean).find("\"motion_weights_substituted\":[]") !=
+                  std::string::npos &&
+              ToolText(clean).find("motion_weights_unmeasured") ==
+                  std::string::npos,
+          "a film without motion has nothing substituted: " + ToolText(clean));
+
+    const mcp_json::Value added = ToolCall(
+        port, 2, "add_motion_composition",
+        R"({"name":"Carton","definition":{"width":1080,"height":1920,)"
+        R"("fps":25,"duration":25,"root":{"type":"fill","style":{)"
+        R"("flexDirection":"column","justifyContent":"center",)"
+        R"("alignItems":"center"},"children":[)"
+        R"({"type":"text","id":"etiquette","content":"Étiquette légère",)"
+        R"("style":{"fontFamily":"Fira Sans Condensed","fontWeight":300,)"
+        R"("fontSize":60,"color":"#fff"}},)"
+        R"({"type":"text","id":"titre","content":"Titre",)"
+        R"("style":{"fontFamily":"Fira Sans Condensed","fontWeight":600,)"
+        R"("fontSize":60,"color":"#fff"}}]}}})");
+    Check(ToolOk(added), "the light card is added: " + ToolText(added));
+    Project project;
+    Check(LoadStoredProject(path, project, error) &&
+              project.compositions.size() == 1,
+          "the card is in the stored project: " + error);
+    if (project.compositions.size() != 1) {
+        server.Stop();
+        return;
+    }
+    const Ulid id = project.compositions.front().id;
+    const std::string named =
+        R"("text":"Étiquette légère","family":"Fira Sans Condensed",)"
+        R"("asked":300,"drawn":500)";
+
+    const mcp_json::Value rendered =
+        ToolCall(port, 3, "render_motion_frame",
+                 R"({"composition_id":")" + id +
+                     R"(","frame":0,"font_dirs":[")" + fonts + R"("]})");
+    Check(ToolOk(rendered) &&
+              ToolText(rendered).find(
+                  "\"fontWeight\":300,\"fontWeightDrawn\":500") !=
+                  std::string::npos &&
+              ToolText(rendered).find("\"fontWeight\":600,\"fontSize\"") !=
+                  std::string::npos,
+          "render_motion_frame names 300 and 500 for the label alone: " +
+              ToolText(rendered).substr(0, 600));
+
+    const mcp_json::Value checked =
+        ToolCall(port, 4, "check_motion_safe_area",
+                 R"({"composition_id":")" + id + R"("})");
+    Check(ToolOk(checked) &&
+              ToolText(checked).find("\"weights_substituted\":[{"
+                                     "\"node\":\"etiquette\",") !=
+                  std::string::npos &&
+              ToolText(checked).find(named) != std::string::npos &&
+              ToolText(checked).find("\"first_frame\":0,\"last_frame\":24") !=
+                  std::string::npos,
+          "check_motion_safe_area names it over the frames it is drawn on: " +
+              ToolText(checked));
+
+    const mcp_json::Value placed =
+        ToolCall(port, 5, "place_motion_clip",
+                 R"({"composition_id":")" + id + R"(","at":"start"})");
+    Check(ToolOk(placed) && ToolText(placed).find(named) != std::string::npos,
+          "place_motion_clip poses it and its report names it: " +
+              ToolText(placed));
+    std::string clipId;
+    mcp_json::Value placedJson;
+    std::string parseError;
+    if (mcp_json::Value::Parse(ToolText(placed), placedJson, parseError)) {
+        if (const mcp_json::Value* found = placedJson.Find("clip_id")) {
+            clipId = found->AsString();
+        }
+    }
+
+    const mcp_json::Value delivery = ToolCall(port, 6, "check_timeline", "{}");
+    Check(
+        ToolOk(delivery) && !clipId.empty() &&
+            ToolText(delivery).find(
+                "\"motion_weights_substituted\":[{\"clip_id\":\"" + clipId +
+                "\",\"composition_id\":\"" + id + "\"") != std::string::npos &&
+            ToolText(delivery).find(named) != std::string::npos &&
+            ToolText(delivery).find("motion_weights_unmeasured") ==
+                std::string::npos,
+        "check_timeline names 300 and 500 for the clip before the export: " +
+            ToolText(delivery));
+
+    const mcp_json::Value video =
+        ToolCall(port, 7, "render_motion_video",
+                 R"({"composition_id":")" + id + R"(","output":")" +
+                     (directory / "weights.mov").string() + R"("})");
+    Check(ToolOk(video) &&
+              ToolText(video).find("\"weights_substituted\"") !=
+                  std::string::npos &&
+              ToolText(video).find(named) != std::string::npos,
+          "render_motion_video names it for its file: " + ToolText(video));
+    server.Stop();
+}
+
 void CheckMotionTemplatesOverMcp(const std::filesystem::path& directory) {
     InstallMotionFrameRenderer();
     Document document;
@@ -5289,7 +6310,8 @@ void CheckMotionTemplatesOverMcp(const std::filesystem::path& directory) {
                 std::string::npos &&
             placedText.find("\"checked_frames\":100,\"inside\":true") !=
                 std::string::npos &&
-            placedText.find("zone_chosen_by") == std::string::npos,
+            placedText.find("zone_chosen_by") == std::string::npos &&
+            placedText.find("\"shortened\"") == std::string::npos,
         "place_motion_clip poses the name on V2 over [0, 100): " + placedText);
     Check(LoadStoredProject(path, project, error) &&
               project.timelines.front().tracks[1].clips.size() == 2,
@@ -5470,6 +6492,22 @@ void CheckMotionTemplatesOverMcp(const std::filesystem::path& directory) {
         "with a duration, it starts on the block and lasts that: " +
             ToolText(shorter));
     Check(ToolOk(ToolCall(port, 13, "undo", "{}")), "the name comes off again");
+    // Issue #397 -- from B's 130th frame the shot has 20 frames left: the
+    // name is cut to them, and the result says so.
+    const mcp_json::Value cut =
+        ToolCall(port, 70, "place_motion_clip",
+                 R"({"composition_id":")" + id + R"(","clip_id":")" + clipB +
+                     R"(","offset":{"value":130,"rate":25},"zone":"default",)"
+                     R"("props":{"nom":"Camille Martin",)"
+                     R"("fonction":"Directrice artistique","hauteur":22}})");
+    Check(ToolOk(cut) &&
+              ToolText(cut).find("\"duration\":{\"value\":20,\"rate\":25}") !=
+                  std::string::npos &&
+              ToolText(cut).find("the end of its shot leaves 20 frames from "
+                                 "frame 280: the instance lasts 20 frames") !=
+                  std::string::npos,
+          "a name cut short by its shot says so: " + ToolText(cut));
+    Check(ToolOk(ToolCall(port, 71, "undo", "{}")), "the cut name comes off");
     const mcp_json::Value stale = ToolCall(
         port, 14, "place_motion_clip",
         R"({"composition_id":")" + id +
@@ -7546,15 +8584,20 @@ int main() {
     CheckChatResolveTimelineParity(directory);
     CheckBackgroundTasksAndReplays(directory);
     CheckBackgroundTaskSynonyms(directory);
+    CheckSpeechBeforeNextPictureMedium(directory);
+    CheckShotQualityPartsOverMcp(directory);
     CheckBackgroundTasksOnSharedManager(directory);
     // PRD16 -- ROADMAP.md.
     CheckBackgroundExports(directory);
+    // #423 -- the long checks, in the background.
+    CheckBackgroundChecks(directory);
     // PRD17 -- ROADMAP.md.
     CheckSeriesOverOneServer(directory);
     CheckEditPlansOverServer(directory);
     CheckPlannedCaptions(directory);
     CheckMotionCompositionsOverMcp(directory);
     CheckMotionTemplatesOverMcp(directory);
+    CheckMotionWeightsOverMcp(directory);
     CheckMotionLibraryOverMcp(directory);
     CheckMotionKitsOverMcp(directory);
     CheckHumanizeOverMcp(directory);

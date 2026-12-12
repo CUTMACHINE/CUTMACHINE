@@ -175,12 +175,19 @@ a grey line where each image falls.
 # Reviewing the junctions
 
 > RACCORDS-2026-10 RC1, RC2. Played under Linux on synthetic media only; neither
-> on a Mac, nor on a real film.
+> on a Mac, nor on a real film. RETOURS-2026-12 RT1, RT5, RT6 (speech edges,
+> sentence ends, the list to listen to): synthetic media only.
 
 An agent does not watch the film and does not listen to it. `review_cuts` (MCP;
 CLI: `--review-cuts <projet> <image.jpg> [--timeline <id>] [--frame <n>]...
 [--max-bands <n>]`) does it for the agent at every **junction**: a frame where,
-on a visible video track or an audible sound track, a clip touches the next.
+on a visible video track or an audible sound track, a clip touches the next,
+or where the composed picture passes from one shot to the next (the shots of
+`short_shots`): a cutaway on V2 that enters or leaves over a gap of its own
+track. Such a cut has `kind` `"shown"`, the incoming shot's `track_id` and the
+outgoing shot's `outgoing_track_id`, and the same picture measures; it is
+continuous when both shots read one rush on at speed 1. A junction where only
+the sound cut gains it when a shot changes there.
 Each window is rendered like that of `inspect_cut`, through the export's graph
 (1 s on each side by default, `side` up to 5 s), then measured:
 
@@ -189,14 +196,19 @@ Each window is rendered like that of `inspect_cut`, through the export's graph
 | Ambience | 10th percentile of the mix's 10 ms levels, on each side | `ambience_jump`: ≥ 6 dB apart |
 | Voice | 90th percentile, when it exceeds the ambience by 10 dB on both sides | `voice_jump`: ≥ 6 dB apart |
 | Edge | the 30 ms that touch the cut, against the ambience on their side | `sound_cut_live`: ≥ 12 dB above, and ≥ −50 dBFS |
+| Step | the largest step between two samples within 3 samples of the cut, against the median step over the 20 ms of its busier side, on the channel where it is largest (`step_ratio`) | `click`: ≥ 8 times |
 | Words | the words of the transcriptions that the cut crosses | `word_crosses_cut` |
 | Picture | last frame before / first after: mean difference and histogram, in ‰ | `jump_cut`: ≤ 80 ‰ and ≤ 150 ‰ |
 | Motion | the two frames on each side | `motion_interrupted`: ≥ 30 ‰ before, ≤ 8 ‰ after, same scene (≤ 250 ‰) |
 
-A **straight cut** (the next clip reads its source where the previous one
-stops, at speed 1) is measured and raises nothing. The sound alerts count only
-where the sound cuts, the picture alerts where the picture cuts. The report
-declares its thresholds (`thresholds`); they cannot be set at call time.
+Every edge of the mix without a fade of its own is faded over 3 ms
+(`transcription.md`), so a cut normally steps by a fraction of the sound
+around it: `click` says that an edge was not faded, or that the sound itself
+jumps there. A **straight cut** (the next clip reads its source where the
+previous one stops, at speed 1) is measured and raises nothing. The sound
+alerts count only where the sound cuts, the picture alerts where the picture
+cuts. The report declares its thresholds (`thresholds`); they cannot be set at
+call time.
 **An alert is a measurement to examine, not a verdict**: a jump cut or a dry
 cut in the ambience may be intended, and the absence of an alert does not say
 that a junction is good.
@@ -208,3 +220,53 @@ response attaches a sheet of **bands** (`max_bands`, 6 by default, 12 at most;
 film's order; each junction says its `band`. Each window is a render: count a
 few seconds per junction. If the project changes during the review, the tool
 refuses rather than mix two edits. Nothing in the project is modified.
+
+**The film's speech edges** (`speech_edges`). With the project's transcripts
+and alignments, the review also measures, against the rush and without a
+render, the in of the clip that plays the film's first word heard (`head`)
+and the out of the clip that plays its last (`tail`):
+
+| Measure | Read on | Alert |
+|---|---|---|
+| `word_cut_frames` | the alignment: frames of the word beyond the cut | `edge_word_cut` |
+| `rush_beyond_cut` | the rush's speech envelope: the 30 ms beyond the cut, against the rush's floor | `edge_word_cut`: ≥ 12 dB above, and ≥ −50 dBFS |
+| `air_frames` | the alignment: frames between the cut and the whole word | none |
+
+Either measure raises `edge_word_cut`; when only one of them does, the edge is
+also one to listen to. The edges are reviewed with every junction, or when
+`positions` names the frame of one (accepted there even where no clip meets
+another). Without transcripts, `speech_edges.unavailable` says why, and the
+junctions are reviewed as before.
+
+**Sentence ends** (`sentence_end`). At a junction where the sound cuts, on the
+last word heard of the outgoing side, and at the `tail`, on the film's last
+word (in one more window, rendered around that word's end), two things a
+listener uses are read:
+
+| Measure | Read on | Values |
+|---|---|---|
+| `pitch` | the rendered mix over the word's last 300 ms: a straight line through the voiced frames of a YIN pitch track, in cents | `falling` ≤ −200, `rising` ≥ +200, `flat` between; `unknown` under 60 ms of voice |
+| `follow` | the rush's alignment: the next word and the time to it | `chained` under 120 ms, `short`, `pause` from 250 ms, `rush_ends` |
+
+`verdict` is `closed` when the pitch falls before a pause or the rush's end;
+`suspended` when the clip stops inside the word, when the rush chains the next
+word on (unless the pitch falls), or when the pitch rises; `unknown`
+otherwise. A suspended `tail` raises `sentence_suspended`. When the incoming
+clip reads on from the next word of the same rush (`next_in_film`), the cut
+takes a pause out of a sentence: the verdict is reported, not listed. The
+thresholds (`sentence_end_thresholds`) are first values from the description
+of French intonation (a declarative sentence falls to the bottom of the
+speaker's range; two semitones; pauses counted from 250 ms), not yet set by
+ear on films. A rise also ends a question; creak, a whisper or music under the
+voice mislead a pitch track. **No measure hears**: a verdict says what the
+pitch and the alignment read, never that a sentence sounds finished.
+
+**What to listen to** (`listen`). At most 12 places that the measures do not
+settle, each with its reasons: `word_cut_possible` (only one of the alignment
+and the level says that a word is cut), `sentence_end_unknown`, `voice_jump`,
+`word_boundary_close` (a speech edge less than 2 frames from its word, which
+the aligner's bounds do not settle). One entry per frame, a junction and an
+edge that meet there merged, each reason once; the film's speech edges first,
+then by the most pressing reason in that order, then in the film's order;
+`listen_omitted` counts the rest. `excerpt` is the stretch to play. The same
+montage gives the same list.

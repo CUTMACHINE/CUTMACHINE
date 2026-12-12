@@ -3,6 +3,7 @@
 #include "ClipAnimation.h"
 #include "ClipFraming.h"
 #include "ClipSpeed.h"
+#include "ColorEffects.h"
 #include "CommandEnvelope.h"
 #include "Edl.h"
 #include "Json.h"
@@ -255,6 +256,12 @@ bool SendClip(const Document& document, const ResolveSendOptions& options,
         };
         fade(clip.audio_fade_in, sent.fade_in);
         fade(clip.audio_fade_out, sent.fade_out);
+        // Issue #398 -- the script sets a fade's length, not its curve.
+        if (ClipHasFadeCurve(clip))
+            losses.Add("fade_curves",
+                       "Resolve receives a fade's length, not its curve: an "
+                       "equal power fade arrives on Resolve's own curve",
+                       clip.id);
         return true;
     }
 
@@ -290,7 +297,9 @@ bool SendClip(const Document& document, const ResolveSendOptions& options,
         return false;
     sent.framed = true;
     sent.opacity = still.opacity;
-    if (!clip.effects.empty()) {
+    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its neutral
+    // grades nothing: neither sent nor counted as left behind.
+    if (ClipGradeChangesPicture(document, clip)) {
         if (options.grade_cdl) {
             std::vector<ColorCdl> cdls;
             ColorGradeSpace space = ColorGradeSpace::Display;

@@ -203,4 +203,15 @@ mcp_json::Value PieceValues(const PiecePreview& preview) {
     return values;
 }
 
+std::vector<std::string> CaptionFontNotices(
+    const std::vector<CaptionFontSubstitution>& substitutions) {
+    std::vector<std::string> notices;
+    for (const CaptionFontSubstitution& substitution : substitutions)
+        notices.push_back("Sous-titre : la police « " + substitution.family +
+                          " » est absente de ce Mac, " +
+                          substitution.exported_as +
+                          " la remplace, comme à l’export.");
+    return notices;
+}
+
 }  // namespace ui::charter

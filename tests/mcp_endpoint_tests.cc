@@ -30,7 +30,9 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -223,6 +225,122 @@ struct Recorder {
         return Saw(event);
     }
 };
+
+// IA5 -- another connection can cancel a task while its owner long-polls.
+void TestLongPollCancellation(const std::filesystem::path& directory) {
+    const auto folder = directory / "long-poll";
+    std::filesystem::create_directory(folder);
+    Document document = Fixture();
+    const Ulid mediaId = document.sources.front().id;
+    document.sources.front().path = (folder / "speech.wav").string();
+    document.sequence.tracks.front().kind = "audio";
+    LibraryMedia media;
+    media.id = mediaId;
+    media.path = document.sources.front().path;
+    media.filename = "speech.wav";
+    media.codec = "pcm_s16le";
+    media.orientation = "audio";
+    media.rate = {25, 1};
+    media.duration = {1000, 25};
+    media.has_audio = true;
+    media.has_video = false;
+    media.audio_rate = 48000;
+    media.audio_channels = 1;
+    document.library = {media};
+    {
+        // A valid silent PCM WAV; only its media work is replaced, not
+        // the command's input checks.
+        std::ofstream audio(media.path, std::ios::binary);
+        const uint32_t bytes = 48000 * 40 * 2;
+        const auto little = [&](uint32_t value, int count) {
+            for (int i = 0; i < count; ++i)
+                audio.put(static_cast<char>((value >> (i * 8)) & 255));
+        };
+        audio.write("RIFF", 4);
+        little(36 + bytes, 4);
+        audio.write("WAVEfmt ", 8);
+        little(16, 4);
+        little(1, 2);
+        little(1, 2);
+        little(48000, 4);
+        little(96000, 4);
+        little(2, 2);
+        little(16, 2);
+        audio.write("data", 4);
+        little(bytes, 4);
+        const std::string silence(bytes, '\0');
+        audio.write(silence.data(),
+                    static_cast<std::streamsize>(silence.size()));
+    }
+    const auto model = folder / "fake-model.bin";
+    std::ofstream(model) << "not a model";
+    ::setenv("CUTMACHINE_WHISPER_MODEL", model.c_str(), 1);
+    std::string path, error, opened, errorName, socket;
+    Check(CreatePortableProject(
+              (folder / "Fixture.cutmachine-project").string(),
+              Project::FromDocument(document, "Fixture"), path, error),
+          error);
+    McpProjectBackend app;
+    Check(app.OpenProject(path, opened, errorName, error), error);
+    McpEndpoint endpoint(app);
+    std::atomic<bool> working{false};
+    endpoint.Server().Session().SetMediaWorkDecorator(
+        [&](MediaTaskKind, const std::string&, MediaTaskManager::Work) {
+            return MediaTaskManager::Work([&](MediaTaskContext& context,
+                                              std::string&) {
+                working = true;
+                while (!context.Cancelled())
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                return false;
+            });
+        });
+    Check(PrepareMcpSocketPath(GenerateUlid(), socket, error) &&
+              endpoint.Start(socket, error) && endpoint.Announce(path, error),
+          error);
+    {
+        McpProjectBackend localA, localB;
+        McpServer serverA(localA), serverB(localB);
+        StdioClient first(serverA), second(serverB);
+        bool isError = false;
+        for (auto* client : {&first, &second}) {
+            client->Call(kInitialize);
+            client->Send(kInitialized);
+            const auto openedProject =
+                Payload(client->Call(ToolCall(2, "open_project",
+                                              R"({"path":")" + path + R"("})")),
+                        isError);
+            Check(!isError, "long-poll client opens: " + openedProject.Dump());
+        }
+        const auto started =
+            Payload(first.Call(ToolCall(3, "transcribe_media",
+                                        R"({"media_ids":[")" + mediaId +
+                                            R"("],"async":true})")),
+                    isError);
+        const auto id = Text(started, "task_id");
+        Check(!isError && !id.empty(),
+              "synthetic task starts: " + started.Dump());
+        for (int i = 0; i < 400 && !working.load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        Check(working.load(), "synthetic work is held");
+        first.Send(ToolCall(4, "get_task",
+                            R"({"task_id":")" + id + R"(","wait_seconds":5})"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        const auto before = std::chrono::steady_clock::now();
+        const auto cancelled =
+            Payload(second.Call(ToolCall(5, "cancel_task",
+                                         R"({"task_id":")" + id + R"("})")),
+                    isError);
+        const auto delay = std::chrono::steady_clock::now() - before;
+        Check(!isError && Text(cancelled, "state") == "cancelled" &&
+                  delay < std::chrono::seconds(2),
+              "another connection cancels before the five-second poll ends");
+        const auto finished = Payload(first.Receive(), isError);
+        Check(!isError && Text(finished, "state") == "cancelled",
+              "the pending poll is woken by cancellation: " + finished.Dump());
+    }
+    endpoint.Stop();
+    ::unsetenv("CUTMACHINE_WHISPER_MODEL");
+}
 
 }  // namespace
 
@@ -684,6 +802,7 @@ int main() {
         second.Stop();
     }
 
+    TestLongPollCancellation(directory);
     std::error_code ignored;
     std::filesystem::remove_all(directory, ignored);
     if (failures != 0) {

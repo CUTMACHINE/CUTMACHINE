@@ -483,7 +483,13 @@ int DescribeCompositionsCommand(const std::vector<std::string>& arguments,
         return FailCliCommand("ParseError", message, output, 1);
     }
     if (arguments.size() == 1) {
-        output = MotionCompositionListJson(project.compositions) + "\n";
+        // MW9 -- fontDirs resolve where a render resolves them.
+        output =
+            MotionCompositionListJson(project.compositions,
+                                      std::filesystem::absolute(arguments[0])
+                                          .parent_path()
+                                          .string()) +
+            "\n";
         return 0;
     }
     for (const DocumentComposition& composition : project.compositions) {

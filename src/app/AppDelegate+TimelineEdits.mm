@@ -7,6 +7,7 @@
 // unchanged.
 
 #include "AppDelegatePrivate.h"
+#include "WindowCommands.h"
 
 @implementation AppDelegate (TimelineEdits)
 
@@ -55,6 +56,12 @@
     if (effect == nullptr) return NO;
     ui::effects::DropEdit edit =
         ui::effects::EditForDrop(self.state->document, *effect, target);
+    // IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The matte and the
+    // stabilisation read the rush first, in the background.
+    if (edit.analysis != ui::effects::DropAnalysis::None)
+        return [self startEffectAnalysis:edit
+                                  effect:*effect
+                                  onClip:target.clip_id];
     if (!edit.operation) {
         self.infoLabel.stringValue = CMStringFromUtf8(edit.refusal);
         return NO;
@@ -69,6 +76,10 @@
                              CMStringFromUtf8(message)];
         return NO;
     }
+    // IE3 -- a clip effect selects its clip: the Inspector then shows the
+    // section the drop added, where it is set.
+    if (ui::effects::IsClipEffect(*effect) && !target.clip_id.empty())
+        self.state->interaction->SelectClip(target.clip_id);
     [self refreshTimelineAfterEditFromPosition:self.state->requestedPosition];
     // EF3 -- the Inspector shows what the drop set: a blurred clip's
     // « Flou », a cut's « Fondu ».
@@ -810,10 +821,8 @@
     const std::string shift = ui::separate_sound::OffsetText(
         offset, self.state->document.sequence.frame_rate);
     if (batch.operations.empty()) {
-        self.infoLabel.stringValue = [NSString
-            stringWithFormat:@"Le son est déjà calé sur le plan (décalage "
-                             @"%@) et lié à lui : rien à faire.",
-                             CMStringFromUtf8(shift)];
+        self.infoLabel.stringValue =
+            CMStringFromUtf8(ui::separate_sound::AlreadyAlignedText(shift));
         return;
     }
     const RationalTime playhead = self.state->requestedPosition;
@@ -825,16 +834,12 @@
     }
     [self refreshTimelineAfterEditFromPosition:playhead];
     [self updateSelectionInfo];
-    NSString* muted = @"";
-    if (!placement.muted_track_id.empty())
-        muted = [NSString stringWithFormat:@", piste %@ du son caméra coupée",
-                                           CMStringFromUtf8(TrackDisplayName(
-                                               self.state->document,
-                                               placement.muted_track_id))];
-    self.infoLabel.stringValue = [NSString
-        stringWithFormat:@"Son de l’enregistreur calé sous le plan (décalage "
-                         @"mesuré %@), lié%@. ⌘Z annule tout.",
-                         CMStringFromUtf8(shift), muted];
+    const std::string muted =
+        placement.muted_track_id.empty()
+            ? std::string()
+            : TrackDisplayName(self.state->document, placement.muted_track_id);
+    self.infoLabel.stringValue =
+        CMStringFromUtf8(ui::separate_sound::AlignedText(shift, muted));
     self.state->overlayDirty = true;
 }
 
@@ -912,24 +917,23 @@
 
 - (void)removeEmptyTracksPressed:(id)sender {
     if ([self charterRefusesMontageCommand:sender]) return;
-    std::vector<Ulid> emptyTrackIds;
-    for (const DocumentTrack& track : self.state->document.sequence.tracks)
-        if (track.clips.empty()) emptyTrackIds.push_back(track.id);
-    if (emptyTrackIds.empty()) return;
+    // DC3 -- every empty track in one batch, one undo step
+    // (WindowCommands.h). It used to be one step per track.
+    std::optional<BatchOperation> removal =
+        ui::window_commands::RemoveEmptyTracksEdit(self.state->document);
+    if (!removal) return;
+    const size_t removed = removal->operations.size();
 
     Document stagedDocument = self.state->document;
     EditLog stagedLog = self.state->editLog;
     EditError error = EditError::None;
     std::string message;
-    for (const Ulid& trackId : emptyTrackIds) {
-        if (!stagedLog.Apply(stagedDocument,
-                             Operation{RemoveTrackOperation{trackId}}, error,
-                             message)) {
-            self.infoLabel.stringValue =
-                [NSString stringWithFormat:@"Nettoyage refusé : %@",
-                                           CMStringFromUtf8(message)];
-            return;
-        }
+    if (!stagedLog.Apply(stagedDocument, Operation{std::move(*removal)}, error,
+                         message)) {
+        self.infoLabel.stringValue =
+            [NSString stringWithFormat:@"Nettoyage refusé : %@",
+                                       CMStringFromUtf8(message)];
+        return;
     }
     const RationalTime playhead = self.state->requestedPosition;
     if (![self persistStagedDocument:stagedDocument
@@ -945,11 +949,7 @@
     self.state->lastHistoryDomain = HistoryDomain::Timeline;
     [self refreshTimelineAfterEditFromPosition:playhead];
     self.infoLabel.stringValue =
-        [NSString stringWithFormat:@"%lu piste%@ vide%@ supprimée%@",
-                                   (unsigned long)emptyTrackIds.size(),
-                                   emptyTrackIds.size() == 1 ? @"" : @"s",
-                                   emptyTrackIds.size() == 1 ? @"" : @"s",
-                                   emptyTrackIds.size() == 1 ? @"" : @"s"];
+        CMStringFromUtf8(ui::window_commands::EmptyTracksRemovedLine(removed));
     self.state->overlayDirty = true;
 }
 
@@ -964,11 +964,10 @@
 
 - (void)contextCutClip:(id)sender {
     (void)sender;
-    const DocumentClip* clip =
-        self.state->document.FindClip(self.state->contextClipId);
-    if (!clip || self.state->contextTime <= clip->timeline_in ||
-        self.state->contextTime >= clip->timeline_in.add(clip->duration))
-        return;
+    const DocumentClip* clip = ui::menu_rules::ClipToCutAt(
+        self.state->document, self.state->contextClipId,
+        self.state->contextTime);
+    if (!clip) return;
     Operation operation = TimelineCutOperationForClip(
         self.state->document, *clip, self.state->contextTime,
         self.state->linkedSelection);

@@ -46,14 +46,18 @@
 //     connection must deliver its whole request within the idle timeout
 //     (10 s by default) and accept its answer at the same pace, so one that
 //     opens and never sends no longer wedges the serial accept loop -- or
-//     Stop() -- forever. A client can still hold the loop that long, and a
-//     slow tool call holds it for as long as the call runs. There is no rate
-//     limit.
+//     Stop() -- forever. A bounded pool serves connections, and a bounded
+//     queue limits pending ones. Slow handlers still occupy workers; there
+//     is no rate limit.
 
 #include "HttpRequestPolicy.h"
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <functional>
+#include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -62,8 +66,8 @@
 class HttpServer {
 public:
     // method/path/body in; statusCode/contentType/responseBody out. Called
-    // synchronously on the server's accept thread -- one request is fully
-    // handled before the next connection is accepted. Only called for a
+    // on a bounded pool of connection threads. The handler owns the
+    // serialization of its state. Only called for a
     // request CheckLocalRequest accepted (PRD13).
     using Handler = std::function<void(
         const std::string& method, const std::string& path,
@@ -87,9 +91,8 @@ public:
 
     bool IsRunning() const { return running_.load(); }
 
-    // IA5 -- ROADMAP.md. The loop serves one connection at a time, so a
-    // client that connects and says nothing used to block every other one
-    // until it went away. A request must now arrive whole within this many
+    // IA5 -- ROADMAP.md. A client that connects and says nothing must not
+    // occupy a worker forever. A request must arrive whole within this many
     // milliseconds of the connection, and each write of the answer complete
     // within as long; past that the connection is closed. Set before Start().
     static constexpr int kDefaultIdleTimeoutMilliseconds = 10000;
@@ -118,6 +121,18 @@ public:
 
 private:
     void AcceptLoop();
+    void WorkerLoop();
+    void ServeConnection(int connection);
+
+    // IA5 -- a long poll leaves room for cancellation and edits without
+    // creating an unbounded thread for each local connection.
+    static constexpr size_t kRequestWorkers = 8;
+    static constexpr size_t kMaximumConnections = 64;
+    std::mutex connections_mutex_;
+    std::condition_variable connections_ready_;
+    std::set<int> connections_;
+    std::deque<int> pending_;
+    std::vector<std::thread> workers_;
 
     Handler handler_;
     LocalRequestConfig request_config_;

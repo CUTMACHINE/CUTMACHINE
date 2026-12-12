@@ -348,6 +348,7 @@ int main() {
     std::string rgb;
     int exported = 0;
     const auto render = [&](const Document& document, bool managed, int frame) {
+        rgb.clear();
         Document subject = document;
         subject.color_management.enabled = managed;
         ExportSettings settings = Exporter::H264Preset(
@@ -425,12 +426,15 @@ int main() {
     {
         Document translucent = layered;
         translucent.sequence.tracks[1].clips[0].opacity = {1, 2};
-        Check(render(translucent, false, 4), "rendered: " + error);
-        const int g = pixel(20, 1);
-        Check(g > 90 && g < 170 && red(300),
-              "half opaque where the matte keeps it, the clip below "
-              "elsewhere: g=" +
-                  std::to_string(g));
+        const bool rendered = render(translucent, false, 4);
+        Check(rendered, "rendered: " + error);
+        if (rendered) {
+            const int g = pixel(20, 1);
+            Check(g > 90 && g < 170 && red(300),
+                  "half opaque where the matte keeps it, the clip below "
+                  "elsewhere: g=" +
+                      std::to_string(g));
+        }
     }
 
     // ---- read_frame ----

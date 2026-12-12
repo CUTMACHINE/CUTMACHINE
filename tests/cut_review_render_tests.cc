@@ -112,7 +112,8 @@ void Print(const JunctionReview& review) {
               << review.sound.voice_before_dbfs.value_or(0) << " -> "
               << review.sound.voice_after_dbfs.value_or(0) << ", edges "
               << review.sound.edge_before_dbfs.value_or(0) << " / "
-              << review.sound.edge_after_dbfs.value_or(0) << ", difference "
+              << review.sound.edge_after_dbfs.value_or(0) << ", step "
+              << review.sound.step_ratio_tenths.value_or(-1) << ", difference "
               << review.picture.difference_per_mille.value_or(-1)
               << ", histogram "
               << review.picture.histogram_per_mille.value_or(-1) << ", motion "
@@ -214,6 +215,14 @@ int main() {
                   At(report, 210)->junction.sound_continuous &&
                   At(report, 210)->alerts.empty(),
               "frame 210: a through edit inside a burst raises nothing");
+        // MS5 -- every edge of the mix is faded (AudioMixFilters.h): no cut
+        // steps, not even the one in the middle of a burst.
+        bool unstepped = true;
+        for (const JunctionReview& review : report.reviews)
+            unstepped = unstepped && review.sound.step_ratio_tenths &&
+                        *review.sound.step_ratio_tenths < 80 &&
+                        !HasAlert(&review, "click");
+        Check(unstepped, "every cut is measured for a step, and none clicks");
         Check(report.bands == std::vector<int64_t>({50, 100, 160}) &&
                   bands.size() == 3,
               "three bands, the flagged junctions");

@@ -8,6 +8,17 @@ it with `ripple:true`, respecting targeted tracks, locking and sync lock.
 `preview:true` validates without writing and returns the canonical operation;
 applying the edit creates a single undoable journal entry.
 
+In a persistent tool session, `expected_revision` binds a mutation to the
+project state the caller observed. The live writer rechecks it at commit on
+the main thread, atomically with the write. If a mouse edit intervenes after
+the initial session check or after alias resolution, the agent's write is
+refused as `StaleRevision`.
+Successful writes of the same call advance its own precondition. Calls without
+an explicit revision still protect the state used to resolve their aliases
+and prepare their operations; they do not protect a view from an earlier call.
+The built-in Agent panel supplies the revision last shown to its model for
+each mutation. After a stale refusal, the agent must read the project again.
+
 With `ripple:true`, `followers` says how the untargeted sync-locked tracks
 follow. `cut` (the default) removes the same range from them: a cutaway that
 straddles it loses frames in the middle. `continuous` applies the same time
@@ -28,8 +39,15 @@ creates. The delta returned by each tool names these identities: the clips
 created carry `created: true` and the ones gone are listed in
 `removed_clip_ids`; caption styles, markers, transitions and bins have their
 `created_<type>_ids` and `removed_<type>_ids`, and `--apply-project-op`
-returns `created_timeline_ids` and `removed_timeline_ids`. The caller does not
-have to reread the project to find what it has just created. A clip in the
+returns `created_timeline_ids` and `removed_timeline_ids`, as the tools that
+edit the project's timelines do (`add_timeline`, `clone_timeline`,
+`remove_timeline`...), whether the project server or a window that relays the
+agent answers. `create_timeline_variants` names its timelines in its own
+answer instead (`timelines[].timeline_id`). `clone_timeline` also returns
+`track_ids` and `clip_ids`, each track and clip of the source mapped to its
+copy in the clone. The caller does not have to reread the project to find what it
+has just created. A window that relays the agent keeps showing its timeline
+unless the edit makes another one active or removes it. A clip in the
 delta also carries its `speed` (`{"num":2,"den":1}`) when it is not 1/1 or
 when the edit changed it, a return to 1/1 included: absent, it is 1/1 and has
 not moved. This way an agent that keeps its model through deltas does not hold
@@ -87,7 +105,10 @@ has its tool, and each is a reversible operation of `Operations.h`:
 - placing and removing: `insert_clip` (pushes the following clips of the
   track), `paste_clips` (a batch of clips, linked to each other or not,
   inserted or, with `overwrite: true`, laid over what is underneath without
-  shifting anything), `remove_clip` (closes the gap, and the named
+  shifting anything; a clip is a bare range of a media, or with `copy_of` a
+  copy of a clip of the timeline that keeps all its settings but not its
+  links, its range by default, which is how a carton or a motion clip
+  pastes), `remove_clip` (closes the gap, and the named
   synchronised tracks), `clear_clip` and `clear_clips` (leave the gap),
   `delete_gap` (removes a gap of exact duration and shifts what follows, on
   the track and on `linked_track_ids`);
@@ -491,6 +512,66 @@ colour management, `space` is omitted. Called with no argument, the tool
 removes the look. A 1D LUT, a size outside 2 to 65, a domain other than 0..1
 or a value outside [0, 1] are refused by name.
 
+### Pasting a clip's attributes
+
+`paste_clip_attributes` (IE8) pastes some of one clip's settings onto other
+clips, as Resolve's and Premiere's Paste Attributes do. In the app, the clip
+is copied (⌘C), the clips that take its settings are selected, and
+**Édition › Coller les attributs…** (Edit > Paste Attributes, ⌥V, also in a
+clip's menu) opens a box per attribute; the dialog opens on the boxes last
+pasted, every one but the speed the first time.
+
+- `source_clip_id`: the clip copied. Its linked clips on the other kind of
+  track at its place are copied with it: a shot gives its sounds' gain and
+  fades, a sound its shot's picture.
+- `clip_ids`: the clips that take them, 1 to 256. A clip and the clips linked
+  to it at its place are one target: picture attributes go to its video
+  clips, sound attributes to its audio clips. Each sound takes the source's
+  sound on the audio track of the same rank (A2 from A2): a shot synced by
+  `sync_audio` holds the camera's sound, turned down, and the recorder's, and
+  each keeps its own level. When the source and the target hold one sound
+  each, their tracks need not match; a sound with no source sound on its
+  track is skipped (`the clip copied has no sound on A2, …`).
+- `attributes`, at least one, each the state of one tool:
+
+  | Name | What is pasted | Same as |
+  |---|---|---|
+  | `framing` | mode, scale, position, crop: the static framing | `set_clip_framing` |
+  | `opacity` | the opacity | `set_clip_opacity` |
+  | `blur` | the blur | `set_clip_blur` |
+  | `mask` | the mask, a person cut-out included | `set_clip_mask` |
+  | `animation` | the keys of the framing and of the opacity | `set_clip_animation` |
+  | `grade` | the whole grade stack | `paste_clip_grade` |
+  | `gain` | the gain of the sound | `set_clip_audio` |
+  | `fades` | the sound's fade-in and fade-out | `set_clip_audio` |
+  | `speed` | the speed and its ramp; the target keeps its duration | `set_clip_speed` |
+
+  A stabilisation and a followed framing are framing and keys, and paste
+  with `framing` and `animation`.
+- `stretch_keyframes` (false by default): a key keeps its distance from the
+  clip's head, the target's as the source's. With `true`, the keys (the speed
+  ramp's included) are stretched to each target, as Premiere's Scale
+  Attribute Times: the source's first frame on the target's first, its last
+  frame on the target's last, so a fade that ends on the last frame still
+  ends there. Each lands on the nearest frame of the sequence; a key that
+  lands on the frame of the one before gives way to it.
+
+The step is one undo, whatever the number of clips. What a target does not
+take is skipped and named, attribute by attribute, never refused whole: a
+title, a carton or a sound in the selection take what they can. Each attribute
+is tried on a copy of the document, so a target takes a value only when the
+operation of its tool accepts it; a fade longer than the target, a speed its
+source clip is too short for, a ramp on a linked clip and a person mask on a
+medium with no matte are skipped with the engine's reason. The response lists
+`pasted` and `unchanged` (`clip_id`, `attributes`) and `skipped` (`clip_id`,
+`attribute`, `reason`); a speed reaches the clip's whole link group, and
+`pasted` names every clip of it that changes. Refused whole: an unknown attribute, an attribute named
+twice, an attribute the source has none of (`no gain to copy: …`), an unknown
+clip, and a paste of more than 256 settings, the bound of one undo step, which
+is not split in silence. At the CLI, the tool runs through `--call-tool`; the
+step it applies is a batch of the tools' operations, which `--apply-op` takes
+as it is. `paste_clip_grade` stays, and pastes the grade alone.
+
 ## Brand charters
 
 A charter is a brand's values in the motion library: `kits/<name>.json` in
@@ -585,7 +666,7 @@ included.
 | Tracks | `add_track`, `remove_track`, `set_track_lock`, `set_track_sync_lock`, `set_track_output` | this page |
 | Clip editing | `insert_clip`, `edit_source_range`, `delete_timeline_range`, `paste_clips`, `remove_clip`, `clear_clip`, `clear_clips`, `trim_clip`, `move_clip`, `move_clips`, `split_clip`, `split_at_interval`, `delete_gap`, `detach_audio`, `ripple_trim`, `roll_edit`, `slip_edit`, `slide_edit`, `rate_stretch`, `set_clip_link`, `split_link_groups` | this page |
 | Linked picture/sound groups | `move_linked_clips`, `trim_linked_clips`, `shorten_linked_clip`, `split_linked_clips`, `remove_linked_clips`, `clear_linked_clips` | this page |
-| Clip settings, transitions, look | `set_clip_speed`, `set_clip_framing`, `list_clip_framing`, `set_clip_animation`, `track_subject_framing`, `stabilize_clip`, `set_clip_opacity`, `set_clip_blur`, `set_clip_mask`, `add_transition`, `update_transition`, `remove_transition`, `set_sequence_lut` | this page |
+| Clip settings, transitions, look | `set_clip_speed`, `set_clip_framing`, `list_clip_framing`, `set_clip_animation`, `track_subject_framing`, `stabilize_clip`, `set_clip_opacity`, `set_clip_blur`, `set_clip_mask`, `paste_clip_attributes` (some of one clip's settings pasted onto others, a single undo step), `add_transition`, `update_transition`, `remove_transition`, `set_sequence_lut` | this page, [Pasting a clip's attributes](#pasting-a-clips-attributes) |
 | A clip's sound | `set_clip_audio` | [Audio](audio.md) |
 | Separate sound | `measure_audio_offset`, `sync_audio` | [Audio](audio.md) |
 | Rendered sound | `render_sound`, `place_sound_stem` | [Audio](audio.md#rendering-a-stem-on-the-cuts) |
@@ -594,12 +675,13 @@ included.
 | Editing by speech | `create_interview_short`, `remove_words`, `remove_source_ranges`, `list_disfluencies`, `clean_disfluencies`, `analyze_hesitations`, `tighten_pauses`, `trim_boundary_air`, `close_junction_air`, `analyze_speech_onset`, `list_speech_onsets` | [Transcription](transcription.md) |
 | Picture of the source clips | `analyze_shot_quality`, `list_shot_quality`, `list_stable_windows`, `analyze_isolated_frames`, `list_isolated_frames`, `timeline_stats` | [Quality control](controle-qualite.md), [Export](export.md) |
 | Looking | `read_frame`, `contact_sheet`, `cut_sheet`, `media_sheet`, `inspect_cut`, `review_cuts` | [Looking](regarder.md) |
+| The cutting of a film | `measure_cuts` (where a media cuts and how, its pace and its cuts on the beat; for a reference film with no document) | [Measuring the cutting of a film](mesurer-le-decoupage.md) |
 | Describing and searching shots | `describe_shots`, `search_shots` | [Describing shots](regarder.md#describing-shots-once-searching-them-afterwards) |
 | Colour | `set_color_management`, `conform_color_management`, `set_media_color_input`, `set_media_white_balance`, `set_clip_effects`, `propose_exposure`, `propose_grade`, `measure_color`, `match_color`, `export_cdl`, `apply_cdl`, `paste_clip_grade` (one clip's grade pasted onto others, a single undo step) | [Measuring the grade](mesurer-etalonnage.md), [Sequence](sequence.md) |
 | Music | `analyze_audio_beats`, `list_audio_beats`, `list_tempo_grid`, `list_music_structure`, `list_clip_tempo_beats` | [Export](export.md) |
 | Edited sound | `analyze_timeline_audio` | [Export](export.md) |
 | Captions | `add_caption_style`, `update_caption_style`, `remove_caption_style`, `set_clip_caption`, `generate_captions`, `translate_captions`, `train_caption_breaks`, `check_caption_legibility`, `import_srt` | [Export](export.md) |
-| Markers and bins | `add_marker`, `update_marker`, `remove_marker`, `add_bin`, `rename_bin`, `move_bin`, `remove_bin` (empty only), `set_media_bin`, `set_media_proxy`, `set_timeline_bin` (a timeline, through the project journal) | this page, [Bins](chutiers.md) |
+| Markers and bins | `add_marker`, `update_marker`, `remove_marker`, `add_bin`, `rename_bin`, `move_bin`, `remove_bin` (empty only), `set_media_bin`, `set_timeline_bin` (a timeline, through the project journal) | this page, [Bins](chutiers.md) |
 | Multicam | `add_multicam_group`, `set_multicam_active_angle`, `split_multicam_group`, `remove_multicam_group`, `list_multicam_groups` | [Headless commands](commandes-headless.md#multicam) |
 | Motion | `list_motion_compositions`, `describe_motion_composition`, `add_motion_composition`, `edit_motion_composition`, `remove_motion_composition`, `humanize_motion_composition`, `list_motion_templates`, `list_fonts`, `add_motion_template`, `save_motion_template`, `render_motion_frame`, `render_motion_video`, `insert_motion_clip`, `place_motion_clip`, `set_clip_motion_props`, `check_motion_safe_area`, `export_motion_after`, `verify_after_export`, `import_after_comp` (an After composition read by the bridge, what is not translated goes in `notes`, MB7) | [`MOTION_FORMAT.md`](../MOTION_FORMAT.md) |
 | Brand charters | `read_motion_kit`, `save_motion_kit`, `edit_motion_kit`, `restore_motion_kit` | [Brand charters](#brand-charters), [`MOTION_FORMAT.md`](../MOTION_FORMAT.md) |
@@ -610,7 +692,7 @@ included.
 | Delivery | `check_timeline`, `export_timeline`, `export_timelines`, `verify_export` | [Export](export.md) |
 | Journal, interventions, plans | `undo`, `redo`, `begin_intervention`, `end_intervention`, `prepare_edit_plan`, `get_edit_plan`, `apply_edit_plan`, `discard_edit_plan`, `list_changes`, `list_motifs` (and the `motif` argument of each edit, the project's included; `journal: "project"` rereads the project journal) | [Headless commands](commandes-headless.md#the-motive-of-an-edit) |
 | Background tasks | `get_task`, `list_tasks`, `cancel_task` | [Headless commands](commandes-headless.md) |
-| Durable steps and archive | `commit_run_step`, `get_run_step`, `archive_project`, `query_project_archive`, `project_archive_status`, `sync_project_archive`, `import_project_archive`, `backup_project_archive` (the day's copy of the archive, DEC44) | [Durable steps](orchestration-montage.md), [SQL archive](archive-projets.md) |
+| Durable steps and archive | `commit_run_step`, `get_run_step`, `archive_project`, `query_project_archive`, `project_archive_status`, `sync_project_archive`, `import_project_archive`, `restore_project_archive` (a snapshot written back as a new package, DB4), `backup_project_archive` (the day's copy of the archive, DEC44) | [Durable steps](orchestration-montage.md), [SQL archive](archive-projets.md) |
 | The open app and know-how | `get_editor_view`, `capture_editor_window`, `get_video_output`, `set_video_output`, `get_procedure` | [Headless commands](commandes-headless.md) |
 | Paid generation, on request | `propose_generation` (free), `generate_media` (spends, after the person's yes) | [Paid generation](generation.md) |
 | Voice-over locally, on request | `design_voice` (a voice from a description), `generate_voice_over` (a text spoken by this voice); free, on the machine | [Generation, the voice-over](generation.md#the-voice-over-locally) |

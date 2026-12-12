@@ -16,6 +16,17 @@
 // process continues editing the live project.
 std::recursive_mutex& StoredProjectIoMutex();
 
+// ST3 -- storage reports a durable commit through an installed observer;
+// it does not depend on the surface that consumes it. Install at startup.
+struct StoredProjectObserver {
+    bool (*needs_previous)(const Ulid&) noexcept = nullptr;
+    void (*committed)(
+        const std::string&, const Project&, const Project*,
+        const std::vector<std::pair<std::string, std::string>>*) noexcept =
+        nullptr;
+};
+void SetStoredProjectObserver(StoredProjectObserver observer);
+
 // PERF5 -- docs/roadmap/PERF-2026-09.md. How many package commits this
 // process has attempted, whatever the project: every write of a package goes
 // through CommitStoredProjectAndLogs, which counts itself once it has tried,
@@ -65,6 +76,50 @@ bool ImportStoredProjectsToArchive(const std::string& database,
                                    mcp_json::Value& result,
                                    std::string& errorName,
                                    std::string& message);
+
+// DB4 -- docs/roadmap/DONNEES-2026-10.md. A capture of the archive made a
+// package again: the state of the project at that save, with no undo
+// history (journals are not archived) and no derived caches (they are
+// recomputed on demand).
+struct RestoredProject {
+    std::string project_path;
+    // The package's project ID: a new one unless the caller kept the
+    // capture's.
+    std::string project_id;
+    std::string name;
+    size_t timelines = 0;
+    // The capture, as the archive stores it.
+    std::string snapshot_id;
+    std::string snapshot_project_id;
+    std::string created_at;
+    std::string step;
+    // Rushes whose file the new package does not reach: a path relative to
+    // the package resolves from where it is restored.
+    struct OfflineMedia {
+        std::string id;
+        std::string filename;
+        std::string path;
+    };
+    std::vector<OfflineMedia> offline_media;
+    // Timelines whose look LUT is not in the new package (Luts/ lives in
+    // the package, outside the archive): they open, their renders refuse
+    // until the .cube is imported again (FI13).
+    std::vector<std::string> missing_looks;
+};
+
+// Writes capture `snapshotId` of `database` as a new package at
+// `destinationDirectory`, which must not exist (CreatePortableProject).
+// The project takes a new ID unless `keepProjectId`: what follows a
+// project by its ID alone -- its history in the archive, a service it is
+// linked to -- would otherwise take an older state restored beside the
+// package for the package itself. Keeping it is for a package that is
+// lost. The new package is archived like any created one.
+bool RestoreArchivedProject(const std::string& database,
+                            const std::string& snapshotId,
+                            const std::string& destinationDirectory,
+                            bool keepProjectId, RestoredProject& result,
+                            std::string& errorName, std::string& message);
+mcp_json::Value RestoredProjectJson(const RestoredProject& result);
 
 class ProjectSessionLock {
 public:

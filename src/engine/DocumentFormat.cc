@@ -37,7 +37,7 @@ namespace {
 // refusal that says so (FormatVersion.h): the last of Document.h's
 // kDocumentVersionWith... constants, and the project file's own version. A
 // version added to the lists below moves these with it.
-constexpr int32_t kNewestDocumentVersion = kDocumentVersionWithPersonMask;
+constexpr int32_t kNewestDocumentVersion = kDocumentVersionWithFadeCurve;
 constexpr int32_t kNewestProjectVersion = 3;
 
 // MOTION-2026-09 M3 -- the root key under which a document or a project
@@ -641,6 +641,11 @@ inline bool IsDefaultValue(bool member, bool fallback) {
     return member == fallback;
 }
 
+// Issue #398 -- the first enum a table omits: a linear fade's curve.
+inline bool IsDefaultValue(AudioFadeCurve member, AudioFadeCurve fallback) {
+    return member == fallback;
+}
+
 inline bool IsDefaultValue(const EffectParamValue& member,
                            const EffectParamValue& fallback) {
     return member.num == fallback.num && member.den == fallback.den;
@@ -980,7 +985,12 @@ void ReadObject(const JsonValue& json, T& value, const std::string& context,
     CheckTable<T>();
     if (json.type != JsonValue::Type::Object)
         throw std::runtime_error(context + " must be an object");
-    if (rules.strict && json.object.size() != KeyCount<T>())
+    size_t fields = json.object.size();
+    if constexpr (std::is_same_v<T, LibraryMedia>) {
+        // #338 -- old project deltas also carried this derived cache path.
+        fields -= json.object.count("proxy_path");
+    }
+    if (rules.strict && fields != KeyCount<T>())
         throw std::runtime_error(context + " has unexpected or missing fields");
     ForEachField<T>([&](const auto& field) {
         using Field = std::decay_t<decltype(field)>;
@@ -1106,7 +1116,8 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
             storedVersion != kDocumentVersionWithTimelineEffects &&
             storedVersion != kDocumentVersionWithVoiceReference &&
             storedVersion != kDocumentVersionWithClipMask &&
-            storedVersion != kDocumentVersionWithPersonMask) {
+            storedVersion != kDocumentVersionWithPersonMask &&
+            storedVersion != kDocumentVersionWithFadeCurve) {
             // PRD20 -- a version past the newest is not an unreadable
             // file: the build is what is out of date, and the refusal says
             // how far it reads.
@@ -1233,6 +1244,14 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 "document version " + std::to_string(storedVersion) +
                 " cannot hold a 'person' mask: it needs version " +
                 std::to_string(kDocumentVersionWithPersonMask));
+        }
+        // Issue #398 -- nor can a version before 28 hold a fade's curve.
+        if (storedVersion < kDocumentVersionWithFadeCurve &&
+            HoldsFadeCurve(parsed.sequence)) {
+            throw std::runtime_error(
+                "document version " + std::to_string(storedVersion) +
+                " cannot hold a fade curve: it needs version " +
+                std::to_string(kDocumentVersionWithFadeCurve));
         }
         ReadItems(Require(root, "library", JsonValue::Type::Array, "document"),
                   parsed.library, "library", rules);
@@ -1527,7 +1546,8 @@ std::string Project::SaveToString() const {
                            }),
                HoldsVoiceReference(rushes),
                std::any_of(timelines.begin(), timelines.end(), HoldsClipMask),
-               std::any_of(timelines.begin(), timelines.end(), HoldsPersonMask))
+               std::any_of(timelines.begin(), timelines.end(), HoldsPersonMask),
+               std::any_of(timelines.begin(), timelines.end(), HoldsFadeCurve))
         << ",";
     output << "\n  \"id\":\"" << Escape(id) << "\",";
     output << "\n  \"name\":\"" << Escape(name) << "\",";
@@ -1616,7 +1636,8 @@ std::string Document::SaveToString() const {
                     !HoldsResolvePrimaries(sequence) &&
                     !HoldsDisabledClip(sequence) && !HoldsCrossFade(sequence) &&
                     !HoldsClipBlur(sequence) && !HoldsVoiceReference(library) &&
-                    !HoldsClipMask(sequence) && !HoldsPersonMask(sequence)
+                    !HoldsClipMask(sequence) && !HoldsPersonMask(sequence) &&
+                    !HoldsFadeCurve(sequence)
                 ? version
                 : DocumentFormatVersion(
                       !compositions.empty(), HoldsMotionClip(sequence),
@@ -1633,7 +1654,7 @@ std::string Document::SaveToString() const {
                       HoldsDisabledClip(sequence),
                       HoldsCrossFade(sequence) || HoldsClipBlur(sequence),
                       HoldsVoiceReference(library), HoldsClipMask(sequence),
-                      HoldsPersonMask(sequence)))
+                      HoldsPersonMask(sequence), HoldsFadeCurve(sequence)))
         << ",\n  \"sequence\":";
     WriteObject(output, sequence, 1);
     output << ",\n  \"color_management\":";

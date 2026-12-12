@@ -627,9 +627,12 @@ bool DispatchCheckCaptionLegibility(McpBackend& backend, const IdResolver&,
         return Fail(errorName, message, message);
     std::string timelineId;
     std::string path;
+    // RT4 -- docs/roadmap/RETOURS-2026-12.md. `path` is optional: without
+    // it the cartons are measured on the timeline, before any export.
     if (!ReadString(args, "timeline_id", tool, true, "", timelineId, message) ||
-        !ReadString(args, "path", tool, true, "", path, message))
+        !ReadString(args, "path", tool, false, "", path, message)) {
         return Fail(errorName, message, message);
+    }
     // An exact fraction, like every other ratio an agent passes: 3/1 by
     // default, 9/2 for the WCAG level of body text.
     int32_t minimumNum = 3;
@@ -651,10 +654,34 @@ bool DispatchCheckCaptionLegibility(McpBackend& backend, const IdResolver&,
         return false;
     }
     std::vector<CaptionLegibility> results;
-    // PRD1 -- no path of its own: the binary FfmpegBinary.h resolves.
-    if (!CheckCaptionLegibility(document, path, std::string(), results,
-                                message)) {
-        errorName = "IoError";
+    // PRD1 -- no path of its own: the binary FfmpegBinary.h resolves. RT4 --
+    // on the timeline, each carton's frame rendered by the export's graph.
+    // #423 -- in the background (async: true), the frames rendered are the
+    // task's progress, and cancel_task stops the render.
+    const auto measure = [&](const CheckFollow& follow,
+                             std::string& workErrorName,
+                             std::string& workMessage) {
+        TimelineFramesFollow frames;
+        frames.cancel = follow.cancel;
+        frames.progress = [&follow](size_t done, size_t total) {
+            follow.Report(
+                static_cast<double>(done) / static_cast<double>(total),
+                "cartons: frames " + std::to_string(done) + "/" +
+                    std::to_string(total) + " rendered");
+        };
+        const bool measured =
+            path.empty() ? CheckCaptionLegibilityOnTimeline(
+                               document, backend.PackageDirectory(),
+                               std::string(), results, workMessage, frames)
+                         : CheckCaptionLegibility(document, path, std::string(),
+                                                  results, workMessage);
+        if (!measured) {
+            workErrorName = "IoError";
+        }
+        return measured;
+    };
+    if (!RunCheckMeasures(backend, "Contrôle des cartons", measure, errorName,
+                          message)) {
         return false;
     }
     resultJson = SerializeCaptionLegibility(results, minimumContrast);
@@ -665,6 +692,10 @@ bool DispatchCheckCaptionLegibility(McpBackend& backend, const IdResolver&,
     Value result;
     std::string parseError;
     if (Value::Parse(resultJson, result, parseError) && result.IsObject()) {
+        // RT4 -- what was measured: the timeline before export, or the
+        // file, which alone holds the encoding.
+        result.Set("measured_on",
+                   Value::MakeString(path.empty() ? "timeline" : "file"));
         result.Set("fonts", CaptionFontsJson(CaptionFontFamilies(document),
                                              ReadCaptionFontFinder()));
         resultJson = result.Dump();
@@ -910,8 +941,13 @@ void RegisterCaptionTools(const McpToolAdder& add) {
         DispatchTrainCaptionBreaks);
 
     add("check_caption_legibility",
-        "Measure how legible every caption of a timeline is in the exported "
-        "file. For each carton, on the frame at its middle, the letters are "
+        "Measure how legible every caption of a timeline is: without path on "
+        "the timeline, each carton's frame rendered as the export draws it "
+        "(picture, grade, framing, caption) without encoding; with path in "
+        "the exported file. Call it without path before you hand a timeline "
+        "over, after any change to cartons or styles, then with path on the "
+        "final file, which alone holds the encoding (`measured_on` says "
+        "which). For each carton, on the frame at its middle, the letters are "
         "located with the export's own drawing and the text colour is compared "
         "with the ring of pixels just around them -- the outline when the "
         "style has one, the picture otherwise -- as a WCAG contrast ratio: its "
@@ -919,18 +955,21 @@ void RegisterCaptionTools(const McpToolAdder& add) {
         "carton under a \"reveal\" style is read once its last word is drawn; "
         "under \"highlight\", `highlight_contrast_median` and `_low` measure "
         "the lit word's colour against the same ring, and count toward "
-        "`below_minimum`. `fonts.missing` names families the file was drawn "
+        "`below_minimum`. `fonts.missing` names families the export draws "
         "without (in Helvetica Neue instead, which no ratio shows): pick one "
-        "list_fonts accepts and export again; `fonts.checked` false gives the "
-        "reason it could not tell. Read-only; run on the final file.",
+        "list_fonts accepts; `fonts.checked` false gives the reason it could "
+        "not tell. Read-only. Without path it renders a frame per carton, "
+        "minutes for a long film: pass async (get_task, cancel_task).",
         SchemaBuilder()
             .Field("timeline_id",
-                   StringSchema("Full timeline ID the file was exported from."),
+                   StringSchema("Full timeline ID: the one measured, or the "
+                                "one the file was exported from."),
                    true)
             .Field("path",
                    StringSchema("Exported .mp4 or .mov file; a server takes a "
-                                "relative path from the project's folder."),
-                   true)
+                                "relative path from the project's folder. "
+                                "Omit it to measure the timeline itself."),
+                   false)
             .Field("minimum_contrast", std::string(kFractionSchemaText), false)
             .Build("check_caption_legibility arguments"),
         DispatchCheckCaptionLegibility);

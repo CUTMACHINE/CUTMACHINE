@@ -826,6 +826,164 @@ void TestMediaAndInstances() {
           "a relink or an edit of the card changes the player's picture key");
 }
 
+// MOTION-WEB-2026-10 MW9 -- a composition names its font directories by
+// path (DEC69), as a media is named: the definition carries them, the
+// parser judges them, the evaluator hands them to the measurer before any
+// text is laid out (its own and those of every composition it reaches),
+// and the list of compositions says which are not there.
+std::string FontCard(const std::string& fontDirs) {
+    return R"({"width":200,"height":100,"fps":25,"duration":10,)" + fontDirs +
+           R"("root":{"type":"fill","uid":")" + kRoot + R"("}})";
+}
+
+std::string FontPlayer(const std::string& fontDirs) {
+    return R"({"width":200,"height":100,"fps":25,"duration":10,)" + fontDirs +
+           R"("root":{"type":"fill","uid":")" + kPlayerRoot +
+           R"(","children":[{"type":"composition","uid":")" + kInstance +
+           R"(","composition":")" + kComposition + R"("}]}})";
+}
+
+// Records the directories it is asked to use, or refuses them as the Core
+// Text measurer refuses a directory that is not there.
+class FontDirectoryRecorder final : public MotionMeasurer {
+public:
+    std::vector<std::vector<std::string>> calls;
+    bool refuse = false;
+
+    bool LayoutText(const std::string&, const MotionTextStyle&, double,
+                    MotionTextLayout&, MotionError& error) override {
+        error = {"FontMissing", "", "no text in this test"};
+        return false;
+    }
+    bool ImageSize(const std::string&, double&, double&,
+                   MotionError& error) override {
+        error = {"MediaMissing", "", "no image in this test"};
+        return false;
+    }
+    bool UseFontDirectories(const std::vector<std::string>& directories,
+                            MotionError& error) override {
+        calls.push_back(directories);
+        if (refuse) {
+            error = {
+                "FontDirectoryMissing", "fontDirs",
+                "font directory '" + directories.front() + "' is not there"};
+            return false;
+        }
+        return true;
+    }
+};
+
+void TestFontDirectories() {
+    MotionComposition parsed;
+    MotionError error;
+    Check(ParseDocumentComposition(
+              {kComposition, "Polices",
+               Json(FontCard(R"("fontDirs":["polices","/Fonts/Marque"],)"))},
+              parsed, error) &&
+              parsed.font_directories ==
+                  std::vector<std::string>{"polices", "/Fonts/Marque"},
+          "fontDirs are read in their order, as written: " + error.message);
+    Check(ParseDocumentComposition({kComposition, "Sans", Json(FontCard(""))},
+                                   parsed, error) &&
+              parsed.font_directories.empty(),
+          "a composition without fontDirs names none: " + error.message);
+
+    const std::vector<std::pair<std::string, std::string>> refused = {
+        {R"("fontDirs":"polices",)", "composition.fontDirs"},
+        {R"("fontDirs":["polices",""],)", "composition.fontDirs[1]"},
+        {R"("fontDirs":[3],)", "composition.fontDirs[0]"},
+        {R"("fontDirs":["polices","polices"],)", "composition.fontDirs[1]"},
+    };
+    for (const auto& [fontDirs, path] : refused) {
+        error = {};
+        const bool refusedThere =
+            !ParseDocumentComposition(
+                {kComposition, "Polices", Json(FontCard(fontDirs))}, parsed,
+                error) &&
+            error.code == "InvalidValue" && error.path == path;
+        std::string label = "fontDirs ";
+        label.append(fontDirs).append(" is refused at ").append(path);
+        label.append(", got ").append(error.code).append(" at ");
+        label.append(error.path);
+        Check(refusedThere, label);
+    }
+
+    UpdateMotionCompositionOperation update;
+    update.composition = {
+        kComposition, "Carton titre",
+        Json(std::string(kDefinition).insert(1, R"("fontDirs":["polices"],)"))};
+    RoundTrip("UpdateMotionComposition (fontDirs posed)", WithCard(), update);
+    update.composition.definition =
+        Json(std::string(kDefinition)
+                 .insert(1, R"("fontDirs":["polices","polices"],)"));
+    Refused("a font directory listed twice", WithCard(), update,
+            EditError::InvalidMotion);
+
+    // The player's own directories first, then the card's it shows, each
+    // once: one call, before anything is laid out.
+    Document document = Base();
+    document.compositions = {
+        {kComposition, "Carton",
+         Json(FontCard(R"("fontDirs":["polices","/Fonts/Marque"],)"))},
+        {kPlayer, "Lecteur",
+         Json(FontPlayer(R"("fontDirs":["/Fonts/Marque","autres"],)"))}};
+    MotionReach reach;
+    Check(MotionReachFor(document, kPlayer, reach, error) &&
+              ParseDocumentComposition(document.compositions[1], parsed, error),
+          "the player and what it reaches are read: " + error.message);
+    FontDirectoryRecorder recorder;
+    MotionFrame frame;
+    Check(EvaluateMotionFrame(parsed, Value(), 0, recorder, reach.Context(),
+                              frame, error) &&
+              recorder.calls ==
+                  std::vector<std::vector<std::string>>{
+                      {"/Fonts/Marque", "autres", "polices"}},
+          "the measurer is handed the player's directories and the card's, "
+          "each once: " +
+              error.message);
+
+    FontDirectoryRecorder refusing;
+    refusing.refuse = true;
+    error = {};
+    Check(!EvaluateMotionFrame(parsed, Value(), 0, refusing, reach.Context(),
+                               frame, error) &&
+              error.code == "FontDirectoryMissing" &&
+              error.message.find("/Fonts/Marque") != std::string::npos,
+          "a directory the measurer cannot use stops the evaluation, named: " +
+              error.code + " " + error.message);
+
+    MotionComposition bare;
+    Check(ParseDocumentComposition({kComposition, "Sans", Json(FontCard(""))},
+                                   bare, error),
+          "a composition without fontDirs parses: " + error.message);
+    FontDirectoryRecorder untouched;
+    Check(EvaluateMotionFrame(bare, Value(), 0, untouched, frame, error) &&
+              untouched.calls.empty(),
+          "a composition naming no directory asks the measurer for none: " +
+              error.message);
+
+    // As written, and the ones not there: "/" is there on every machine, a
+    // relative entry is read against the package.
+    const std::string listed = MotionCompositionListJson(
+        {{kComposition, "Carton",
+          Json(FontCard(
+              R"("fontDirs":[".","/","/cutmachine-mw9-absent","absent"],)"))}},
+        "/");
+    Check(
+        listed.find(
+            R"("font_dirs":[".","/","/cutmachine-mw9-absent","absent"])") !=
+                std::string::npos &&
+            listed.find(
+                R"("missing_font_dirs":["/cutmachine-mw9-absent","absent"])") !=
+                std::string::npos,
+        "the list gives the directories as written and those missing: " +
+            listed);
+    const std::string none = MotionCompositionListJson(
+        {{kComposition, "Sans", Json(FontCard(""))}}, "/");
+    Check(none.find("font_dirs") == std::string::npos,
+          "a composition naming no directory lists none: " + none);
+}
+
 int RunTests() {
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"every motion operation round-trips byte for byte",
@@ -840,6 +998,8 @@ int RunTests() {
         {"versions and formats are posed and judged", TestVersionsAndFormats},
         {"media and instances are named by ULID and judged",
          TestMediaAndInstances},
+        {"font directories are named by path and handed to the measurer",
+         TestFontDirectories},
     };
     for (const auto& [name, test] : tests) {
         const int before = failures;

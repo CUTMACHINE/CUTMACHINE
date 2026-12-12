@@ -11,6 +11,7 @@
 #include "PersonMatte.h"
 #include "ProcessLauncher.h"
 #include "ProjectSwitch.h"
+#include "ShotPrint.h"
 #include "WorkspaceActivity.h"
 
 @implementation AppDelegate
@@ -626,6 +627,15 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
                          CMStringFromUtf8(length)];
 }
 
+// Out of lot -- the author, 4 December 2026. The gain the line holds, on the
+// status line, as the Inspector's « Son » section writes it.
+- (void)showGainReadout:(const SetClipAudioOperation&)settings {
+    self.infoLabel.stringValue = [NSString
+        stringWithFormat:@"GAIN  %@",
+                         CMStringFromUtf8(
+                             ui::inspector::ClipGainText(settings.gain_db))];
+}
+
 - (void)rebuildVideoTrackIds {
     std::vector<const DocumentTrack*> tracks;
     for (const DocumentTrack& track : self.state->document.sequence.tracks)
@@ -657,6 +667,9 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
         position, self.state->playheadResolution, [self playheadFrameRate]);
     if (quantized > self.state->duration) quantized = self.state->duration;
     [self refreshTimelineChrome];
+    // G6 -- a reference that no longer fits the sequence (resized, or
+    // another timeline's) is no longer drawn, nor announced.
+    [self refreshCompareBadge];
     // PERF15 -- an edit while playing: the reader reads the new montage.
     if (self.state->playbackReader.Running()) [self syncPlaybackReader];
     [self requestResolvedPosition:quantized];
@@ -747,6 +760,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
     input.hovered_clip_id = self.state->hoveredClipId;
     input.marker_stretch = self.state->markerStretch;
     input.fade_drag = self.state->fadeDrag;
+    input.gain_drag = self.state->gainDrag;
     input.effect_drop_target = self.state->effectDropTarget;
     if (AppTestHooks* hooks = TestHooks())
         input.clip_signage = !hooks->HidesClipSignage();
@@ -809,6 +823,9 @@ int RunCutmachine(int argc, char* argv[], const char* editorProject) {
     host.install_renderers = [] {
         InstallMotionFrameRenderer();
         InstallFaceFinder();
+        // GF5 -- and a shot is compared to another by Vision's feature
+        // print (ShotPrint.h).
+        InstallShotPrinter();
         // PA15 -- and the roto's matte is Vision's person segmentation.
         person_matte::InstallVisionSegmenter();
         generation::InstallGenerationTransport();

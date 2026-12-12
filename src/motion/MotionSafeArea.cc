@@ -479,6 +479,7 @@ void CheckMotionFrameSafeArea(const MotionFrame& frame,
     report.safe = {left, top, frame.width - left - right,
                    frame.height - top - bottom};
     ++report.checked_frames;
+    CollectMotionWeightSubstitutions(frame, report.weights_substituted);
     std::map<std::string, MotionBox> current;
     Walker walker{static_cast<double>(frame.width),
                   static_cast<double>(frame.height), frame.frame, report,
@@ -553,6 +554,12 @@ std::string SerializeMotionSafeAreaReport(const MotionSafeAreaReport& report) {
         // MM3 -- what was left out: element-frames outside while moving.
         result.Set("at_rest_only", Value::MakeBool(true));
         result.Set("in_motion", Value::MakeInt(report.in_motion));
+    }
+    if (!report.weights_substituted.empty()) {
+        // MW8 -- written only then, so that every report before keeps its
+        // bytes.
+        result.Set("weights_substituted",
+                   MotionWeightSubstitutionsValue(report.weights_substituted));
     }
     return result.Dump();
 }

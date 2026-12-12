@@ -17,6 +17,7 @@
 
 #include "Document.h"
 #include "MediaTaskManager.h"
+#include "NumberScrub.h"
 #include "Operations.h"
 
 #include <algorithm>
@@ -546,6 +547,57 @@ struct CaptionStyleLook {
 inline constexpr int32_t kCaptionTabMinimumFontSize = 8;
 inline constexpr int32_t kCaptionTabMaximumFontSize = 400;
 
+// GL2 -- docs/roadmap/GLISSER-2026-11.md. The four pixel numbers of a
+// caption style the Inspector shows a field for, dragged across
+// (NumberScrub.h): by whole pixels, the grid a typed value takes, inside the
+// bounds the field's stepper and the engine give (the size the tab's, the
+// others from none to Document.h's limits), from the value the style holds.
+enum class CaptionStyleNumber {
+    FontSize,
+    OutlineWidth,
+    ShadowOffset,
+    BackgroundPadding
+};
+
+inline ui::scrub::Spec CaptionStyleScrubSpec(CaptionStyleNumber number) {
+    ui::scrub::Spec spec;
+    spec.step = 1.0;
+    switch (number) {
+        case CaptionStyleNumber::FontSize:
+            spec.min = kCaptionTabMinimumFontSize;
+            spec.max = kCaptionTabMaximumFontSize;
+            break;
+        case CaptionStyleNumber::OutlineWidth:
+            spec.min = 0.0;
+            spec.max = kCaptionStyleMaxOutlineWidth;
+            break;
+        case CaptionStyleNumber::ShadowOffset:
+            spec.min = 0.0;
+            spec.max = kCaptionStyleMaxShadowOffset;
+            break;
+        case CaptionStyleNumber::BackgroundPadding:
+            spec.min = 0.0;
+            spec.max = kCaptionStyleMaxBackgroundPadding;
+            break;
+    }
+    return spec;
+}
+
+inline int32_t CaptionStyleNumberOf(const CaptionStyle& style,
+                                    CaptionStyleNumber number) {
+    switch (number) {
+        case CaptionStyleNumber::FontSize:
+            return style.font_size;
+        case CaptionStyleNumber::OutlineWidth:
+            return style.outline_width;
+        case CaptionStyleNumber::ShadowOffset:
+            return style.shadow_offset;
+        case CaptionStyleNumber::BackgroundPadding:
+            return style.background_padding;
+    }
+    return 0;
+}
+
 // A colour well's choice as the document spells a colour ("#rrggbb"),
 // keeping the stored colour's opacity: "white@0.8" becomes "#ff0000@0.8",
 // FFmpeg's colour syntax, which the caption renderer reads
@@ -899,34 +951,63 @@ inline std::string DipColorPhrase(const std::string& color) {
     return "par " + color;
 }
 
-inline std::vector<std::string> ClipDipDescriptions(const Document& document,
-                                                    const Ulid& clipId) {
-    std::vector<std::string> lines;
+// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. The row said « Fondu » and
+// named the dips alone: a dissolve on the clip's head, which the Effets tab
+// lays in one drop, read « — ». Every transition touching the clip now, by
+// what it really is and where it sits on the clip, head first: a dissolve
+// or a cross fade from the previous shot or sound, a dip through a colour
+// from it or into the next, and at the edge of the track the fade-in from a
+// colour or the fade-out into one; then its length in frames. The row shows
+// the names, which fit its width (the screen pass saw the length cut off);
+// the tooltip, each with its length.
+struct ClipTransitionLine {
+    std::string name;
+    int64_t frames = 0;
+    std::string Text() const {
+        return name + " · " + std::to_string(frames) +
+               (frames > 1 ? " images" : " image");
+    }
+};
+
+inline std::vector<ClipTransitionLine> ClipTransitionLines(
+    const Document& document, const Ulid& clipId) {
+    std::vector<ClipTransitionLine> head;
+    std::vector<ClipTransitionLine> tail;
     const MediaRate rate = document.sequence.frame_rate;
     for (const DocumentTransition& transition : document.sequence.transitions) {
-        if (transition.type != "dip_to_color") continue;
         const bool left = transition.left_clip_id == clipId;
         const bool right = transition.right_clip_id == clipId;
         if (!left && !right) continue;
+        const std::string side = right ? "à l’entrée" : "à la sortie";
         std::string kind;
-        if (transition.left_clip_id.empty())
-            kind = "Ouverture";
-        else if (transition.right_clip_id.empty())
-            kind = "Fermeture";
-        else
-            kind = left ? "Fondu vers le plan suivant"
-                        : "Fondu depuis le plan précédent";
+        if (transition.type == "dip_to_color") {
+            // "au noir", "au blanc", or the colour as the document spells
+            // it; at the edge of the track, from it or into it.
+            const std::string color = DipColorPhrase(transition.color);
+            const bool named = color.rfind("au ", 0) == 0;
+            if (transition.left_clip_id.empty())
+                kind = "Fondu d’entrée depuis " +
+                       (named ? "le " + color.substr(3) : transition.color);
+            else if (transition.right_clip_id.empty())
+                kind = "Fondu de sortie " +
+                       (named ? color : "vers " + transition.color);
+            else
+                kind = "Fondu " + color + " " + side;
+        } else if (transition.type == "cross_fade") {
+            kind = "Fondu croisé " + side;
+        } else {
+            kind = "Fondu enchaîné " + side;
+        }
         int64_t frames = 0;
         try {
             frames = transition.duration.to_frames(rate.num, rate.den);
         } catch (const std::exception&) {
             frames = 0;
         }
-        lines.push_back(kind + " " + DipColorPhrase(transition.color) + " · " +
-                        std::to_string(frames) +
-                        (frames > 1 ? " images" : " image"));
+        (right ? head : tail).push_back({kind, frames});
     }
-    return lines;
+    head.insert(head.end(), tail.begin(), tail.end());
+    return head;
 }
 
 // DEC42 -- case 134. Nothing in the window said that a sequence wears a

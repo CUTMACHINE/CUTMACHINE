@@ -422,7 +422,6 @@ int ImportResolveCommand(const std::string& projectPath,
         // LIEN1 -- the path Resolve names, links kept, as ingest stores it.
         media.path = StoredMediaPath(clip.path, projectRoot);
         media.bin_id = binId;
-        media.proxy_path.clear();
         pendingPaths.emplace(absolute.string(), ingest.added.size());
         ingest.added.push_back(std::move(media));
         ++added;

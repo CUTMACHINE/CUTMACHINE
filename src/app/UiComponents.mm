@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "CaptionGeneration.h"
+#include "NumberScrub.h"
 #include "UiTheme.h"
 #include "UiThemeAppKit.h"
 
@@ -15,6 +16,35 @@ CGFloat CGF(double value) { return static_cast<CGFloat>(value); }
 }  // namespace
 
 @interface CMIndustrialButton : NSButton
+@end
+
+// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A click turns an NSButton's
+// state, whatever its type: AppKit's cell calls -setNextState at the end of
+// every click, a push button's included (measured on 25 November 2026 with
+// performClick: and a default button). CMIndustrialButton draws an « on »
+// state as active -- the accent edge, the lighter plate -- so a push button
+// stayed lit after one click until the next: the × of an effect's section,
+// « INSÉRER », « ÉCRASER », a wheel's reset, all seen on the captures of the
+// screen pass. A push button keeps the state its owner sets (SOURCE ON sets
+// its own); only a toggle (CMMakeStyledToggle) turns with a click.
+@interface CMIndustrialButtonCell : NSButtonCell
+@end
+
+@implementation CMIndustrialButtonCell {
+    BOOL _toggles;
+}
+
+- (void)setButtonType:(NSButtonType)type {
+    [super setButtonType:type];
+    _toggles = type == NSButtonTypePushOnPushOff ||
+               type == NSButtonTypeToggle || type == NSButtonTypeOnOff ||
+               type == NSButtonTypeSwitch || type == NSButtonTypeRadio;
+}
+
+- (void)setNextState {
+    if (_toggles) [super setNextState];
+}
+
 @end
 
 @implementation CMIndustrialButton {
@@ -35,6 +65,10 @@ CGFloat CGF(double value) { return static_cast<CGFloat>(value); }
         [self.layer addSublayer:_activeEdge];
     }
     return self;
+}
+
++ (Class)cellClass {
+    return [CMIndustrialButtonCell class];
 }
 
 - (BOOL)wantsUpdateLayer {
@@ -480,3 +514,77 @@ bool CMChosenCaptionChannels(NSColor* chosen, const std::string& stored,
            channel(was.greenComponent) != green ||
            channel(was.blueComponent) != blue;
 }
+
+@implementation CMScrubNumberField
+
+- (BOOL)cmTakesScrub {
+    return self.enabled && self.currentEditor == nil && self.scrubBegan != nil;
+}
+
+- (void)resetCursorRects {
+    if ([self cmTakesScrub])
+        [self addCursorRect:self.bounds cursor:NSCursor.resizeLeftRightCursor];
+    else
+        [super resetCursorRects];
+}
+
+- (void)textDidEndEditing:(NSNotification*)notification {
+    [super textDidEndEditing:notification];
+    [self.window invalidateCursorRectsForView:self];
+}
+
+- (void)mouseDown:(NSEvent*)event {
+    if (![self cmTakesScrub]) {
+        [super mouseDown:event];
+        return;
+    }
+    NSWindow* window = self.window;
+    const NSPoint down = event.locationInWindow;
+    BOOL dragging = NO;
+    BOOL refused = NO;
+    BOOL cancelled = NO;
+    const NSEventMask mask = NSEventMaskLeftMouseDragged |
+                             NSEventMaskLeftMouseUp | NSEventMaskKeyDown;
+    while (true) {
+        NSEvent* next = [window nextEventMatchingMask:mask];
+        if (next == nil || next.type == NSEventTypeLeftMouseUp) break;
+        if (next.type == NSEventTypeKeyDown) {
+            if (dragging && next.keyCode == 53) {  // Escape
+                cancelled = YES;
+                break;
+            }
+            continue;
+        }
+        const BOOL fine = (next.modifierFlags & NSEventModifierFlagOption) != 0;
+        const BOOL coarse =
+            (next.modifierFlags & NSEventModifierFlagShift) != 0;
+        if (!dragging) {
+            const NSPoint at = next.locationInWindow;
+            if (!ui::scrub::IsDrag(at.x - down.x, at.y - down.y)) continue;
+            if (!self.scrubBegan()) {
+                refused = YES;
+                break;
+            }
+            dragging = YES;
+            _scrubbing = YES;
+            [NSCursor hide];
+            CGAssociateMouseAndMouseCursorPosition(false);
+            // The travel that crossed the threshold counts.
+            if (self.scrubMoved) self.scrubMoved(at.x - down.x, fine, coarse);
+            continue;
+        }
+        if (self.scrubMoved) self.scrubMoved(next.deltaX, fine, coarse);
+    }
+    if (dragging) {
+        CGAssociateMouseAndMouseCursorPosition(true);
+        [NSCursor unhide];
+        _scrubbing = NO;
+        if (self.scrubEnded) self.scrubEnded(cancelled);
+        return;
+    }
+    if (refused) return;
+    // A click: type in the field, its text selected.
+    [window makeFirstResponder:self];
+}
+
+@end

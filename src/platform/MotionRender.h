@@ -96,6 +96,14 @@ public:
     bool NumericVariantChanges(const std::string& text,
                                const MotionTextStyle& style) override;
 
+    // MOTION-WEB-2026-10 MW9 -- each directory, a relative one resolved
+    // against the media directory, registered for the process once
+    // (RegisterMotionFontDirectory); one that is not there is refused,
+    // FontDirectoryMissing. A newly registered directory empties this
+    // measurer's choice of faces, made before it was there.
+    bool UseFontDirectories(const std::vector<std::string>& directories,
+                            MotionError& error) override;
+
     struct Impl;
     Impl& impl() { return *impl_; }
 

@@ -257,7 +257,7 @@ def validate_manifest(value: Any) -> None:
     words = value.get("words")
     if not isinstance(words, list):
         raise BenchmarkError("words must be an array")
-    previous_end = 0
+    previous_start = previous_end = 0
     for index, word in enumerate(words):
         path = f"words[{index}]"
         if not isinstance(word, dict):
@@ -272,7 +272,18 @@ def validate_manifest(value: Any) -> None:
             raise BenchmarkError(f"{path} overlaps the previous word")
         if end > duration:
             raise BenchmarkError(f"{path} exceeds the audio duration")
-        previous_end = end
+        # MS2 -- MESURE-2026-11: the aligner's own start, where the frame
+        # policy moved this one.
+        if "aligned_frame_start" in word:
+            aligned = _require_integer(
+                word["aligned_frame_start"], f"{path}.aligned_frame_start", 0
+            )
+            if aligned > start or aligned < previous_start:
+                raise BenchmarkError(
+                    f"{path}.aligned_frame_start is outside its own and the "
+                    "previous word's start"
+                )
+        previous_start, previous_end = start, end
         confidence = word.get("confidence")
         if confidence is not None and (
             isinstance(confidence, bool)

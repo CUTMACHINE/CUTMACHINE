@@ -64,6 +64,15 @@ struct TimelineFadeDragState {
     std::optional<SetClipAudioOperation> reached;
 };
 
+// Out of lot -- the author, 4 December 2026. An audio clip's gain line being
+// dragged: the press, moved as the pointer goes (UpdateTimelineGainDrag),
+// and the settings it has reached so far. Nothing is in the document until
+// the button is released.
+struct TimelineGainDragState {
+    TimelineGainDrag press;
+    std::optional<SetClipAudioOperation> reached;
+};
+
 // Everything the timeline's drawing reads, as the window holds it. The
 // pointers are the window's own state, read for the duration of the call
 // and never kept; every one is required.
@@ -116,6 +125,7 @@ struct TimelineDrawingInput {
     Ulid hovered_clip_id;
     std::optional<TimelineMarkerStretch> marker_stretch;
     std::optional<TimelineFadeDragState> fade_drag;
+    std::optional<TimelineGainDragState> gain_drag;
     std::optional<ui::effects::DropTarget> effect_drop_target;
     // PRD24 -- the clip badges and the hidden angle's veil. The window
     // test builds the list once more without them, to hold that a clip

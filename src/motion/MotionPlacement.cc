@@ -59,6 +59,26 @@ RationalTime ShotEnd(const DocumentTrack& track, const DocumentClip& clip) {
     return end;
 }
 
+// A time in whole frames of the sequence, rounded down: what a refusal
+// counts in.
+int64_t FrameCount(const RationalTime& time, const MediaRate& rate) {
+    const __int128 numerator = static_cast<__int128>(time.value) * rate.num;
+    const __int128 denominator = static_cast<__int128>(time.rate) * rate.den;
+    return denominator == 0 ? 0 : static_cast<int64_t>(numerator / denominator);
+}
+
+std::string Frames(int64_t count) {
+    return std::to_string(count) + (count == 1 ? " frame" : " frames");
+}
+
+// What an agent that emptied a timeline, then posed a motion clip on it, has
+// to learn (issue #397): the film is as long as its clips, and laying
+// something over it does not make it longer.
+constexpr const char* kNeverLengthens =
+    "place_motion_clip lays a motion clip over the film and never lengthens "
+    "it (a timeline ends where its last clip does): lay it at a time with "
+    "insert_motion_clip, past the film's end too";
+
 bool Overlaps(const DocumentTrack& track, const RationalTime& start,
               const RationalTime& end) {
     return std::any_of(
@@ -107,6 +127,10 @@ bool ResolveMotionPlacement(const Document& document,
     // track index it must sit above.
     RationalTime start{0, 1};
     RationalTime room{0, 1};
+    // What ends the room, for the refusals and the report.
+    std::string bound = "the end of its shot";
+    const bool filmBound = request.anchor == MotionAnchor::Start ||
+                           request.anchor == MotionAnchor::End;
     int32_t aboveIndex = std::numeric_limits<int32_t>::min();
     if (request.anchor == MotionAnchor::Clip) {
         const DocumentClip* anchor = nullptr;
@@ -167,6 +191,7 @@ bool ResolveMotionPlacement(const Document& document,
                               "offset falls past the end of the passage");
             }
             room = end.sub(start);
+            bound = "the end of the passage";
         } else {
             room = ShotEnd(*anchorTrack, *anchor).sub(start);
         }
@@ -184,10 +209,32 @@ bool ResolveMotionPlacement(const Document& document,
         }
         room = filmEnd;
     }
+    const int64_t filmFrames = FrameCount(filmEnd, rate);
+    const std::string from = std::to_string(FrameCount(start, rate));
     if (!(room.value > 0)) {
+        if (!filmBound) {
+            return Refuse(
+                errorName, error, "InvalidTimelineIn",
+                "the instance would start at frame " + from + ", at or past " +
+                    bound + " (frame " +
+                    std::to_string(FrameCount(start.add(room), rate)) +
+                    "): give a smaller offset");
+        }
+        if (!(filmEnd.value > 0)) {
+            return Refuse(
+                errorName, error, "InvalidTimelineIn",
+                std::string("the timeline is empty: ") + kNeverLengthens);
+        }
         return Refuse(errorName, error, "InvalidTimelineIn",
-                      "the anchor leaves no room on the timeline");
+                      "the film is " + Frames(filmFrames) +
+                          " long and the instance would start at frame " +
+                          from + ": " + kNeverLengthens);
     }
+    // At the film's start with an offset, the room is counted from it.
+    const std::string roomFrom =
+        request.anchor == MotionAnchor::Start && start.value > 0
+            ? ", " + Frames(FrameCount(room, rate)) + " from frame " + from
+            : "";
     // Omitted, the duration is what the anchor and the composition both
     // allow, down to a whole frame of the sequence: a composition at another
     // cadence need not end on one, and the part of a frame it would add
@@ -208,14 +255,41 @@ bool ResolveMotionPlacement(const Document& document,
             (static_cast<__int128>(longest.value) * rate.num) /
             (static_cast<__int128>(longest.rate) * rate.den);
         duration = {static_cast<int64_t>(frames) * rate.den, rate.num};
+        if (room < source.duration) {
+            const std::string lasts = "the composition lasts " +
+                                      Frames(FrameCount(source.duration, rate));
+            placement.shortened =
+                filmBound
+                    ? lasts + ", the film " + Frames(filmFrames) + roomFrom +
+                          ": the instance lasts " +
+                          Frames(static_cast<int64_t>(frames)) + ". " +
+                          kNeverLengthens
+                    : lasts + " and " + bound + " leaves " +
+                          Frames(FrameCount(room, rate)) + " from frame " +
+                          from + ": the instance lasts " +
+                          Frames(static_cast<int64_t>(frames)) +
+                          ". To show it whole, lay it at a time with "
+                          "insert_motion_clip";
+        }
     }
     if (duration > source.duration) {
         return Refuse(errorName, error, "InvalidTimelineIn",
                       "duration is longer than the composition");
     }
     if (duration > room) {
+        const std::string asked =
+            "duration (" + Frames(FrameCount(duration, rate)) + ") runs past ";
+        if (filmBound) {
+            return Refuse(errorName, error, "InvalidTimelineIn",
+                          asked + "the film's end: the film is " +
+                              Frames(filmFrames) + " long" + roomFrom + ". " +
+                              kNeverLengthens);
+        }
         return Refuse(errorName, error, "InvalidTimelineIn",
-                      "duration runs past the end of its anchor");
+                      asked + bound + ": " + Frames(FrameCount(room, rate)) +
+                          " remain from frame " + from +
+                          ". Give at most that, or lay it at a time with "
+                          "insert_motion_clip");
     }
     if (request.anchor == MotionAnchor::End) {
         start = filmEnd.sub(duration);

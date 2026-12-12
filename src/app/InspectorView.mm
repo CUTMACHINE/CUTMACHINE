@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "CarriedEffects.h"
 #include "EffectsLibrary.h"
 #include "GradeCurveModel.h"
 #include "GradeWheelModel.h"
@@ -22,6 +23,7 @@
 #include "UiThemeAppKit.h"
 #include "Ulid.h"
 
+#import "EffectsPanelView.h"
 #import "GradeCurveView.h"
 #import "GradeHueCurveView.h"
 #import "GradeWheelView.h"
@@ -51,6 +53,15 @@ constexpr CGFloat kCaptionFieldHeight = 66.0;
 // GR1 -- two lines of caption text: the note under the reset button when
 // the clip's stack is not in the order the panel adds stages in.
 constexpr CGFloat kOrderNoteHeight = 28.0;
+
+// IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. One slot per effect a clip can
+// carry (CarriedEffects.h, ClipEffectKind).
+constexpr size_t kEffectKinds =
+    static_cast<size_t>(ui::effects::ClipEffectKind::PersonMatte) + 1;
+
+size_t EffectSlot(ui::effects::ClipEffectKind kind) {
+    return static_cast<size_t>(kind);
+}
 
 // Strips a filesystem path down to its final component for a compact "Nom"
 // row. This app targets macOS only, so '/' is the only separator that
@@ -166,8 +177,32 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
 - (void)cmResetGain:(id)sender;
 - (void)cmGainTyped:(NSTextField*)sender;
 - (void)cmFadeTyped:(NSTextField*)sender;
+- (BOOL)cmSoundScrubBegan:(NSTextField*)field;
+- (BOOL)cmStyleScrubBegan:(NSTextField*)field;
+- (void)cmStyleScrub:(NSTextField*)field
+               moved:(double)deltaPoints
+                fine:(BOOL)fine
+              coarse:(BOOL)coarse;
+- (void)cmStyleScrub:(NSTextField*)field ended:(BOOL)cancelled;
+- (void)cmSoundScrub:(NSTextField*)field
+               moved:(double)deltaPoints
+                fine:(BOOL)fine
+              coarse:(BOOL)coarse;
+- (void)cmSoundScrub:(NSTextField*)field ended:(BOOL)cancelled;
 - (void)cmFadeStepped:(NSStepper*)sender;
 - (void)cmCommitSound:(const SetClipAudioOperation&)operation;
+- (NSView*)cmEffectHeaderFor:(ui::effects::ClipEffectKind)kind;
+- (NSView*)cmEffectSpacerFor:(ui::effects::ClipEffectKind)kind;
+- (BOOL)cmHides:(NSView*)view;
+- (void)cmSetView:(NSView*)view present:(BOOL)present;
+- (void)cmShowEffectsKeepingShown:(BOOL)keep;
+- (void)cmRemoveEffect:(NSButton*)sender;
+- (void)cmShowMask;
+- (void)cmMaskSliderChanged:(NSSlider*)sender;
+- (void)cmResetMaskSlider:(NSSlider*)sender;
+- (void)cmMaskShapeChanged:(NSPopUpButton*)sender;
+- (void)cmMaskInvertChanged:(NSButton*)sender;
+- (void)cmCommitMask;
 - (void)cmRefuseSound:(const std::string&)refusal;
 @end
 
@@ -286,6 +321,11 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     // gesture starts from, and what the controls go back to on a refusal.
     std::optional<CaptionStyle> _style;
     std::vector<std::pair<NSView*, CGFloat>> _styleItems;
+    // GL2 -- the stepper of the style number being dragged across, its
+    // grid and where the drag stands.
+    NSStepper* _styleScrubStepper;
+    ui::scrub::Spec _styleScrubSpec;
+    ui::scrub::State _styleScrubState;
 
     // Out of lot -- the author, 18 November 2026 (GitHub #330). The « Son »
     // section: the gain, a slider and its typed value, then the two fades,
@@ -311,6 +351,10 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     MediaRate _soundRate;
     // What each field -- gain, fade in, fade out -- was last given.
     std::array<std::string, 3> _soundShown;
+    // CH9 -- the field being dragged across, if any: its grid and where the
+    // drag stands (InspectorSound.h, NumberScrub.h).
+    ui::scrub::Spec _soundScrubSpec;
+    ui::scrub::State _soundScrubState;
 
     CMControlRowView* _nameRow;
     CMControlRowView* _trackRow;
@@ -363,6 +407,49 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     NSSlider* _blurSlider;
     NSTextField* _blurValueLabel;
     NSTimer* _blurDebounceTimer;
+
+    // IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. Each effect's section,
+    // by ClipEffectKind: its header (title and ×), its rows and the gap
+    // after it. What the clip carries (CarriedEffects.h), and what is shown:
+    // what it carries, every grading tool on the Couleur page, and a
+    // section whose value this panel's own edit brought to nothing -- a
+    // blur dragged to 0 stays under the hand until the clip is left.
+    std::array<std::vector<NSView*>, kEffectKinds> _effectViews;
+    std::array<NSButton*, kEffectKinds> _effectRemoveButtons;
+    std::vector<ui::effects::ClipEffectKind> _carried;
+    std::array<bool, kEffectKinds> _shown;
+    // A picture of a video track, which the sections are for; editable
+    // when its track is not locked.
+    BOOL _pictureClip;
+    BOOL _effectsEditable;
+    // The views of the sections not shown. They take no room; a fold of
+    // _collapsed stays as it was for when the section comes back.
+    NSMutableSet<NSView*>* _absent;
+    // Said where the effects would be, on a picture that carries none.
+    NSTextField* _noEffectNote;
+    // IE7 -- the opacity and the framing, each shown when the renderer
+    // takes it into account (CarriedEffects.h, CompositionRowsFor): the
+    // opacity for any picture, the framing for a media's.
+    NSTextField* _compositionHeader;
+    ui::effects::CompositionRows _compositionRows;
+    // A picture an effect of the tab applies to: not a motion clip, which
+    // takes neither blur, mask nor grade.
+    BOOL _takesEffects;
+    // GR16 -- an imported Resolve node: what it is and where it changes.
+    NSTextField* _resolveNodeNote;
+    // PA8 -- the mask's rows: its shape, its centre, its size, its soft
+    // edge, « Inverser ». Committed as the blur is, once the hand rests.
+    ClipMask _mask;
+    CMControlRowView* _maskShapeRow;
+    NSPopUpButton* _maskShapePopup;
+    NSMutableArray<CMControlRowView*>* _maskRows;
+    NSMutableArray<NSSlider*>* _maskSliders;
+    CMControlRowView* _maskInvertRow;
+    NSButton* _maskInvertCheck;
+    NSTimer* _maskDebounceTimer;
+    // PA15 -- the matte has no shape to place: « Inverser » alone.
+    CMControlRowView* _matteInvertRow;
+    NSButton* _matteInvertCheck;
 
     NSButton* _resetGradeButton;
     BOOL _gradable;
@@ -510,8 +597,25 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         // No bounds on the field itself: a number past them is typed,
         // then refused by the policy in words (MediaPanelModel.h), where
         // a formatter's would only beep.
+        // GL2 -- each a CMScrubNumberField: dragged across, its number and
+        // stepper follow; released, one UpdateCaptionStyleOperation.
+        __weak CMInspectorView* weakView = self;
         const auto number = [&](CMControlRowView* owner, NSString* help) {
-            NSTextField* field = [NSTextField textFieldWithString:@""];
+            CMScrubNumberField* field =
+                [CMScrubNumberField textFieldWithString:@""];
+            __weak CMScrubNumberField* weakField = field;
+            field.scrubBegan = ^BOOL {
+              return [weakView cmStyleScrubBegan:weakField];
+            };
+            field.scrubMoved = ^(double deltaPoints, BOOL fine, BOOL coarse) {
+              [weakView cmStyleScrub:weakField
+                               moved:deltaPoints
+                                fine:fine
+                              coarse:coarse];
+            };
+            field.scrubEnded = ^(BOOL cancelled) {
+              [weakView cmStyleScrub:weakField ended:cancelled];
+            };
             field.font = [NSFont
                 monospacedDigitSystemFontOfSize:CGF(ui::theme::kFontSizeBody)
                                          weight:NSFontWeightRegular];
@@ -659,7 +763,8 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
                                          valueField:&_startValueField];
         _durationRow = [self cmAddPropertyRowWithLabel:@"Durée"
                                             valueField:&_durationValueField];
-        _dipRow = [self cmAddPropertyRowWithLabel:@"Fondu"
+        // IE7 -- every transition touching the clip, not only its dips.
+        _dipRow = [self cmAddPropertyRowWithLabel:@"Transitions"
                                        valueField:&_dipValueField];
         _lookRow = [self cmAddPropertyRowWithLabel:@"Look"
                                         valueField:&_lookValueField];
@@ -668,9 +773,26 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         // (F2.3's number rows), a slider or a stepper in the control column.
         _soundHeader = CMMakeSectionHeader(@"Son");
         [_body addSubview:_soundHeader];
+        // CH9 -- each a CMScrubNumberField: dragged across, its value
+        // follows; released, one edit, as the slider's release is.
+        __weak CMInspectorView* weakSelf = self;
         const auto soundField = [&](CMControlRowView* owner, SEL action,
                                     NSString* help) {
-            NSTextField* field = [NSTextField textFieldWithString:@""];
+            CMScrubNumberField* field =
+                [CMScrubNumberField textFieldWithString:@""];
+            __weak CMScrubNumberField* weakField = field;
+            field.scrubBegan = ^BOOL {
+              return [weakSelf cmSoundScrubBegan:weakField];
+            };
+            field.scrubMoved = ^(double deltaPoints, BOOL fine, BOOL coarse) {
+              [weakSelf cmSoundScrub:weakField
+                               moved:deltaPoints
+                                fine:fine
+                              coarse:coarse];
+            };
+            field.scrubEnded = ^(BOOL cancelled) {
+              [weakSelf cmSoundScrub:weakField ended:cancelled];
+            };
             field.font = [NSFont
                 monospacedDigitSystemFontOfSize:CGF(ui::theme::kFontSizeBody)
                                          weight:NSFontWeightRegular];
@@ -883,18 +1005,30 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         _gradeValueLabels = [NSMutableArray arrayWithCapacity:controls.size()];
         _gradeDebounceTimers =
             [NSMutableArray arrayWithCapacity:controls.size()];
-        // Grading rows in table order, a section header (and the spacer
-        // before it) wherever the family changes: the eight scalar knobs,
-        // then the wheels, then the curves (InspectorGradeControls.h).
+        _collapsed = [NSMutableSet set];
+        _absent = [NSMutableSet set];
+        _shown.fill(false);
+        _effectRemoveButtons.fill(nil);
+        using ui::effects::ClipEffectKind;
+        // IE3 -- a section: its header with the ×, its rows, the gap after
+        // it, each view filed under its effect.
+        const auto addTo = [&](std::vector<std::pair<NSView*, CGFloat>>& items,
+                               ClipEffectKind kind, NSView* view,
+                               CGFloat height) {
+            items.push_back({view, height});
+            _effectViews[EffectSlot(kind)].push_back(view);
+        };
+        // Grading rows in table order, a section of its own wherever the
+        // family changes: the scalar knobs, then the wheels, then the
+        // curves (InspectorGradeControls.h), then the hue curves.
         std::vector<std::pair<NSView*, CGFloat>> gradeItems;
         // Visual QA of 19 September 2026 -- the whole grade back to neutral
-        // in one edit, one Undo.
+        // in one edit, one Undo. IE3 -- above the grading tools the clip
+        // carries, and only when it carries one.
         _resetGradeButton = CMMakeStyledButton(@"Réinitialiser l'étalonnage",
                                                self, @selector(cmResetGrade:));
         [_body addSubview:_resetGradeButton];
-        gradeItems.push_back(
-            {_resetGradeButton, CGF(ui::theme::kControlRowHeight)});
-        _collapsed = [NSMutableSet set];
+        gradeItems.push_back({_resetGradeButton, rowHeight});
         _orderNote = [NSTextField
             wrappingLabelWithString:@"Pile écrite dans un autre ordre que "
                                     @"celui du panneau : éditée en place."];
@@ -905,6 +1039,24 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         [_body addSubview:_orderNote];
         [_collapsed addObject:_orderNote];
         gradeItems.push_back({_orderNote, kOrderNoteHeight});
+
+        // GR16 -- an imported node: seen, removed, set in Resolve.
+        _resolveNodeNote = [NSTextField
+            wrappingLabelWithString:@"Les primaires d’un nœud importé de "
+                                    @"DaVinci Resolve : elles se règlent "
+                                    @"dans Resolve."];
+        _resolveNodeNote.font =
+            CMFont(ui::theme::kFontSizeCaption, NSFontWeightRegular);
+        _resolveNodeNote.textColor = CMThemeColor(ui::theme::kTextTertiary);
+        [_body addSubview:_resolveNodeNote];
+        addTo(gradeItems, ClipEffectKind::ResolveNode,
+              [self cmEffectHeaderFor:ClipEffectKind::ResolveNode],
+              kSectionHeaderHeight);
+        addTo(gradeItems, ClipEffectKind::ResolveNode, _resolveNodeNote,
+              kOrderNoteHeight);
+        addTo(gradeItems, ClipEffectKind::ResolveNode,
+              [self cmEffectSpacerFor:ClipEffectKind::ResolveNode],
+              CGF(ui::theme::kSpaceM));
 
         _wheelGrid = [[CMGradeWheelGridView alloc] initWithFrame:NSZeroRect];
         _wheelGrid.host = self;
@@ -924,40 +1076,36 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         [_body addSubview:_curveSlidersToggle];
         _wheelSliderRows = [NSMutableArray array];
         _curveSliderRows = [NSMutableArray array];
-        std::string section;
+        std::optional<ClipEffectKind> section;
         for (size_t index = 0; index < controls.size(); ++index) {
-            const std::string title =
-                ui::inspector::GradeControlSectionTitle(controls[index]);
-            if (title != section) {
-                if (!section.empty()) {
-                    gradeItems.push_back({nil, CGF(ui::theme::kSpaceM)});
-                }
-                NSTextField* header = CMMakeSectionHeader(
-                    [NSString stringWithUTF8String:title.c_str()]);
-                [_body addSubview:header];
-                if (std::string(controls[index].type) == "color.wheels") {
+            const std::string type = controls[index].type;
+            const ClipEffectKind family =
+                ui::effects::GradeEffectOfStage(type).value_or(
+                    ClipEffectKind::ColorCorrection);
+            if (family != section) {
+                if (section)
+                    addTo(gradeItems, *section,
+                          [self cmEffectSpacerFor:*section],
+                          CGF(ui::theme::kSpaceM));
+                if (type == "color.wheels") {
                     _wheelGradeStart = gradeItems.size();
                 }
-                if (std::string(controls[index].type) == "color.curves") {
+                if (type == "color.curves") {
                     _curveGradeStart = gradeItems.size();
                 }
-                gradeItems.push_back({header, kSectionHeaderHeight});
-                section = title;
+                addTo(gradeItems, family, [self cmEffectHeaderFor:family],
+                      kSectionHeaderHeight);
+                section = family;
                 // GR4, GR5 -- the control a hand reaches for, then the
                 // button that unfolds the section's sliders.
-                const std::string type = controls[index].type;
                 if (type == "color.wheels") {
-                    gradeItems.push_back(
-                        {_wheelGrid,
-                         CGF(ui::inspector::LayoutGradeWheelGrid(0.0).height)});
-                    gradeItems.push_back({_wheelSlidersToggle,
-                                          CGF(ui::theme::kControlRowHeight)});
+                    addTo(gradeItems, family, _wheelGrid,
+                          CGF(ui::inspector::LayoutGradeWheelGrid(0.0).height));
+                    addTo(gradeItems, family, _wheelSlidersToggle, rowHeight);
                 } else if (type == "color.curves") {
-                    gradeItems.push_back(
-                        {_curveView,
-                         CGF(ui::inspector::LayoutGradeCurve(0.0).height)});
-                    gradeItems.push_back({_curveSlidersToggle,
-                                          CGF(ui::theme::kControlRowHeight)});
+                    addTo(gradeItems, family, _curveView,
+                          CGF(ui::inspector::LayoutGradeCurve(0.0).height));
+                    addTo(gradeItems, family, _curveSlidersToggle, rowHeight);
                 }
             }
             NSSlider* slider = nil;
@@ -970,8 +1118,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
             [_gradeSliders addObject:slider];
             [_gradeValueLabels addObject:valueLabel];
             [_gradeDebounceTimers addObject:NSNull.null];
-            gradeItems.push_back({row, CGF(ui::theme::kControlRowHeight)});
-            const std::string type = controls[index].type;
+            addTo(gradeItems, family, row, rowHeight);
             if (type == "color.wheels" || type == "color.curves") {
                 [(type == "color.wheels" ? _wheelSliderRows : _curveSliderRows)
                     addObject:row];
@@ -979,42 +1126,62 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
                 row.hidden = YES;
             }
         }
+        if (section)
+            addTo(gradeItems, *section, [self cmEffectSpacerFor:*section],
+                  CGF(ui::theme::kSpaceM));
+        // GR8 -- the hue curves close the grade.
+        addTo(gradeItems, ClipEffectKind::HueCurves,
+              [self cmEffectHeaderFor:ClipEffectKind::HueCurves],
+              kSectionHeaderHeight);
+        addTo(gradeItems, ClipEffectKind::HueCurves, _hueCurveView,
+              CGF(ui::inspector::LayoutGradeHueCurve(0.0).height));
+        addTo(gradeItems, ClipEffectKind::HueCurves,
+              [self cmEffectSpacerFor:ClipEffectKind::HueCurves],
+              CGF(ui::theme::kSpaceM));
 
         _layoutItems.push_back({propertiesHeader, kSectionHeaderHeight});
-        _layoutItems.push_back({_nameRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back({_trackRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back({_startRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back(
-            {_durationRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back({_dipRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back({_lookRow, CGF(ui::theme::kControlRowHeight)});
+        _layoutItems.push_back({_nameRow, rowHeight});
+        _layoutItems.push_back({_trackRow, rowHeight});
+        _layoutItems.push_back({_startRow, rowHeight});
+        _layoutItems.push_back({_durationRow, rowHeight});
+        _layoutItems.push_back({_dipRow, rowHeight});
+        _layoutItems.push_back({_lookRow, rowHeight});
         _layoutItems.push_back({nil, CGF(ui::theme::kSpaceM)});  // spacer
         // GitHub #330 -- the sound, before the picture's composition: for a
         // sound it is all the panel can change; collapsed for no sound.
         _layoutItems.push_back({_soundHeader, kSectionHeaderHeight});
-        _layoutItems.push_back({_gainRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back({_fadeInRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back(
-            {_fadeOutRow, CGF(ui::theme::kControlRowHeight)});
+        _layoutItems.push_back({_gainRow, rowHeight});
+        _layoutItems.push_back({_fadeInRow, rowHeight});
+        _layoutItems.push_back({_fadeOutRow, rowHeight});
         _layoutItems.push_back({_soundNote, kOrderNoteHeight});
         _layoutItems.push_back({_soundSpacer, CGF(ui::theme::kSpaceM)});
+        // IE3 -- what every picture has, as Resolve's Transform and
+        // Composite: its opacity and its framing. The blur left it for a
+        // section of its own.
         _layoutItems.push_back({compositionHeader, kSectionHeaderHeight});
-        _layoutItems.push_back(
-            {_opacityRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back({_blurRow, CGF(ui::theme::kControlRowHeight)});
-        _layoutItems.push_back(
-            {_framingModeRow, CGF(ui::theme::kControlRowHeight)});
+        _layoutItems.push_back({_opacityRow, rowHeight});
+        _layoutItems.push_back({_framingModeRow, rowHeight});
         for (CMControlRowView* row in _framingRows)
-            _layoutItems.push_back({row, CGF(ui::theme::kControlRowHeight)});
+            _layoutItems.push_back({row, rowHeight});
+        _compositionHeader = compositionHeader;
         _layoutItems.push_back({nil, CGF(ui::theme::kSpaceM)});  // spacer
-        // GR8 -- the hue curves close the grade.
-        NSTextField* hueHeader = CMMakeSectionHeader(@"Courbes de teinte");
-        [_body addSubview:hueHeader];
-        gradeItems.push_back({nil, CGF(ui::theme::kSpaceM)});
-        gradeItems.push_back({hueHeader, kSectionHeaderHeight});
-        gradeItems.push_back(
-            {_hueCurveView,
-             CGF(ui::inspector::LayoutGradeHueCurve(0.0).height)});
+        // IE3 -- then the effects, in the order the renderers apply them
+        // (CarriedEffects.h): the blur, the grade, the mask or the matte.
+        _noEffectNote = [NSTextField
+            wrappingLabelWithString:@"Aucun effet. Glissez-en un depuis "
+                                    @"l’onglet Effets, sur le plan ou ici."];
+        _noEffectNote.font =
+            CMFont(ui::theme::kFontSizeCaption, NSFontWeightRegular);
+        _noEffectNote.textColor = CMThemeColor(ui::theme::kTextTertiary);
+        [_body addSubview:_noEffectNote];
+        _layoutItems.push_back({_noEffectNote, kOrderNoteHeight});
+        addTo(_layoutItems, ClipEffectKind::Blur,
+              [self cmEffectHeaderFor:ClipEffectKind::Blur],
+              kSectionHeaderHeight);
+        addTo(_layoutItems, ClipEffectKind::Blur, _blurRow, rowHeight);
+        addTo(_layoutItems, ClipEffectKind::Blur,
+              [self cmEffectSpacerFor:ClipEffectKind::Blur],
+              CGF(ui::theme::kSpaceM));
         for (NSView* view in @[
                  _soundHeader, _gainRow, _fadeInRow, _fadeOutRow, _soundNote,
                  _soundSpacer
@@ -1027,11 +1194,109 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         _layoutItems.insert(_layoutItems.end(), gradeItems.begin(),
                             gradeItems.end());
 
+        // PA8 -- the mask: its shape, then one slider per MaskControl, then
+        // « Inverser ». The sliders reset on a double click to the default
+        // mask's value, as a grade slider does to its neutral.
+        _maskShapeRow = [[CMControlRowView alloc] initWithFrame:NSZeroRect
+                                                      labelText:@"Forme"];
+        _maskShapePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect
+                                                     pullsDown:NO];
+        [_maskShapePopup addItemsWithTitles:@[ @"Ellipse", @"Rectangle" ]];
+        _maskShapePopup.controlSize = NSControlSizeSmall;
+        _maskShapePopup.font =
+            CMFont(ui::theme::kFontSizeSmall, NSFontWeightRegular);
+        _maskShapePopup.target = self;
+        _maskShapePopup.action = @selector(cmMaskShapeChanged:);
+        _maskShapePopup.accessibilityLabel = @"Forme du masque";
+        _maskShapePopup.autoresizingMask =
+            NSViewWidthSizable | NSViewHeightSizable;
+        _maskShapePopup.frame = _maskShapeRow.controlContainer.bounds;
+        [_maskShapeRow.controlContainer addSubview:_maskShapePopup];
+        _maskShapeRow.valueLabel.stringValue = @"";
+        [_body addSubview:_maskShapeRow];
+        addTo(_layoutItems, ClipEffectKind::Mask,
+              [self cmEffectHeaderFor:ClipEffectKind::Mask],
+              kSectionHeaderHeight);
+        addTo(_layoutItems, ClipEffectKind::Mask, _maskShapeRow, rowHeight);
+        _maskRows = [NSMutableArray array];
+        _maskSliders = [NSMutableArray array];
+        const auto& maskControls = ui::effects::MaskControls();
+        for (size_t index = 0; index < maskControls.size(); ++index) {
+            const ui::effects::MaskControlSpec& spec = maskControls[index];
+            CMControlRowView* row = [[CMControlRowView alloc]
+                initWithFrame:NSZeroRect
+                    labelText:[NSString stringWithUTF8String:spec.label]];
+            CMResettableSlider* slider =
+                [[CMResettableSlider alloc] initWithFrame:NSZeroRect];
+            slider.minValue = spec.min_percent;
+            slider.maxValue = spec.max_percent;
+            slider.target = self;
+            slider.action = @selector(cmMaskSliderChanged:);
+            slider.resetAction = @selector(cmResetMaskSlider:);
+            slider.controlSize = NSControlSizeSmall;
+            slider.trackFillColor = CMThemeColor(ui::theme::kAccent);
+            slider.continuous = YES;
+            slider.tag = static_cast<NSInteger>(index);
+            slider.toolTip = [NSString
+                stringWithFormat:@"%@ · double-clic : valeur par défaut",
+                                 [NSString stringWithUTF8String:spec.help]];
+            slider.accessibilityLabel = [NSString
+                stringWithFormat:@"Masque : %@", row.label.stringValue];
+            slider.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            slider.frame = row.controlContainer.bounds;
+            [row.controlContainer addSubview:slider];
+            [_body addSubview:row];
+            [_maskRows addObject:row];
+            [_maskSliders addObject:slider];
+            addTo(_layoutItems, ClipEffectKind::Mask, row, rowHeight);
+        }
+        const auto invertRow = [&](NSString* help, NSButton* __strong* check) {
+            CMControlRowView* row =
+                [[CMControlRowView alloc] initWithFrame:NSZeroRect
+                                              labelText:@"Inverser"];
+            NSButton* box =
+                [NSButton checkboxWithTitle:@""
+                                     target:self
+                                     action:@selector(cmMaskInvertChanged:)];
+            box.controlSize = NSControlSizeSmall;
+            box.toolTip = help;
+            box.accessibilityLabel = help;
+            box.frame = row.controlContainer.bounds;
+            box.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            [row.controlContainer addSubview:box];
+            row.valueLabel.stringValue = @"";
+            [_body addSubview:row];
+            *check = box;
+            return row;
+        };
+        _maskInvertRow =
+            invertRow(@"Garder l’extérieur de la forme", &_maskInvertCheck);
+        addTo(_layoutItems, ClipEffectKind::Mask, _maskInvertRow, rowHeight);
+        addTo(_layoutItems, ClipEffectKind::Mask,
+              [self cmEffectSpacerFor:ClipEffectKind::Mask],
+              CGF(ui::theme::kSpaceM));
+        // PA15 -- the matte: everything but the people, inverted.
+        _matteInvertRow =
+            invertRow(@"Garder tout sauf les personnes", &_matteInvertCheck);
+        addTo(_layoutItems, ClipEffectKind::PersonMatte,
+              [self cmEffectHeaderFor:ClipEffectKind::PersonMatte],
+              kSectionHeaderHeight);
+        addTo(_layoutItems, ClipEffectKind::PersonMatte, _matteInvertRow,
+              rowHeight);
+        addTo(_layoutItems, ClipEffectKind::PersonMatte,
+              [self cmEffectSpacerFor:ClipEffectKind::PersonMatte],
+              CGF(ui::theme::kSpaceM));
+
         // Nothing selected yet -- placeholder shows until the first
         // -reloadWithDocument:selectedClipId: call (main.mm makes one
         // right after installing this view).
         _placeholderLabel.hidden = NO;
         _scrollView.hidden = YES;
+        // IE3 -- no clip, no section.
+        _pictureClip = NO;
+        _takesEffects = NO;
+        _effectsEditable = NO;
+        [self cmShowEffectsKeepingShown:NO];
 
         // DEC42 -- a fold left open stays open from one launch to the
         // next (UiPreferences.h), a local preference, never the project's.
@@ -1044,6 +1309,9 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
             [self cmFold:_curveSliderRows
                   toggle:_curveSlidersToggle
                    title:@"Curseurs (écart à la diagonale)"];
+
+        // IE3 -- an effect of the tab dropped here goes on the clip shown.
+        [self registerForDraggedTypes:@[ kCutmachineEffectPasteboardType ]];
 
         [self cmLayoutForSize:frame.size];
     }
@@ -1125,7 +1393,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         std::array<std::vector<std::pair<NSView*, CGFloat>>, 4> groups;
         const auto add = [&](size_t group,
                              const std::pair<NSView*, CGFloat>& item) {
-            if (item.first == nil || ![_collapsed containsObject:item.first]) {
+            if (item.first == nil || ![self cmHides:item.first]) {
                 groups[group].push_back(item);
             }
         };
@@ -1137,6 +1405,11 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
             add(group, _gradeItems[index]);
         }
         for (size_t index = 0; index < _gradeStart; ++index) {
+            add(3, _layoutItems[index]);
+        }
+        // IE3 -- the mask and the matte, after the grade.
+        for (size_t index = _gradeStart + _gradeItems.size();
+             index < _layoutItems.size(); ++index) {
             add(3, _layoutItems[index]);
         }
         std::array<std::vector<double>, 4> heights;
@@ -1179,9 +1452,10 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         // F2.3 -- its style follows its words.
         items.insert(items.end(), _styleItems.begin(), _styleItems.end());
     }
-    // GR4, GR5 -- a folded row takes no room.
+    // GR4, GR5 -- a folded row takes no room. IE3 -- nor does an effect's
+    // section the panel does not show.
     for (const auto& item : _layoutItems) {
-        if (item.first == nil || ![_collapsed containsObject:item.first]) {
+        if (item.first == nil || ![self cmHides:item.first]) {
             items.push_back(item);
         }
     }
@@ -1247,6 +1521,237 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     }
 }
 
+#pragma mark - IE3 effects
+
+// A section's header: its title, as every section's, and the × that takes
+// the effect off the clip (CarriedEffects.h, RemoveEffect).
+- (NSView*)cmEffectHeaderFor:(ui::effects::ClipEffectKind)kind {
+    const CGFloat width = 240.0;
+    const CGFloat side = 22.0;
+    NSView* header = [[NSView alloc]
+        initWithFrame:NSMakeRect(0.0, 0.0, width, kSectionHeaderHeight)];
+    NSString* title =
+        [NSString stringWithUTF8String:ui::effects::ClipEffectTitle(kind)];
+    NSTextField* label = CMMakeSectionHeader(title);
+    label.frame = NSMakeRect(0.0, 0.0, width - side - CGF(ui::theme::kSpaceXs),
+                             kSectionHeaderHeight);
+    label.autoresizingMask = NSViewWidthSizable;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    [header addSubview:label];
+    NSButton* remove =
+        CMMakeStyledButton(@"×", self, @selector(cmRemoveEffect:));
+    remove.tag = static_cast<NSInteger>(kind);
+    remove.frame = NSMakeRect(width - side, 0.0, side, kSectionHeaderHeight);
+    remove.autoresizingMask = NSViewMinXMargin;
+    remove.toolTip = @"Retirer cet effet du plan";
+    remove.accessibilityLabel =
+        [NSString stringWithFormat:@"Retirer : %@", title];
+    [header addSubview:remove];
+    _effectRemoveButtons[EffectSlot(kind)] = remove;
+    [_body addSubview:header];
+    return header;
+}
+
+// The gap after a section, which goes with it.
+- (NSView*)cmEffectSpacerFor:(ui::effects::ClipEffectKind)kind {
+    (void)kind;
+    NSView* spacer = [[NSView alloc] initWithFrame:NSZeroRect];
+    [_body addSubview:spacer];
+    return spacer;
+}
+
+- (BOOL)cmHides:(NSView*)view {
+    return [_collapsed containsObject:view] || [_absent containsObject:view];
+}
+
+- (void)cmSetView:(NSView*)view present:(BOOL)present {
+    if (view == nil) return;
+    if (present) {
+        [_absent removeObject:view];
+    } else {
+        [_absent addObject:view];
+    }
+    view.hidden = [self cmHides:view];
+}
+
+// Which sections show (CarriedEffects.h, InspectorShowsEffect), and the
+// layout that follows. `keep` -- after this panel's own edit, a section
+// already shown stays, so that a blur dragged to 0 or a grade reset does
+// not take its controls from under the hand; a full reload starts again
+// from what the clip carries.
+- (void)cmShowEffectsKeepingShown:(BOOL)keep {
+    using ui::effects::ClipEffectKind;
+    // The Couleur page's grading tools, for a clip that takes a grade.
+    const bool colorPage = _colorWorkspace && !_isCarton && _gradable;
+    bool anyShown = false;
+    bool anyGrade = false;
+    for (const ClipEffectKind kind : ui::effects::EffectOrder()) {
+        const size_t slot = EffectSlot(kind);
+        bool shown = _pictureClip && ui::effects::InspectorShowsEffect(
+                                         kind, _carried, colorPage);
+        if (keep) shown = shown || (_pictureClip && _shown[slot]);
+        _shown[slot] = shown;
+        anyShown = anyShown || shown;
+        anyGrade = anyGrade || (shown && ui::effects::IsGradeEffect(kind));
+        for (NSView* view : _effectViews[slot])
+            [self cmSetView:view present:shown];
+        const bool carried =
+            std::find(_carried.begin(), _carried.end(), kind) != _carried.end();
+        _effectRemoveButtons[slot].enabled = _effectsEditable && carried;
+    }
+    [self cmSetView:_compositionHeader
+            present:_compositionRows.opacity || _compositionRows.framing];
+    [self cmSetView:_opacityRow present:_compositionRows.opacity];
+    [self cmSetView:_framingModeRow present:_compositionRows.framing];
+    for (CMControlRowView* row in _framingRows)
+        [self cmSetView:row present:_compositionRows.framing];
+    [self cmSetView:_resetGradeButton present:anyGrade];
+    [self cmSetView:_orderNote present:anyGrade];
+    [self cmSetView:_noEffectNote present:_takesEffects && !anyShown];
+    [self cmLayoutForSize:self.bounds.size];
+}
+
+- (std::vector<ui::effects::ClipEffectKind>)shownEffects {
+    std::vector<ui::effects::ClipEffectKind> shown;
+    for (const ui::effects::ClipEffectKind kind : ui::effects::EffectOrder())
+        if (_shown[EffectSlot(kind)]) shown.push_back(kind);
+    return shown;
+}
+
+- (void)cmRemoveEffect:(NSButton*)sender {
+    if (_clipId.empty() || sender.tag < 0 ||
+        static_cast<size_t>(sender.tag) >= kEffectKinds)
+        return;
+    const auto kind = static_cast<ui::effects::ClipEffectKind>(sender.tag);
+    // A commit still pending was built on what the removal replaces.
+    [self cmInvalidateAllGradeTimers];
+    if ([self.delegate respondsToSelector:@selector(inspectorView:
+                                                     removeEffect:fromClip:)])
+        [self.delegate inspectorView:self removeEffect:kind fromClip:_clipId];
+}
+
+// PA8 -- the mask's rows as _mask holds them; off without a shape to set,
+// and on a locked track.
+- (void)cmShowMask {
+    const bool shape =
+        _mask.shape == kClipMaskRectangle || _mask.shape == kClipMaskEllipse;
+    [_maskShapePopup
+        selectItemAtIndex:_mask.shape == kClipMaskRectangle ? 1 : 0];
+    _maskShapePopup.enabled = _effectsEditable && shape;
+    const auto& controls = ui::effects::MaskControls();
+    for (size_t index = 0; index < controls.size(); ++index) {
+        const float value =
+            ui::effects::MaskControlPercent(_mask, controls[index].control);
+        _maskSliders[index].floatValue = value;
+        _maskSliders[index].enabled = _effectsEditable && shape;
+        _maskRows[index].valueLabel.stringValue =
+            [NSString stringWithFormat:@"%.1f %%", value];
+    }
+    _maskInvertCheck.state = shape && _mask.inverted ? NSControlStateValueOn
+                                                     : NSControlStateValueOff;
+    _maskInvertCheck.enabled = _effectsEditable && shape;
+    const bool person = _mask.shape == kClipMaskPerson;
+    _matteInvertCheck.state = person && _mask.inverted ? NSControlStateValueOn
+                                                       : NSControlStateValueOff;
+    _matteInvertCheck.enabled = _effectsEditable && person;
+}
+
+// Committed as the blur is: once the hand rests, one SetClipMaskOperation.
+- (void)cmMaskSliderChanged:(NSSlider*)sender {
+    const auto& controls = ui::effects::MaskControls();
+    const NSInteger index = sender.tag;
+    if (index < 0 || static_cast<size_t>(index) >= controls.size()) return;
+    const float value = sender.floatValue;
+    _maskRows[index].valueLabel.stringValue =
+        [NSString stringWithFormat:@"%.1f %%", value];
+    _mask = ui::effects::WithMaskControl(
+        _mask, controls[static_cast<size_t>(index)].control, value);
+    [_maskDebounceTimer invalidate];
+    __weak CMInspectorView* weakSelf = self;
+    _maskDebounceTimer =
+        [NSTimer scheduledTimerWithTimeInterval:kGradeCommitDebounceSeconds
+                                        repeats:NO
+                                          block:^(NSTimer* _Nonnull timer) {
+                                            (void)timer;
+                                            [weakSelf cmCommitMask];
+                                          }];
+}
+
+- (void)cmResetMaskSlider:(NSSlider*)sender {
+    const auto& controls = ui::effects::MaskControls();
+    const NSInteger index = sender.tag;
+    if (index < 0 || static_cast<size_t>(index) >= controls.size()) return;
+    sender.floatValue = ui::effects::MaskControlPercent(
+        ui::effects::DefaultClipMask(),
+        controls[static_cast<size_t>(index)].control);
+    [self cmMaskSliderChanged:sender];
+}
+
+- (void)cmMaskShapeChanged:(NSPopUpButton*)sender {
+    if (_mask.shape != kClipMaskRectangle && _mask.shape != kClipMaskEllipse)
+        return;
+    _mask.shape =
+        sender.indexOfSelectedItem == 1 ? kClipMaskRectangle : kClipMaskEllipse;
+    [_maskDebounceTimer invalidate];
+    [self cmCommitMask];
+}
+
+- (void)cmMaskInvertChanged:(NSButton*)sender {
+    if (_mask.shape.empty()) return;
+    _mask.inverted = sender.state == NSControlStateValueOn;
+    [_maskDebounceTimer invalidate];
+    [self cmCommitMask];
+}
+
+- (void)cmCommitMask {
+    _maskDebounceTimer = nil;
+    if (_clipId.empty() || _mask.shape.empty() ||
+        ![self.delegate respondsToSelector:@selector(inspectorView:
+                                                 didCommitClipMask:)])
+        return;
+    [self.delegate inspectorView:self
+               didCommitClipMask:SetClipMaskOperation{_clipId, _mask}];
+}
+
+// IE3 -- an effect of the tab dragged over the panel goes on the clip it
+// shows; the delegate says whether that clip takes it, and why not.
+- (NSString*)cmDraggedEffectId:(id<NSDraggingInfo>)sender {
+    return [sender.draggingPasteboard
+        stringForType:kCutmachineEffectPasteboardType];
+}
+
+- (NSDragOperation)cmEffectDragOperation:(id<NSDraggingInfo>)sender {
+    NSString* effectId = [self cmDraggedEffectId:sender];
+    if (effectId == nil || _clipId.empty() ||
+        ![self.delegate respondsToSelector:@selector(inspectorView:
+                                               canDropEffectWithId:onClip:)])
+        return NSDragOperationNone;
+    return [self.delegate inspectorView:self
+                    canDropEffectWithId:effectId
+                                 onClip:_clipId]
+               ? NSDragOperationCopy
+               : NSDragOperationNone;
+}
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+    return [self cmEffectDragOperation:sender];
+}
+
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender {
+    return [self cmEffectDragOperation:sender];
+}
+
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    NSString* effectId = [self cmDraggedEffectId:sender];
+    if (effectId == nil || _clipId.empty() ||
+        ![self.delegate respondsToSelector:@selector(inspectorView:
+                                                  dropEffectWithId:onClip:)])
+        return NO;
+    return [self.delegate inspectorView:self
+                       dropEffectWithId:effectId
+                                 onClip:_clipId];
+}
+
 - (void)setFrameSize:(NSSize)newSize {
     [super setFrameSize:newSize];
     [self cmLayoutForSize:newSize];
@@ -1261,7 +1766,8 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         return;
     }
     _colorWorkspace = colorWorkspace;
-    [self cmLayoutForSize:self.bounds.size];
+    // IE3 -- the Couleur page shows every grading tool (CarriedEffects.h).
+    [self cmShowEffectsKeepingShown:NO];
     [_scrollView.contentView scrollToPoint:NSZeroPoint];
     [_scrollView reflectScrolledClipView:_scrollView.contentView];
 }
@@ -1289,6 +1795,13 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         _style.reset();
         [self cmShowCaptionSection:NO];
         [self cmReloadSoundFrom:document];
+        _carried.clear();
+        _pictureClip = NO;
+        _takesEffects = NO;
+        _compositionRows = {};
+        _effectsEditable = NO;
+        _mask = ClipMask{};
+        [self cmShowEffectsKeepingShown:NO];
         _placeholderLabel.hidden = NO;
         _scrollView.hidden = YES;
         return;
@@ -1356,7 +1869,17 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         _captionLoadedText.clear();
         _style.reset();
     }
-    _gradable = track && ui::inspector::IsGradableTrackKind(track->kind);
+    // IE7 -- a motion clip and a graphic under colour management take no
+    // grade (CarriedEffects.h, ClipTakesGrade).
+    _gradable = track && ui::effects::ClipTakesGrade(document, *clip, track);
+    // IE3 -- the sections of what the clip carries (CarriedEffects.h).
+    _carried = ui::effects::CarriedEffects(*clip);
+    _pictureClip = track && track->kind == "video";
+    _takesEffects = _pictureClip && !IsMotionClip(*clip);
+    _compositionRows = ui::effects::CompositionRowsFor(*clip, track);
+    _effectsEditable = _pictureClip && !track->locked;
+    _mask = clip->mask;
+    [self cmShowMask];
     // Enabled while the clip carries any grade the sliders drive.
     _resetGradeButton.enabled =
         ui::inspector::CanResetGrade(_gradable, _effects);
@@ -1394,16 +1917,21 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         CMInspectorTimecodeString(clip->timeline_in, rate);
     _durationValueField.stringValue =
         CMInspectorTimecodeString(clip->duration, rate);
-    // DEC42 -- each dip on one line of the tooltip, all of them in the
-    // row, « — » without one; the look by its .cube and its space.
-    std::string dips;
-    for (const std::string& line :
-         ui::media_panel::ClipDipDescriptions(document, clip->id))
-        dips += (dips.empty() ? "" : " ; ") + line;
+    // DEC42 -- each transition on one line of the tooltip, all of them in
+    // the row, « — » without one; the look by its .cube and its space.
+    // IE7 -- every transition, named as it is (MediaPanelModel.h): the
+    // names in the row, each with its length in the tooltip.
+    std::string names;
+    std::string lines;
+    for (const ui::media_panel::ClipTransitionLine& line :
+         ui::media_panel::ClipTransitionLines(document, clip->id)) {
+        names += (names.empty() ? "" : " ; ") + line.name;
+        lines += (lines.empty() ? "" : "\n") + line.Text();
+    }
     _dipValueField.stringValue =
-        dips.empty() ? @"—" : [NSString stringWithUTF8String:dips.c_str()];
+        names.empty() ? @"—" : [NSString stringWithUTF8String:names.c_str()];
     _dipValueField.toolTip =
-        dips.empty() ? nil : [NSString stringWithUTF8String:dips.c_str()];
+        lines.empty() ? nil : [NSString stringWithUTF8String:lines.c_str()];
     const std::string look =
         ui::media_panel::SequenceLookDescription(document.sequence);
     _lookValueField.stringValue = [NSString stringWithUTF8String:look.c_str()];
@@ -1413,6 +1941,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
          ++index)
         [self cmShowGradeControlAtIndex:index];
     [self cmReloadGradeControls];
+    [self cmShowEffectsKeepingShown:NO];
 }
 
 - (void)cmShowOpacity {
@@ -1526,6 +2055,13 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     [self cmReloadGradeControls];
     [self cmShowKeyedRows];
     [self cmReloadSoundFrom:document];
+    // IE3 -- what the clip carries now; a section this edit emptied stays.
+    _carried = ui::effects::CarriedEffects(*clip);
+    if (_maskDebounceTimer == nil) {
+        _mask = clip->mask;
+        [self cmShowMask];
+    }
+    [self cmShowEffectsKeepingShown:YES];
 }
 
 #pragma mark - GR4, GR5 wheels and curves
@@ -1553,7 +2089,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         } else {
             [_collapsed addObject:_orderNote];
         }
-        _orderNote.hidden = !noted;
+        _orderNote.hidden = !noted || [_absent containsObject:_orderNote];
         [self cmLayoutForSize:self.bounds.size];
     }
 }
@@ -1568,7 +2104,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         } else {
             [_collapsed addObject:row];
         }
-        row.hidden = !folded;
+        row.hidden = !folded || [_absent containsObject:row];
     }
     toggle.title =
         [NSString stringWithFormat:@"%@ %@", title, folded ? @"▾" : @"▸"];
@@ -1733,6 +2269,8 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     CMSelectCaptionFont(_styleFontPopup, shown.font_family);
     const auto showNumber = [](NSTextField* field, NSStepper* stepper,
                                int32_t value) {
+        // GL2 -- a number being dragged shows the drag.
+        if (((CMScrubNumberField*)field).scrubbing) return;
         field.integerValue = value;
         stepper.integerValue = value;
     };
@@ -1764,6 +2302,56 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     _styleHeightSlider.integerValue = height;
     _styleHeightRow.valueLabel.stringValue =
         [NSString stringWithFormat:@"%d %%", height];
+}
+
+// GL2 -- a style number dragged across, from the value the style holds.
+// The padding is off without a box, as its field is.
+- (BOOL)cmStyleScrubBegan:(NSTextField*)field {
+    if (!_style || !field.enabled) return NO;
+    using ui::media_panel::CaptionStyleNumber;
+    const struct {
+        NSTextField* field;
+        NSStepper* stepper;
+        CaptionStyleNumber number;
+    } numbers[] = {
+        {_styleSizeField, _styleSizeStepper, CaptionStyleNumber::FontSize},
+        {_styleOutlineField, _styleOutlineStepper,
+         CaptionStyleNumber::OutlineWidth},
+        {_styleShadowField, _styleShadowStepper,
+         CaptionStyleNumber::ShadowOffset},
+        {_stylePaddingField, _stylePaddingStepper,
+         CaptionStyleNumber::BackgroundPadding}};
+    for (const auto& entry : numbers) {
+        if (entry.field != field) continue;
+        _styleScrubStepper = entry.stepper;
+        _styleScrubSpec = ui::media_panel::CaptionStyleScrubSpec(entry.number);
+        _styleScrubState = ui::scrub::Begin(
+            _styleScrubSpec,
+            ui::media_panel::CaptionStyleNumberOf(*_style, entry.number));
+        return YES;
+    }
+    return NO;
+}
+
+- (void)cmStyleScrub:(NSTextField*)field
+               moved:(double)deltaPoints
+                fine:(BOOL)fine
+              coarse:(BOOL)coarse {
+    const NSInteger value = static_cast<NSInteger>(std::llround(ui::scrub::Move(
+        _styleScrubState, _styleScrubSpec, deltaPoints, fine, coarse)));
+    field.integerValue = value;
+    _styleScrubStepper.integerValue = value;
+}
+
+// Released: the field's number, as Return writes it; Escape: the controls
+// as the style has them.
+- (void)cmStyleScrub:(NSTextField*)field ended:(BOOL)cancelled {
+    _styleScrubStepper = nil;
+    if (cancelled || !_style) {
+        [self cmShowCaptionStyle];
+        return;
+    }
+    [self cmCaptionStyleChanged:field];
 }
 
 // One gesture, one UpdateCaptionStyleOperation: the stored style with what
@@ -1917,6 +2505,10 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     if (!_soundTarget) return;
     const auto show = [](NSTextField* field, const std::string& text,
                          std::string& shown) {
+        // CH9 -- a field being dragged shows the drag.
+        if ([field isKindOfClass:CMScrubNumberField.class] &&
+            ((CMScrubNumberField*)field).scrubbing)
+            return;
         if (field.currentEditor != nil) {
             if (text == shown) return;
             // The document changed under the hand: it wins.
@@ -1925,8 +2517,9 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         shown = text;
         field.stringValue = [NSString stringWithUTF8String:text.c_str()] ?: @"";
     };
-    _gainSlider.floatValue =
-        ui::inspector::CurrentClipGain(_soundClip.audio_gain_db);
+    if (!((CMScrubNumberField*)_gainField).scrubbing)
+        _gainSlider.floatValue =
+            ui::inspector::CurrentClipGain(_soundClip.audio_gain_db);
     show(_gainField, ui::inspector::ClipGainText(_soundClip.audio_gain_db),
          _soundShown[0]);
     show(_fadeInField,
@@ -2030,6 +2623,77 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         ui::inspector::WithClipFade(
             _soundClip, fadeIn,
             ui::inspector::FadeOfFrames(sender.integerValue, _soundRate),
+            _soundRate, refusal);
+    if (!operation) {
+        [self cmRefuseSound:refusal];
+        return;
+    }
+    [self cmCommitSound:*operation];
+}
+
+// CH9 -- a sound field dragged across. It begins on the value the clip
+// holds; a locked track's clip is not dragged.
+- (BOOL)cmSoundScrubBegan:(NSTextField*)field {
+    if (!_soundTarget || _soundTarget->locked) return NO;
+    if (field == _gainField) {
+        _soundScrubSpec = ui::inspector::ClipGainScrubSpec();
+        _soundScrubState = ui::scrub::Begin(
+            _soundScrubSpec,
+            ui::inspector::CurrentClipGain(_soundClip.audio_gain_db));
+        return YES;
+    }
+    const bool fadeIn = field == _fadeInField;
+    _soundScrubSpec =
+        ui::inspector::FadeScrubSpec(_soundClip, fadeIn, _soundRate);
+    _soundScrubState = ui::scrub::Begin(
+        _soundScrubSpec,
+        static_cast<double>(ui::inspector::FadeFramesOf(
+            fadeIn ? _soundClip.audio_fade_in : _soundClip.audio_fade_out,
+            _soundRate, true)));
+    return YES;
+}
+
+// The value reached, as the field writes it; the gain slider follows.
+- (void)cmSoundScrub:(NSTextField*)field
+               moved:(double)deltaPoints
+                fine:(BOOL)fine
+              coarse:(BOOL)coarse {
+    const double value = ui::scrub::Move(_soundScrubState, _soundScrubSpec,
+                                         deltaPoints, fine, coarse);
+    std::string text;
+    if (field == _gainField) {
+        const EffectParamValue gain =
+            ui::inspector::QuantizeClipGain(static_cast<float>(value));
+        text = ui::inspector::ClipGainText(gain);
+        _gainSlider.floatValue = ui::inspector::CurrentClipGain(gain);
+    } else {
+        text = ui::inspector::FadeLengthText(
+            ui::inspector::FadeOfFrames(std::llround(value), _soundRate),
+            _soundRate);
+    }
+    field.stringValue = [NSString stringWithUTF8String:text.c_str()] ?: @"";
+}
+
+// Released: one SetClipAudioOperation, nothing when the value came back to
+// where it was (-cmCommitSound:). Escape: the controls as the clip has them.
+- (void)cmSoundScrub:(NSTextField*)field ended:(BOOL)cancelled {
+    if (!_soundTarget || cancelled) {
+        [self cmShowSound];
+        return;
+    }
+    const double value =
+        ui::scrub::Move(_soundScrubState, _soundScrubSpec, 0.0, false, false);
+    if (field == _gainField) {
+        [self cmCommitSound:ui::inspector::WithClipGain(
+                                _soundClip, ui::inspector::QuantizeClipGain(
+                                                static_cast<float>(value)))];
+        return;
+    }
+    std::string refusal;
+    const std::optional<SetClipAudioOperation> operation =
+        ui::inspector::WithClipFade(
+            _soundClip, field == _fadeInField,
+            ui::inspector::FadeOfFrames(std::llround(value), _soundRate),
             _soundRate, refusal);
     if (!operation) {
         [self cmRefuseSound:refusal];
@@ -2667,6 +3331,8 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     _opacityDebounceTimer = nil;
     [_blurDebounceTimer invalidate];
     _blurDebounceTimer = nil;
+    [_maskDebounceTimer invalidate];
+    _maskDebounceTimer = nil;
     for (NSUInteger index = 0; index < _gradeDebounceTimers.count; ++index) {
         id timer = _gradeDebounceTimers[index];
         if ([timer isKindOfClass:[NSTimer class]]) [(NSTimer*)timer invalidate];

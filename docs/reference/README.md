@@ -31,7 +31,8 @@ need to build it and a first walk-through on the command line are in the
   [Looking at the edit as contact sheets](regarder.md#looking-at-the-edit-as-sheets),
   [Looking at a cut as it is delivered](regarder.md#looking-at-a-junction-as-it-is-delivered),
   [Viewing the cuts](regarder.md#reviewing-the-junctions),
-  [Describing and searching shots](regarder.md#describing-shots-once-searching-them-afterwards) and
+  [Describing and searching shots](regarder.md#describing-shots-once-searching-them-afterwards),
+  [Measuring the cutting of a film](mesurer-le-decoupage.md) and
   [Measuring the grade](mesurer-etalonnage.md): what the engine measures and
   shows.
 - [CMX 3600 EDL and WebVTT](edl.md): lists of a timeline and its

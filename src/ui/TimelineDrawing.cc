@@ -127,7 +127,8 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
                      [](const ResolvedSlot& slot) { return slot.active; });
     if (topmost != in.requested->rend() &&
         in.offline_source_ids->count(topmost->sourceId) != 0)
-        add(0.0, 0.0, width, data.video_height, 0.025f, 0.025f, 0.025f);
+        addColor(0.0, 0.0, width, data.video_height,
+                 ui::theme::kMonitorOffline);
 
     addColor(0.0, top, width, timelineHeight, ui::theme::kSurfaceBase);
     addV(0.0, top, width, kTimelineToolbarHeight, ui::theme::kSurfaceControl,
@@ -399,11 +400,13 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
     // computed, so that a trim or a move carries them: the veil on the body,
     // under the clip's name and badges, and the handles over everything,
     // where a press finds them (VisibleTimelineAudioFades).
-    std::optional<TimelineFadePreview> fadePreview;
+    // Out of lot -- the author, 4 December 2026: the gain line dragged the same
+    // way, its level carried into the waveform.
+    std::optional<SetClipAudioOperation> fadePreview;
     if (in.fade_drag && in.fade_drag->reached)
-        fadePreview = TimelineFadePreview{in.fade_drag->reached->clip_id,
-                                          in.fade_drag->reached->fade_in,
-                                          in.fade_drag->reached->fade_out};
+        fadePreview = in.fade_drag->reached;
+    else if (in.gain_drag && in.gain_drag->reached)
+        fadePreview = in.gain_drag->reached;
     const std::vector<TimelineAudioFadeRect> fades =
         VisibleTimelineAudioFades(shownDocument, (*in.viewport), width, clips,
                                   (*in.retime_clip_ids), fadePreview);
@@ -458,9 +461,17 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
         if (headVisible)
             addColor(left, y + 3.0, 3.0, 38.0,
                      ui::theme::WithAlpha(ui::theme::kTextClip, 0.32f));
+        const auto fadeOfThisClip = fadeOfClip.find(clip.clip_id);
         if (clip.audio && clip.width > 0.0) {
             // The source window comes with the rectangle (TimelineView.h):
             // the trim preview's while a trim is held, speed included.
+            // Out of lot -- the author, 4 December 2026: "la waveform qui
+            // grossit comme dans Resolve". Each bar is the peak the clip plays,
+            // its gain applied (TimelineAudioFadeRect::level), held to the
+            // body.
+            const double level = fadeOfThisClip != fadeOfClip.end()
+                                     ? fadeOfThisClip->second->level
+                                     : 1.0;
             const auto waveform = in.waveforms->find(clip.source_id);
             if (waveform != in.waveforms->end() && clip.source_in.rate > 0 &&
                 clip.source_span.rate > 0 && clip.source_span.value > 0) {
@@ -494,39 +505,38 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
                     float peak = 0.0f;
                     for (size_t index = first; index < last; ++index)
                         peak = std::max(peak, data.peaks[index]);
-                    const double barHeight = std::max(
-                        1.0, static_cast<double>(peak) * availableHeight);
+                    const double barHeight = std::clamp(
+                        static_cast<double>(peak) * level * availableHeight,
+                        1.0, availableHeight);
                     if (disabledClip)
                         addColor(x, center - barHeight * 0.5,
                                  std::min(1.25, right - x), barHeight,
                                  ui::theme::kClipDisabledWaveform);
                     else
-                        add(x, center - barHeight * 0.5,
-                            std::min(1.25, right - x), barHeight, 0.64f, 0.94f,
-                            0.79f, 0.82f);
+                        addColor(x, center - barHeight * 0.5,
+                                 std::min(1.25, right - x), barHeight,
+                                 ui::theme::kClipWaveform);
                 }
             }
         }
-        // GitHub #330 -- the fades: each column veiled from the top as deep
-        // as the ramp takes the sound down, its lower edge the ramp's line.
-        // A ramp steeper than a point per column would leave that line as
-        // dots: each column's tread is joined to the one before it by a
-        // riser on its left edge, so that it reads as one staircase.
-        if (const auto fade = fadeOfClip.find(clip.clip_id);
-            fade != fadeOfClip.end()) {
-            const double bodyY = top + fade->second->body_y;
-            const double bodyHeight = fade->second->body_height;
+        // GitHub #330 -- the fades: each column veiled as deep as the ramp
+        // takes the sound down, its lower edge the ramp's line. A ramp
+        // steeper than a point per column would leave that line as dots:
+        // each column's tread is joined to the one before it by a riser on
+        // its left edge, so that it reads as one staircase.
+        // Out of lot -- the author, 4 December 2026: the veil hangs from the
+        // gain line rather than the top of the body, so that the ramps rise to
+        // the line drawn flat between them, and the clip's level reads as
+        // one line, Resolve's volume line (TimelineFadeStep).
+        if (fadeOfThisClip != fadeOfClip.end()) {
+            const TimelineAudioFadeRect& fade = *fadeOfThisClip->second;
             const double line = ui::theme::kTimelineFadeLineHeight;
-            const auto lineY = [&](double veil) {
-                return bodyY + std::min(veil, bodyHeight - line);
-            };
             double previousRight = -1.0;
             double previousY = 0.0;
-            for (const TimelineFadeStep& step : fade->second->steps) {
-                const double veil = (1.0 - step.gain) * bodyHeight;
-                addColor(step.x, bodyY, step.width, veil,
-                         ui::theme::kTimelineFadeVeil);
-                const double y = lineY(veil);
+            for (const TimelineFadeStep& step : fade.steps) {
+                addColor(step.x, top + fade.gain_y, step.width,
+                         step.veil_height, ui::theme::kTimelineFadeVeil);
+                const double y = top + step.line_y;
                 addColor(step.x, y, step.width, line,
                          ui::theme::kTimelineFadeLine);
                 if (std::abs(step.x - previousRight) < 0.5 &&
@@ -537,10 +547,16 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
                 previousRight = step.x + step.width;
                 previousY = y;
             }
+            const bool gainDragged =
+                in.gain_drag && in.gain_drag->press.clip_id == clip.clip_id;
+            if (fade.gain_width > 0.0)
+                addColor(fade.gain_x, top + fade.gain_y, fade.gain_width, line,
+                         gainDragged ? ui::theme::kTimelineGainLineDragged
+                                     : ui::theme::kTimelineGainLine);
         }
         const double clipSpan = right - left;
-        add(left, y + ui::theme::kTimelineClipNameBandTop, clipSpan, 14.0, 0.0f,
-            0.0f, 0.0f, 0.40f);
+        addColor(left, y + ui::theme::kTimelineClipNameBandTop, clipSpan, 14.0,
+                 ui::theme::kClipNameBand);
         if (clipSpan >= ui::theme::kTimelineClipNameMinWidth) {
             const DocumentClip* documentClip =
                 in.document->FindClip(clip.clip_id);
@@ -552,7 +568,7 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
                                  : ui::theme::kTextClip,
                     MetalFontFace::Mono, true);
         }
-        add(left, y + 40.0, clipSpan, 2.0, 0.0f, 0.0f, 0.0f, 0.28f);
+        addColor(left, y + 40.0, clipSpan, 2.0, ui::theme::kClipBottomShade);
         // PRD24 -- how far the sync badge reaches along the badge row, from
         // the row's own inset: what the clip carries is written after it.
         double syncBadgeReach = 0.0;
@@ -565,15 +581,16 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
                 PlaceClipPlate(label, ui::theme::kTimelineClipBadgeInset);
             if (clipSpan >=
                 plate.x + plate.width + ui::theme::kTimelineClipBadgeEndInset) {
-                add(left + plate.x, y + plate.y, plate.width, plate.height,
-                    0.66f, 0.12f, 0.07f, 0.94f);
+                addColor(left + plate.x, y + plate.y, plate.width, plate.height,
+                         ui::theme::kSyncDriftBadge);
                 addText(left + plate.text_x, y + plate.text_y, plate.text_width,
                         ui::theme::kFontSizeCaption, label,
                         ui::theme::kTextClip, MetalFontFace::Mono, true);
                 syncBadgeReach = plate.width;
             } else {
-                add(left + 3.0, y + 7.0, 3.0, std::min(11.0, clip.height - 9.0),
-                    0.94f, 0.18f, 0.08f);
+                addColor(left + 3.0, y + 7.0, 3.0,
+                         std::min(11.0, clip.height - 9.0),
+                         ui::theme::kSyncDriftTick);
                 syncBadgeReach = 3.0 + 3.0 - ui::theme::kTimelineClipBadgeInset;
             }
         }
@@ -709,8 +726,9 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
             top + kTimelineRulerHeight + index * in.viewport->track_height;
         const double height = in.viewport->track_height;
         if (y >= top + timelineHeight) continue;
-        add(in.viewport->header_width, y, width - in.viewport->header_width,
-            height, 0.0f, 0.0f, 0.0f, 0.26f);
+        addColor(in.viewport->header_width, y,
+                 width - in.viewport->header_width, height,
+                 ui::theme::kTrackLockedVeil);
         for (double baseX = in.viewport->header_width - height; baseX < width;
              baseX += 16.0) {
             for (double offset = 0.0; offset < height; offset += 3.0) {
@@ -903,8 +921,8 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
             double plateY = top + rect->y - plateHeight - 2.0;
             if (plateY < top + kTimelineRulerHeight)
                 plateY = top + rect->y + 3.0;
-            add(plateX, plateY, plateWidth, plateHeight, 0.0f, 0.0f, 0.0f,
-                0.82f);
+            addColor(plateX, plateY, plateWidth, plateHeight,
+                     ui::theme::kTrimReadoutPlate);
             addText(plateX + 5.0, plateY + 2.0, plateWidth - 10.0,
                     ui::theme::kFontSizeSmall, readout->text,
                     ui::theme::kTextClip, MetalFontFace::Mono, true);

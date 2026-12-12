@@ -11,7 +11,7 @@ python3 -m sidecar.repl ./Film.cutmachine-project/project.cutmachine.json
 
 # API Anthropic
 export CUTMACHINE_BACKEND=anthropic
-export CUTMACHINE_MODEL=claude-sonnet-4-5
+export CUTMACHINE_MODEL=claude-sonnet-5-5
 export ANTHROPIC_API_KEY=...
 python3 -m sidecar.repl ./Film.cutmachine-project/project.cutmachine.json
 ```
@@ -30,7 +30,11 @@ not give a single deterministic resolution.
 Optional variables: `CUTMACHINE_BINARY`, `CUTMACHINE_OLLAMA_URL`,
 `CUTMACHINE_ANTHROPIC_URL`, `CUTMACHINE_OLLAMA_MODEL` and
 `CUTMACHINE_ANTHROPIC_MODEL`. The model-specific variables take precedence
-over `CUTMACHINE_MODEL`. Each instruction is independent: the sidecar keeps no
+over `CUTMACHINE_MODEL`. The Anthropic backend asks for the plan as structured
+output, against the same JSON schema Ollama receives, at effort `medium`, and
+lets the API retry a classifier refusal on another model (`fallbacks:
+"default"`); a model chosen by variable must accept these parameters. Each
+instruction is independent: the sidecar keeps no
 conversation, proposes only one operation and retries only once after a named
 engine error.
 

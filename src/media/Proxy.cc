@@ -3,11 +3,24 @@
 #include "FfmpegBinary.h"
 #include "Ulid.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
+
+bool WantsAutomaticProxy(const LibraryMedia& media) {
+    std::string codec = media.codec;
+    std::transform(codec.begin(), codec.end(), codec.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    return media.width > 1920 || codec == "hevc" || codec == "h265" ||
+           codec == "av1";
+}
 
 bool GenerateMediaProxy(const std::string& inputPath,
                         const std::string& outputPath,
@@ -114,6 +127,19 @@ bool GenerateMediaProxy(const std::string& inputPath,
         std::filesystem::remove(temporary, filesystemError);
         return false;
     }
-    context.SetProgress(1.0, "Proxy ready");
+    context.SetProgress(1.0, "Proxy prêt");
     return true;
+}
+
+std::filesystem::path MediaProxyPath(const std::filesystem::path& base,
+                                     const Ulid& mediaId) {
+    return base / ".cutmachine" / "proxies" / (mediaId + ".mov");
+}
+
+bool MediaProxyAvailable(const std::filesystem::path& base,
+                         const Ulid& mediaId) {
+    std::error_code error;
+    const auto path = MediaProxyPath(base, mediaId);
+    return std::filesystem::is_regular_file(path, error) &&
+           std::ifstream(path, std::ios::binary).good();
 }

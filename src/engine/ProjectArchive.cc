@@ -1046,8 +1046,8 @@ bool SyncPath(const std::string& path, std::string& message) {
     return ok;
 }
 
-// A copy in progress names its temporary file; one older than this was
-// left by a process that died.
+// A copy in progress holds its lock file, made when the copy starts; one
+// older than this was left by a process that died.
 constexpr auto kAbandonedCopy = std::chrono::hours(1);
 
 }  // namespace
@@ -1173,6 +1173,50 @@ bool Query(const std::string& databasePath, const std::string& sql,
     return true;
 }
 
+bool ReadSnapshot(const std::string& databasePath,
+                  const std::string& snapshotId, Snapshot& snapshot,
+                  std::string& errorName, std::string& message) {
+    errorName.clear();
+    message.clear();
+    snapshot = Snapshot{};
+    if (!IsValidUlid(snapshotId)) {
+        return Refuse("ValidationFailed", "snapshot_id must be a ULID",
+                      errorName, message);
+    }
+    Database db(nullptr, sqlite3_close);
+    bool migrated = false;
+    if (!Open(databasePath, false, db, errorName, message) ||
+        !Schema(db.get(), false, migrated, errorName, message)) {
+        return false;
+    }
+    Statement statement(nullptr, sqlite3_finalize);
+    if (!Prepare(db.get(),
+                 "SELECT snapshot_id,project_id,revision_hash,created_at,"
+                 "run_id,step,document_json FROM project_snapshots "
+                 "WHERE snapshot_id=?",
+                 statement, errorName, message) ||
+        !Bind(db.get(), statement.get(), 1, snapshotId, errorName, message)) {
+        return false;
+    }
+    const int code = sqlite3_step(statement.get());
+    if (code == SQLITE_DONE) {
+        return Refuse("UnknownSnapshot",
+                      "no capture " + snapshotId + " in " + databasePath,
+                      errorName, message);
+    }
+    if (code != SQLITE_ROW) {
+        return SqlError(db.get(), errorName, message);
+    }
+    snapshot.snapshot_id = Text(statement.get(), 0);
+    snapshot.project_id = Text(statement.get(), 1);
+    snapshot.revision_hash = Text(statement.get(), 2);
+    snapshot.created_at = Text(statement.get(), 3);
+    snapshot.run_id = Text(statement.get(), 4);
+    snapshot.step = Text(statement.get(), 5);
+    snapshot.document_json = Text(statement.get(), 6);
+    return true;
+}
+
 std::string BackupDirectory() {
     const std::string value = local_env::Value(kBackupDirectoryVariable);
     return value == "off" ? std::string() : value;
@@ -1220,6 +1264,11 @@ bool Backup(const std::string& database, const std::string& directory,
     }
     // The temporary name is the lock: one process copies at a time.
     const fs::path temporary = fs::path(directory) / ("." + name + ".tmp");
+    // HEADLESS-2026-10 H7 -- the copy itself goes to another name, which
+    // does not exist when VACUUM INTO writes it. SQLite accepts an empty
+    // file there; the build Apple ships in macOS (3.51.0) refuses it,
+    // "output file already exists", so the lock cannot be the target.
+    const fs::path part = fs::path(directory) / ("." + name + ".part");
     int descriptor = -1;
     for (int attempt = 0; attempt < 2 && descriptor < 0; ++attempt) {
         descriptor = ::open(temporary.c_str(),
@@ -1253,7 +1302,13 @@ bool Backup(const std::string& database, const std::string& directory,
                 fs::remove(path, ignored);
             }
         }
-    } cleanup{temporary};
+    };
+    // Declared first, released last: the lock outlives the copy's cleanup.
+    const RemoveUnlessPublished lock{temporary};
+    RemoveUnlessPublished cleanup{part};
+    // Under the lock, a part left there is one a copy dropped midway.
+    std::error_code leftover;
+    fs::remove(part, leftover);
     {
         // VACUUM INTO reads in one transaction: the copy is one state of
         // the archive, whatever writers do meanwhile, and holds no free
@@ -1263,7 +1318,7 @@ bool Backup(const std::string& database, const std::string& directory,
         if (!Open(database, false, source, report.error_name, report.message) ||
             !Prepare(source.get(), "VACUUM INTO ?", vacuum, report.error_name,
                      report.message) ||
-            !Bind(source.get(), vacuum.get(), 1, temporary.string(),
+            !Bind(source.get(), vacuum.get(), 1, part.string(),
                   report.error_name, report.message)) {
             return false;
         }
@@ -1271,7 +1326,7 @@ bool Backup(const std::string& database, const std::string& directory,
             return SqlError(source.get(), report.error_name, report.message);
         }
     }
-    if (!SyncPath(temporary.string(), report.message)) {
+    if (!SyncPath(part.string(), report.message)) {
         report.error_name = "IoError";
         return false;
     }
@@ -1280,7 +1335,7 @@ bool Backup(const std::string& database, const std::string& directory,
         Statement check(nullptr, sqlite3_finalize);
         int application = 0;
         int version = 0;
-        if (!Open(temporary.string(), false, copy, report.error_name,
+        if (!Open(part.string(), false, copy, report.error_name,
                   report.message) ||
             !Versions(copy.get(), application, version, report.error_name,
                       report.message) ||
@@ -1296,7 +1351,7 @@ bool Backup(const std::string& database, const std::string& directory,
                           report.error_name, report.message);
         }
     }
-    if (::rename(temporary.c_str(), target.c_str()) != 0) {
+    if (::rename(part.c_str(), target.c_str()) != 0) {
         return Refuse(
             "IoError",
             "cannot publish '" + target.string() + "': " + std::strerror(errno),

@@ -1,6 +1,7 @@
 #include "Document.h"
 #include "EditLog.h"
 #include "MediaTaskManager.h"
+#include "MotionDocument.h"
 #include "Operations.h"
 #include "TimelineTranscription.h"
 #include "Transcription.h"
@@ -53,7 +54,9 @@ bool DecodeTimelineAudioForTest(const Document& document,
                                 std::vector<float>& samples,
                                 std::string& error) {
     TimelineAudioPlan plan;
-    if (!BuildTimelineAudioPlan(document, project, plan, error)) return false;
+    if (!BuildTimelineAudioPlan(document, project, plan, error) ||
+        !PrepareTimelineAudio(plan, error))
+        return false;
     std::atomic_bool finished{false};
     bool decoded = false;
     bool idle = false;
@@ -240,6 +243,85 @@ int main() {
             checkIdentity(true, "fade-out alone invalidates the transcript");
             clip.audio_fade_out = {0, 1};
             checkIdentity(false, "restoring fade-out restores cache identity");
+        });
+
+    Test("B7: source identity invalidates the timeline transcript", [] {
+        const auto root = std::filesystem::temp_directory_path() /
+                          (GenerateUlid() + "-timeline-source-identity");
+        std::filesystem::create_directories(root);
+        const auto file = root / "voice.wav";
+        std::ofstream(file) << "original audio";
+        Document document = TimelineAudioDocument("voice.wav");
+        const auto project = root / "project.json";
+        TimelineAudioPlan original;
+        std::string error;
+        Check(BuildTimelineAudioPlan(document, project, original, error),
+              "the original source is planned: " + error);
+        const auto changed = [&](const std::string& label) {
+            TimelineAudioPlan plan;
+            Check(BuildTimelineAudioPlan(document, project, plan, error) &&
+                      plan.cache_identity != original.cache_identity,
+                  label + ": " + error);
+        };
+        document.sources[0].path = "replacement.wav";
+        changed("relinking the same source ID invalidates its cached words");
+        document.sources[0].path = "voice.wav";
+        document.sources[0].rate = {50, 1};
+        changed("a new source frame grid invalidates the cached words");
+        document.sources[0].rate = {25, 1};
+        document.sources[0].duration = {50, 25};
+        changed("reprobing a new source duration invalidates the cached words");
+        document.sources[0].duration = {25, 25};
+        const auto stamp = std::filesystem::last_write_time(file);
+        std::ofstream(file) << "replaced audio";
+        std::filesystem::last_write_time(file, stamp + std::chrono::seconds(2));
+        changed(
+            "replacing bytes at the same path invalidates the cached words");
+        std::ofstream(file) << "a longer replacement recording";
+        std::filesystem::last_write_time(file, stamp);
+        changed("a new file size invalidates even with a preserved timestamp");
+        std::filesystem::remove_all(root);
+    });
+
+    Test(
+        "B7: a relink cannot return the previous recording's cached words", [] {
+            const auto root = std::filesystem::temp_directory_path() /
+                              (GenerateUlid() + "-timeline-relink-cache");
+            std::filesystem::create_directories(root);
+            const auto project = root / "project.json";
+            const auto cache = root / "transcript.json";
+            Document document = TimelineAudioDocument("previous.wav");
+            TimelineAudioPlan plan;
+            std::string error;
+            Check(BuildTimelineAudioPlan(document, project, plan, error),
+                  "the original source is planned: " + error);
+            WhisperSettings settings;
+            settings.whisper_model_path = (root / "no-model.bin").string();
+            settings.ffmpeg_path = (root / "no-ffmpeg").string();
+            Transcript cached;
+            cached.media_id = plan.cache_identity;
+            cached.whisper_model = "no-model.bin";
+            cached.source_rate = {25, 1};
+            cached.words = {{"previous recording", {0, 25}, {10, 25}}};
+            Check(SaveAudioTranscript(cache.string(), cached, error),
+                  "the old transcript is cached: " + error);
+            document.sources[0].path = "replacement.wav";
+            bool hit = true;
+            Transcript returned;
+            MediaTaskManager manager;
+            const auto result = RunMediaTaskAndWait(
+                manager, MediaTaskKind::Transcription, "cache regression",
+                [&](MediaTaskContext& context, std::string& detail) {
+                    return TranscribeTimelineAudio(document, project, cache,
+                                                   settings, context, returned,
+                                                   hit, detail);
+                });
+            Check(
+                result.state == MediaTaskState::Failed && !hit &&
+                    returned.words.empty(),
+                "the missing replacement decoder is refused, never a cache hit "
+                "on the old recording");
+            std::filesystem::remove_all(root);
         });
 
     Test("RoundToSourceFrame rounds outward and is exact on frame boundaries",
@@ -1200,6 +1282,118 @@ int main() {
     if (!ffmpegPath) ffmpegPath = FFMPEG_EXECUTABLE;
 #endif
     if (ffmpegPath) {
+        Test(
+            "B7: motion sound is decoded, fingerprinted and released",
+            [ffmpegPath] {
+                const auto root = std::filesystem::temp_directory_path() /
+                                  (GenerateUlid() + "-motion-timeline-audio");
+                std::filesystem::create_directories(root);
+                const auto source = root / "tone.wav";
+                const auto project = root / "project.json";
+                const std::string generate =
+                    Quote(ffmpegPath) +
+                    " -hide_banner -loglevel error -f lavfi -i "
+                    "'sine=frequency=1000:sample_rate=48000:duration=1' "
+                    "-c:a pcm_f32le -y " +
+                    Quote(source);
+                Check(std::system(generate.c_str()) == 0,
+                      "generate motion audio");
+                Document reference = TimelineAudioDocument(source.string());
+                std::vector<float> ordinary;
+                std::string error;
+                Check(DecodeTimelineAudioForTest(reference, project, ffmpegPath,
+                                                 ordinary, error),
+                      "ordinary sound decodes: " + error);
+                Document motion;
+                mcp_json::Value definition;
+                Check(
+                    mcp_json::Value::Parse(
+                        R"({"width":32,"height":32,"fps":25,"duration":25,)"
+                        R"("props":{"volume":{"type":"number","default":0.5}},)"
+                        R"("root":{"type":"audio","src":)" +
+                            mcp_json::Value::MakeString(source.string())
+                                .Dump() +
+                            R"(,"style":{"volume":{"prop":"volume"}}}})",
+                        definition, error),
+                    "motion audio definition parses: " + error);
+                DocumentComposition composition;
+                composition.name = "Sound";
+                composition.definition = WithDefinitionIdentities(definition);
+                motion.compositions = {composition};
+                DocumentClip clip;
+                clip.source_id.clear();
+                clip.composition_id = composition.id;
+                clip.include_audio = false;
+                clip.source_in = {0, 25};
+                clip.duration = {25, 25};
+                clip.timeline_in = {10, 25};
+                DocumentTrack track;
+                track.kind = "video";
+                track.clips = {clip};
+                motion.sequence.tracks = {track};
+                Check(motion.Validate(error),
+                      "motion-only timeline validates: " + error);
+                TimelineAudioPlan plan;
+                const bool planned =
+                    BuildTimelineAudioPlan(motion, project, plan, error);
+                Check(planned && plan.audio_clips == 1 &&
+                          plan.motion_clips == std::vector<Ulid>{clip.id},
+                      "motion alone is an audible input: " + error);
+                if (!planned) {
+                    std::filesystem::remove_all(root);
+                    return;
+                }
+                const auto identity = plan.cache_identity;
+                const std::filesystem::path temporary =
+                    plan.input_arguments.back();
+                Check(!std::filesystem::exists(temporary),
+                      "planning renders no sound");
+                Check(PrepareTimelineAudio(plan, error) &&
+                          std::filesystem::exists(temporary),
+                      "only preparation renders the motion WAV: " + error);
+                std::vector<float> composed;
+                Check(DecodeTimelineAudioForTest(motion, project, ffmpegPath,
+                                                 composed, error),
+                      "motion-only sound decodes: " + error);
+                const double neutral = PcmRms(ordinary, 11200, 16000);
+                const double half = PcmRms(composed, 11200, 16000);
+                Check(neutral > 0.01 && std::abs(half / neutral - 0.5) < 0.02 &&
+                          PcmRms(composed, 0, 6000) < 1e-7,
+                      "Whisper hears the composed volume and placement, with "
+                      "no picture renderer");
+                auto changed = motion;
+                changed.sequence.tracks[0].clips[0].motion_props =
+                    mcp_json::Value::MakeObject();
+                changed.sequence.tracks[0].clips[0].motion_props.Set(
+                    "volume", mcp_json::Value::MakeInt(1));
+                TimelineAudioPlan edited;
+                Check(BuildTimelineAudioPlan(changed, project, edited, error) &&
+                          edited.cache_identity != identity,
+                      "editing composed volume invalidates the cached words");
+                const auto stamp = std::filesystem::last_write_time(source);
+                std::filesystem::last_write_time(
+                    source, stamp + std::chrono::seconds(2));
+                Check(BuildTimelineAudioPlan(motion, project, edited, error) &&
+                          edited.cache_identity != identity,
+                      "replacing a direct src also invalidates cached words");
+                changed = motion;
+                changed.sequence.tracks[0].visible = false;
+                Check(!BuildTimelineAudioPlan(changed, project, edited, error),
+                      "a hidden motion track contributes no sound");
+                changed = motion;
+                changed.sequence.tracks[0].clips[0].enabled = false;
+                Check(!BuildTimelineAudioPlan(changed, project, edited, error),
+                      "a disabled motion clip contributes no sound");
+                TimelineAudioPlan shared = plan;
+                plan = {};
+                Check(std::filesystem::exists(temporary),
+                      "a copied plan keeps its files");
+                shared = {};
+                Check(!std::filesystem::exists(temporary.parent_path()),
+                      "the last plan releases its temporary sound directory");
+                std::filesystem::remove_all(root);
+            });
+
         Test(
             "IA1 transcription PCM follows clip gain, fades and mix limiter",
             [ffmpegPath] {

@@ -126,6 +126,17 @@ struct PastedClip {
     Ulid copied_sync_anchor_clip_id;
     Ulid sync_anchor_clip_id;
     RationalTime sync_reference_delta{0, 1};
+    // Out of lot -- the author, 7 December 2026: copy and paste in the window
+    // lost a clip's settings, and refused a selection that held a carton. The
+    // clip as it was copied, when the paste is a copy of one: the pasted
+    // clip takes all its settings (effects and grade, opacity, blur, mask,
+    // speed, framing, keys, sound, enabled, a carton's text, words and run,
+    // a motion clip's composition and props), and nothing else of it -- its
+    // identity, track, place, source range and links are this item's, and
+    // its effects get new ids. With one, a carton or a motion clip pastes
+    // without a source. Absent, the pasted clip is a bare range of
+    // `source_id`, its sound off, as it always was.
+    std::optional<DocumentClip> copied_clip;
 };
 
 struct PasteClipsOperation {
@@ -419,13 +430,8 @@ struct SetMediaBinOperation {
     Ulid bin_id;
 };
 
-// A media's proxy: the file the monitor decodes in its place when proxies
-// are on, stored as LibraryMedia::proxy_path is (relative to the project
-// when it can be). Empty detaches it, and the original is read again. The
-// window used to write the path into the document directly once a proxy was
-// generated, and to clear it the same way, outside any journal
-// (PHILOSOPHY.md, principle 2): attaching or detaching a proxy is an edit,
-// undone like any other. The file itself is not this operation's business.
+// #338 -- compatibility only for journals written before proxies became
+// filesystem caches. Applying this entry has no effect on the document.
 struct SetMediaProxyOperation {
     Ulid media_id;
     std::string proxy_path;
@@ -775,6 +781,13 @@ struct SetClipAudioOperation {
     EffectParamValue gain_db{0, 1};
     RationalTime fade_in{0, 1};
     RationalTime fade_out{0, 1};
+    // Issue #398 -- each fade's curve. Empty keeps the clip's: a gesture on
+    // a fade's length (the Inspector, the timeline's handle) leaves its
+    // shape alone. An edge whose fade comes out zero goes back to linear,
+    // the one spelling Document::Validate accepts there. The inverse always
+    // holds both curves the clip had.
+    std::optional<AudioFadeCurve> fade_in_curve;
+    std::optional<AudioFadeCurve> fade_out_curve;
 };
 
 struct AddCaptionStyleOperation {

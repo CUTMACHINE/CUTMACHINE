@@ -181,6 +181,57 @@ ChatLlmConfig OllamaConfig() {
 }  // namespace
 
 int main() {
+    Test("the panel refuses a stale alias after a person's insertion", [] {
+        InMemoryBackend backend(Fixture());
+        McpToolRegistry registry;
+        const Ulid original =
+            backend.CurrentDocument().sequence.tracks[0].clips[0].id;
+        int calls = 0;
+        ChatLlmClient client(TestConfig(), [&](const auto&, auto& response,
+                                               auto&) {
+            response.status_code = 200;
+            if (calls == 0) {
+                response.body =
+                    R"({"content":[{"type":"tool_use","id":"read","name":"describe","input":{}}],"stop_reason":"tool_use"})";
+            } else if (calls == 1) {
+                InsertClipOperation insert;
+                insert.track_id =
+                    backend.CurrentDocument().sequence.tracks[0].id;
+                insert.source_id = backend.CurrentDocument().sources[0].id;
+                insert.source_in = {0, 25};
+                insert.timeline_in = {0, 25};
+                insert.duration = {5, 25};
+                std::string result, error, message;
+                Check(backend.ApplyOperation(insert, result, error, message),
+                      "a person's new clip becomes A1");
+                response.body =
+                    R"({"content":[{"type":"tool_use","id":"remove","name":"remove_clip","input":{"clip_id":"A1"}}],"stop_reason":"tool_use"})";
+            } else {
+                response.body =
+                    R"({"content":[{"type":"text","text":"Read again."}],"stop_reason":"end_turn"})";
+            }
+            ++calls;
+            return true;
+        });
+        ChatSession session(backend, registry, client);
+        std::string error;
+        Check(session.SubmitUserMessage("Remove the clip I showed you", error),
+              "the tool refusal is returned to the model: " + error);
+        const auto& document = backend.CurrentDocument();
+        Check(document.FindClip(original) != nullptr &&
+                  document.sequence.tracks[0].clips.size() == 2,
+              "the original and the newly inserted clip both survive");
+        Check(std::any_of(session.Transcript().begin(),
+                          session.Transcript().end(),
+                          [](const auto& entry) {
+                              return entry.kind == ChatEntryKind::ToolResult &&
+                                     entry.tool_name == "remove_clip" &&
+                                     !entry.tool_ok &&
+                                     entry.text.find("StaleRevision") !=
+                                         std::string::npos;
+                          }),
+              "the panel exposes StaleRevision");
+    });
     Test(
         "a single tool_use turn dispatches through McpToolRegistry and "
         "mutates the real Document via EditLog::Apply",
@@ -581,7 +632,7 @@ int main() {
               "a request cleared before the turn does not stop it: " + error);
     });
 
-    Test("a hand edit during a chat turn keeps every step apart", [] {
+    Test("a hand edit keeps steps apart and refuses the next stale edit", [] {
         Document document = Fixture();
         EditLog log;
         McpLiveBackend live(document, log);
@@ -620,13 +671,22 @@ int main() {
         Check(session.SubmitUserMessage("Raccourcis le premier plan.", error),
               "the turn succeeds: " + error);
         Check(
-            log.AppliedCount() == 3 &&
+            log.AppliedCount() == 2 &&
                 std::none_of(
                     log.AppliedEntries().begin(), log.AppliedEntries().end(),
                     [](const Entry& entry) {
                         return std::holds_alternative<BatchOperation>(entry.op);
                     }),
             "the person's edit is not folded into the agent's step");
+        Check(std::any_of(session.Transcript().begin(),
+                          session.Transcript().end(),
+                          [](const auto& entry) {
+                              return entry.kind == ChatEntryKind::ToolResult &&
+                                     !entry.tool_ok &&
+                                     entry.text.find("StaleRevision") !=
+                                         std::string::npos;
+                          }),
+              "the agent must read the person's changed clip before editing");
     });
 
     Test(

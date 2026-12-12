@@ -1479,11 +1479,26 @@ struct SolidParameters {
     int colorManagementEnabled;
     int outputTransfer;
     int2 colorPadding;
+    // FO1 -- docs/roadmap/FORMES-2026-11.md. In drawable pixels, like rect:
+    // the rectangle's corner radius, and the rounded rectangle that cuts it
+    // (zero width: none). Both zero is the hard-edged rectangle of before.
+    float4 clipRect;
+    float cornerRadius;
+    float clipRadius;
+    // FO2 -- the border's width in drawable pixels (zero: none), and its
+    // colour, authored in sRGB like the fill's.
+    float borderWidth;
+    float shapePadding;
+    float4 borderColor;
 };
 
 struct SolidVertexOut {
     float4 position [[position]];
     float4 color;
+    // FO1 -- the fragment's position in drawable pixels, for the distance
+    // field. Interpolated linearly from the corners, so exact at a pixel's
+    // centre.
+    float2 pixel;
 };
 
 vertex SolidVertexOut vertex_solid(uint vertexId [[vertex_id]],
@@ -1501,7 +1516,28 @@ vertex SolidVertexOut vertex_solid(uint vertexId [[vertex_id]],
     out.position = float4(ndc, 0.0, 1.0);
     out.color =
         mix(parameters.topColor, parameters.bottomColor, corners[vertexId].y);
+    out.pixel = pixel;
     return out;
+}
+
+// FO1 -- docs/roadmap/FORMES-2026-11.md. The signed distance from `point` to
+// a rounded rectangle (origin, size; negative inside), the radius clamped to
+// half the shorter side. Exact for a box with round corners: along a
+// straight edge it is the distance to that edge, so a pixel whose centre
+// lies half a pixel or more inside covers fully, as it did before.
+float roundedRectDistance(float2 point, float4 rect, float radius) {
+    const float2 halfSize = rect.zw * 0.5;
+    const float2 center = rect.xy + halfSize;
+    const float corner = clamp(radius, 0.0, min(halfSize.x, halfSize.y));
+    const float2 q = abs(point - center) - halfSize + corner;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+}
+
+// How much of a pixel a shape covers, from the distance at its centre: one
+// pixel of ramp, centred on the edge. Inside the quad only, since nothing is
+// drawn past the rectangle.
+float shapeCoverage(float distance) {
+    return clamp(0.5 - distance, 0.0, 1.0);
 }
 
 float4 uiWorkingColor(float4 color, int colorManagementEnabled,
@@ -1525,8 +1561,51 @@ float4 uiWorkingColor(float4 color, int colorManagementEnabled,
 fragment float4 fragment_solid(SolidVertexOut in [[stage_in]],
                                constant SolidParameters& parameters
                                [[buffer(0)]]) {
-    return uiWorkingColor(in.color, parameters.colorManagementEnabled,
-                          parameters.outputTransfer);
+    // FO1 -- each coverage only where it was asked for: a rectangle that is
+    // neither rounded nor cut keeps its hard edges, and a clip changes
+    // nothing but what it cuts (a fractional waveform column inside a
+    // rounded body stays as sharp as it was).
+    const float outer =
+        parameters.cornerRadius > 0.0
+            ? shapeCoverage(roundedRectDistance(in.pixel, parameters.rect,
+                                                parameters.cornerRadius))
+            : 1.0;
+    const float clip =
+        parameters.clipRect.z > 0.0 && parameters.clipRect.w > 0.0
+            ? shapeCoverage(roundedRectDistance(in.pixel, parameters.clipRect,
+                                                parameters.clipRadius))
+            : 1.0;
+    const float4 fill =
+        uiWorkingColor(in.color, parameters.colorManagementEnabled,
+                       parameters.outputTransfer);
+    const float fillAlpha = fill.a * outer;
+    if (parameters.borderWidth <= 0.0)
+        return float4(fill.rgb, fillAlpha * clip);
+
+    // FO2 -- the border: what the rectangle covers less what its inside
+    // covers, the inside being the rectangle inset by the width with the
+    // radius less the width (none at all past half the shorter side).
+    const float width = parameters.borderWidth;
+    const float4 inner = float4(parameters.rect.xy + width,
+                                parameters.rect.zw - 2.0 * width);
+    const float inside =
+        inner.z > 0.0 && inner.w > 0.0
+            ? shapeCoverage(roundedRectDistance(
+                  in.pixel, inner, max(parameters.cornerRadius - width, 0.0)))
+            : 0.0;
+    const float4 border =
+        uiWorkingColor(parameters.borderColor,
+                       parameters.colorManagementEnabled,
+                       parameters.outputTransfer);
+    const float borderAlpha = border.a * max(outer - inside, 0.0);
+    if (borderAlpha <= 0.0) return float4(fill.rgb, fillAlpha * clip);
+    // Source over in the working space, as the framebuffer blends: the
+    // border laid on the fill, the way a stroke rectangle drawn after a
+    // body is laid on it.
+    const float alpha = borderAlpha + fillAlpha * (1.0 - borderAlpha);
+    const float3 premultiplied =
+        border.rgb * borderAlpha + fill.rgb * fillAlpha * (1.0 - borderAlpha);
+    return float4(premultiplied / alpha, alpha * clip);
 }
 
 // R5 -- docs/roadmap/REEL-2026-09.md. A colour dip on a colour-managed

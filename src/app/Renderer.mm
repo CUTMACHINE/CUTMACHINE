@@ -168,6 +168,46 @@ id<MTLTexture> UploadOpenColorIoLut(id<MTLDevice> device,
     return UploadLut3D(device, lut.edge, lut.rgba);
 }
 
+// shader.metal's SolidParameters, for vertex_solid and the fragments drawn
+// with it: the overlay's rectangles and a transition's colour dip. One
+// struct for both since FO1 grew it: a caller that passed the old, shorter
+// one would hand the fragment bytes it does not own.
+struct SolidShaderParameters {
+    float rect[4];
+    float topColor[4];
+    float bottomColor[4];
+    float drawableSize[2];
+    float padding[2];
+    int32_t colorManagementEnabled;
+    int32_t outputTransfer;
+    int32_t colorPadding[2];
+    // FO1 -- docs/roadmap/FORMES-2026-11.md. In drawable pixels; all zero
+    // is the hard-edged rectangle of before.
+    float clipRect[4];
+    float cornerRadius;
+    float clipRadius;
+    // FO2 -- in drawable pixels; zero is no border.
+    float borderWidth;
+    float shapePadding;
+    float borderColor[4];
+};
+static_assert(sizeof(SolidShaderParameters) == 128,
+              "SolidShaderParameters must match shader.metal's layout");
+
+// FO1 -- a rectangle given with a negative width or height, turned the
+// right way round: the overlay accepts either, and the distance field
+// expects a positive size.
+void NormalizeRect(double& left, double& top, double& width, double& height) {
+    if (width < 0.0) {
+        left += width;
+        width = -width;
+    }
+    if (height < 0.0) {
+        top += height;
+        height = -height;
+    }
+}
+
 }  // namespace
 
 Renderer::Renderer() : impl_(new Impl()) {}
@@ -1368,16 +1408,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
                                          ? timeline.video_veils[frameIndex]
                                          : MonitorVeil{};
             if (veil.alpha > 0.0f) {
-                struct VeilParameters {
-                    float rect[4];
-                    float topColor[4];
-                    float bottomColor[4];
-                    float drawableSize[2];
-                    float padding[2];
-                    int32_t colorManagementEnabled;
-                    int32_t outputTransfer;
-                    int32_t colorPadding[2];
-                } dip = {};
+                SolidShaderParameters dip = {};
                 dip.colorManagementEnabled = presentationColor.enabled ? 1 : 0;
                 dip.outputTransfer = hlgOutput ? 1 : 0;
                 dip.drawableSize[0] = static_cast<float>(target.width);
@@ -1463,16 +1494,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
     [workingEncoder
         setViewport:MTLViewport{0.0, 0.0, static_cast<double>(target.width),
                                 static_cast<double>(target.height), 0.0, 1.0}];
-    struct SolidParameters {
-        float rect[4];
-        float topColor[4];
-        float bottomColor[4];
-        float drawableSize[2];
-        float padding[2];
-        int32_t colorManagementEnabled;
-        int32_t outputTransfer;
-        int32_t colorPadding[2];
-    } solid = {};
+    SolidShaderParameters solid = {};
     solid.colorManagementEnabled = presentationColor.enabled ? 1 : 0;
     solid.outputTransfer = hlgOutput ? 1 : 0;
     solid.drawableSize[0] = static_cast<float>(target.width);
@@ -1498,19 +1520,43 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
         double itemTop = item.y;
         double width = item.width;
         double height = item.height;
-        if (width < 0.0) {
-            left += width;
-            width = -width;
-        }
-        if (height < 0.0) {
-            itemTop += height;
-            height = -height;
-        }
+        NormalizeRect(left, itemTop, width, height);
         if (width <= 0.0 || height <= 0.0) return;
+        // FO1 -- the clip in the same drawable pixels as the rectangle; a
+        // rectangle wholly outside its clip draws nothing and costs no draw.
+        double clipLeft = item.clip.x;
+        double clipTop = item.clip.y;
+        double clipWidth = item.clip.width;
+        double clipHeight = item.clip.height;
+        const bool clipped = item.clip.active();
+        if (clipped) {
+            NormalizeRect(clipLeft, clipTop, clipWidth, clipHeight);
+            if (left >= clipLeft + clipWidth || clipLeft >= left + width ||
+                itemTop >= clipTop + clipHeight || clipTop >= itemTop + height)
+                return;
+        }
         solid.rect[0] = static_cast<float>(left * scale);
         solid.rect[1] = static_cast<float>(itemTop * scale);
         solid.rect[2] = static_cast<float>(width * scale);
         solid.rect[3] = static_cast<float>(height * scale);
+        solid.cornerRadius =
+            static_cast<float>(std::max(0.0, item.corner_radius) * scale);
+        // Unclipped, every field is zero: the fragment's test for a clip.
+        const double clipPoints[4] = {clipLeft, clipTop, clipWidth, clipHeight};
+        for (int index = 0; index < 4; ++index)
+            solid.clipRect[index] =
+                clipped ? static_cast<float>(clipPoints[index] * scale) : 0.0f;
+        solid.clipRadius =
+            clipped
+                ? static_cast<float>(std::max(0.0, item.clip.radius) * scale)
+                : 0.0f;
+        // FO2 -- the border, in the same pixels.
+        solid.borderWidth =
+            static_cast<float>(std::max(0.0, item.border_width) * scale);
+        solid.borderColor[0] = item.border_color.r;
+        solid.borderColor[1] = item.border_color.g;
+        solid.borderColor[2] = item.border_color.b;
+        solid.borderColor[3] = item.border_color.a;
         solid.topColor[0] = item.red;
         solid.topColor[1] = item.green;
         solid.topColor[2] = item.blue;

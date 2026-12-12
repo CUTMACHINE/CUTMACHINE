@@ -5,6 +5,7 @@
 #include "CliCommands.h"
 #include "Document.h"
 #include "EditLog.h"
+#include "FfmpegBinary.h"
 #include "Ingest.h"
 #include "Json.h"
 #include "LookLut.h"
@@ -30,6 +31,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -410,6 +412,28 @@ int main() {
                   Contains(partial.output, "\"refused\":1") &&
                   Contains(partial.output, "\"imported\":1"),
               "binary reports partial imports with a failing exit status");
+        // DB4 -- a capture written back as a package, by its ULID.
+        const std::string retrySnapshot =
+            context.substr(context.find(':') + 2, 26);
+        const auto restored =
+            RunCutmachine({"--restore-project-archive", database, retrySnapshot,
+                           (directory / "restored-project").string()});
+        Check(
+            restored.status == 0 &&
+                Contains(restored.output, "\"project_path\"") &&
+                Contains(restored.output, retrySnapshot) &&
+                std::filesystem::is_regular_file(
+                    directory / "restored-project" / "project.cutmachine.json"),
+            "binary restores a capture as a new package: " + restored.output);
+        const auto restoredAgain = RunCutmachine(
+            {"--restore-project-archive", database, retrySnapshot,
+             (directory / "restored-project").string(), "--keep-project-id"});
+        Check(restoredAgain.status == 1,
+              "binary refuses to restore over an existing folder");
+        const auto restoreUsage = RunCutmachine(
+            {"--restore-project-archive", database, retrySnapshot});
+        Check(restoreUsage.status == 2,
+              "binary refuses a restore without its destination");
 
         const std::string automaticDatabase =
             (directory / "automatic/projects.sqlite").string();
@@ -1132,7 +1156,7 @@ int main() {
 
         const std::string audio =
             R"({"gain_db":{"num":-7,"den":2},"fade_in":{"value":1,"rate":3},)"
-            R"("fade_out":{"value":5,"rate":25}})";
+            R"("fade_out":{"value":5,"rate":25},"fade_out_curve":"equal_power"})";
         const std::string opacity = R"({"num":3,"den":4})";
         const std::string effects =
             R"([{"type":"color.exposure","params":{"amount":{"num":1,"den":3}}}])";
@@ -1273,6 +1297,17 @@ int main() {
                   after.MakeActiveDocument().SaveToString() ==
                       before.MakeActiveDocument().SaveToString(),
               "settings sent back as described leave the document unchanged");
+        // Issue #398 -- a call that leaves the curve out keeps the clip's.
+        call("set_clip_audio",
+             R"({"clip_id":"01K30000000000000000000011",)"
+             R"("gain_db":{"num":-3,"den":1},"fade_in":{"value":1,"rate":3},)"
+             R"("fade_out":{"value":6,"rate":25}})");
+        Check(dumped(clip(described(), "01K30000000000000000000011")
+                         .Find("audio")) ==
+                  R"({"gain_db":{"num":-3,"den":1},"fade_in":{"value":1,)"
+                  R"("rate":3},"fade_out":{"value":6,"rate":25},)"
+                  R"("fade_out_curve":"equal_power"})",
+              "set_clip_audio without a curve keeps the clip's");
 
         // F1.3 -- wheels and curves go through the same tool and come back
         // from describe as they were sent; a curve that goes back in x is
@@ -1987,6 +2022,20 @@ int main() {
           "refused apply-op leaves document byte-identical");
     Check(Read(activeTimelineLog) == logBeforeRejection,
           "refused apply-op leaves edit log byte-identical");
+
+    // #338 -- new proxy attachments cannot enter the journal, even in a batch.
+    const Operation legacyProxy = SetMediaProxyOperation{
+        "01K30000000000000000000001", "outside/proxy.mov"};
+    for (const Operation& op :
+         {legacyProxy, Operation{BatchOperation{"legacy", {legacyProxy}}}}) {
+        Check(ApplyOperationCommand(path.string(), SerializeOperation(op),
+                                    result) == 1 &&
+                  result.find("ValidationFailed") != std::string::npos,
+              "CLI refuses new legacy proxy entries");
+        Check(Read(path) == afterBin &&
+                  Read(activeTimelineLog) == logBeforeRejection,
+              "proxy refusal preserves document and journal bytes");
+    }
 
     // DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. The stretch of Resolve's
     // Trim mode is the operation's own field, so --apply-op reaches it as
@@ -2866,7 +2915,9 @@ int main() {
                       "'uncovered_speech': [{'media_id': media[0], "
                       "'frames': [[30, 60]]}], 'mfa_ms': 7}\n"
                       "pathlib.Path(args[args.index('--report') + 1])"
-                      ".write_text(json.dumps(report))\n";
+                      ".write_text(json.dumps(report))\n"
+                      "pathlib.Path(__file__).with_suffix('.args')"
+                      ".write_text(json.dumps(args, ensure_ascii=False))\n";
         }
         ::setenv("CUTMACHINE_MFA_PYTHON", "/nowhere/python", 1);
         ::setenv("CUTMACHINE_MFA_ALIGNER", stub.c_str(), 1);
@@ -2891,6 +2942,20 @@ int main() {
               "stand-in wrote no alignment, so the engine still reads "
               "Whisper's words and says so: " +
                   result);
+        // The script is handed the FFmpeg the engine resolved: on PATH alone
+        // a server started with a bare environment found none, and every
+        // rush failed to align (bench of 25 November 2026).
+        {
+            const ffmpeg::Location located = ffmpeg::Resolved();
+            std::ifstream recorded(directory / "mfa_stub.args");
+            const std::string arguments(
+                (std::istreambuf_iterator<char>(recorded)),
+                std::istreambuf_iterator<char>());
+            Check(!located.Found() ||
+                      arguments.find("\"--ffmpeg\", \"" + located.path +
+                                     "\"") != std::string::npos,
+                  "the MFA script is handed the engine's FFmpeg: " + arguments);
+        }
         Check(AlignWordsCommand(alignPath, {silent}, "", result) == 0 &&
                   result.find("\"reason\":\"no_audio\"") != std::string::npos,
               "a rush with no sound is skipped, with its reason: " + result);
@@ -3341,7 +3406,7 @@ int main() {
             Check(cache.Find("source_id")->AsString() == oldRush &&
                       cache.Find("found_version")->AsInt64(found) &&
                       found == 2 &&
-                      cache.Find("readable_versions")->Dump() == "[3,4]" &&
+                      cache.Find("readable_versions")->Dump() == "[3,4,5]" &&
                       remedy != nullptr &&
                       remedy->Find("tool")->AsString() ==
                           "analyze_shot_quality" &&
@@ -3461,6 +3526,51 @@ int main() {
                     std::string::npos &&
                 result.find("\"measured_intervals\":7") != std::string::npos,
             "list_stable_windows describes a rush without a window: " + result);
+
+        // RT2, RT3 -- docs/roadmap/RETOURS-2026-12.md. The second rush
+        // analysed over its first three seconds only, the camera still: the
+        // windows are looked for there and the answer says so; check_timeline
+        // judges the cutaway it covers and names the one it cannot read.
+        // Both clips are cutaways: the timeline has no sound.
+        ShotQualityReport ranged = drifting;
+        ranged.samples.clear();
+        for (int64_t sample = 0; sample < 12; ++sample) {
+            ShotQualitySample value;
+            value.time = {sample, 4};
+            value.sharpness = 4000;
+            value.motion_blocks = sample == 0 ? 0 : 9;
+            value.translation_x = 2000;
+            ranged.samples.push_back(value);
+        }
+        ranged.complete = false;
+        ranged.coverage = {{0, 12}};
+        ranged.end_sample = 160;
+        Write(qualityCache / (newRush + ".json"), SerializeShotQuality(ranged));
+        Check(CallToolCommand(qualityPath, "list_stable_windows",
+                              "{\"media_id\":\"" + newRush + "\"}",
+                              result) == 0 &&
+                  result.find("\"complete\":false") != std::string::npos &&
+                  result.find("\"measured\":[{\"start\":{\"value\":0,"
+                              "\"rate\":4},\"end\":{\"value\":11,"
+                              "\"rate\":4}}]") != std::string::npos,
+              "list_stable_windows says what a partial cache measured: " +
+                  result);
+        const int checked = CheckTimelineCommand(
+            qualityPath, "",
+            R"({"unsteady_cutaways":"forbidden","opening_cutaway":"forbidden"})",
+            "", result);
+        Check(checked == 1 &&
+                  result.find("\"name\":\"opening_cutaway\",\"status\":"
+                              "\"failed\"") != std::string::npos &&
+                  result.find("\"name\":\"unsteady_cutaways\",\"status\":"
+                              "\"not_run\"") != std::string::npos &&
+                  result.find("\"entry\":\"steady\",\"exit\":\"steady\"") !=
+                      std::string::npos &&
+                  result.find("\"to_analyze\":[{\"media_id\":\"" + oldRush +
+                              "\"") != std::string::npos,
+              "--check-timeline judges the measured cutaway and names the "
+              "unreadable one to analyse: " +
+                  result);
     }
 
     // BENCH-2026-09 -- ROADMAP.md. generate_captions (through --call-tool,
@@ -3693,6 +3803,27 @@ int main() {
                     std::string::npos &&
                 exported.find("\"reason\":\"unheard\"") != std::string::npos,
             "--export-srt carries the same report: " + exported);
+
+        // FI6 -- a subtitle output cannot replace the project, even when
+        // named through a hard link or symbolic link with an SRT suffix.
+        const std::string protectedBytes = Read(captionPath);
+        std::vector<std::filesystem::path> protectedPaths{captionPath};
+        const auto symbolic = directory / "protected-project-symlink.srt";
+        const auto hard = directory / "protected-project-hardlink.vtt";
+        std::filesystem::create_symlink(captionPath, symbolic);
+        std::filesystem::create_hard_link(captionPath, hard);
+        protectedPaths.push_back(symbolic);
+        protectedPaths.push_back(hard);
+        for (const auto& path : protectedPaths) {
+            Check(ExportSrtCommand(captionPath, path.string(), exported) == 1 &&
+                      ExportVttCommand(captionPath, path.string(), exported) ==
+                          1 &&
+                      Read(captionPath) == protectedBytes &&
+                      Read(path) == protectedBytes,
+                  "subtitle exports refuse every spelling of an existing "
+                  "input: " +
+                      exported);
+        }
 
         // RM3 -- docs/roadmap/REGLES-2026-10.md. The suites run with no
         // model (CUTMACHINE_MODELS=off): the rule cut the cartons above, and
@@ -4822,7 +4953,7 @@ int main() {
     {
         const int32_t newestDocument = DocumentFormatVersion(
             true, true, true, true, true, true, true, true, true, true, true,
-            true, true, true, true, true, true, true, true, true);
+            true, true, true, true, true, true, true, true, true, true);
         const std::string written =
             "): the project was written by a more recent CUTMACHINE";
         const std::string newerDocument =
@@ -5315,6 +5446,41 @@ int main() {
                   Contains(two.output, "\"selected_images\":2"),
               "a sheet of two rushes has one cell each: " +
                   two.output.substr(0, 300));
+
+        // RT3 -- docs/roadmap/RETOURS-2026-12.md. A range of the rush, then
+        // what the timeline reads: only those are decoded, and the answer
+        // says what the cache now holds.
+        const CliRun ranged = RunCutmachine(
+            {"--shot-quality", path, rush, "--range", "30/25", "10/25"});
+        Check(answer(ranged, value) &&
+                  Contains(ranged.output, "\"complete\":false") &&
+                  Contains(ranged.output,
+                           "\"measured\":[{\"start\":{\"value\":4,\"rate\":4},"
+                           "\"end\":{\"value\":7,\"rate\":4}}]"),
+              "--shot-quality --range measures 1.2 to 1.6 s, from the grid "
+              "sample before it: " +
+                  ranged.output);
+        const CliRun timelined =
+            RunCutmachine({"--shot-quality", path, "--timeline",
+                           "01K39000000000000000000003", "--margin", "0/1"});
+        Check(answer(timelined, value) &&
+                  Contains(timelined.output, "\"analyzed\":1") &&
+                  Contains(timelined.output,
+                           "\"decoded\":[{\"start\":{\"value\":0,\"rate\":4},"
+                           "\"end\":{\"value\":3,\"rate\":4}}]") &&
+                  Contains(timelined.output, "\"media_id\":\"" + rush + "\"") &&
+                  Contains(timelined.output,
+                           "\"measured\":[{\"start\":{\"value\":0,\"rate\":4},"
+                           "\"end\":{\"value\":7,\"rate\":4}}]"),
+              "--shot-quality --timeline decodes only what the range left, "
+              "the clip's first second: " +
+                  timelined.output);
+        const CliRun badRange = RunCutmachine(
+            {"--shot-quality", path, rush, "--range", "1.2", "10/25"});
+        Check(badRange.exited && badRange.status != 0 &&
+                  Contains(badRange.output, "--range"),
+              "a time that is not value/rate is refused by its option: " +
+                  badRange.output);
         if (hadFfmpeg) {
             setenv("CUTMACHINE_FFMPEG", savedFfmpeg.c_str(), 1);
         } else {

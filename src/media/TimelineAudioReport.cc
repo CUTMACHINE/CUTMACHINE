@@ -122,6 +122,15 @@ bool AnalyzeTimelineAudio(const Document& document,
         }
     }
 
+    for (const Ulid& id : plan.motion_clips) {
+        const auto* clip = document.FindClip(id);
+        intervals.push_back({clip->timeline_in,
+                             clip->timeline_in.add(clip->duration),
+                             {},
+                             std::nullopt});
+        report.motion_clips_without_floor.push_back(id);
+    }
+    if (!PrepareTimelineAudio(plan, error)) return false;
     std::vector<std::string> arguments = plan.input_arguments;
     for (size_t index = 0; index + 1 < arguments.size(); ++index) {
         if (arguments[index] == "-loglevel") arguments[index + 1] = "info";
@@ -348,5 +357,11 @@ std::string SerializeTimelineAudioReport(const TimelineAudioReport& report,
     for (const Ulid& source : report.sources_without_floor)
         missing.Push(Value::MakeString(source));
     root.Set("sources_without_floor", std::move(missing));
+    if (!report.motion_clips_without_floor.empty()) {
+        Value motion = Value::MakeArray();
+        for (const auto& id : report.motion_clips_without_floor)
+            motion.Push(Value::MakeString(id));
+        root.Set("motion_clips_without_floor", std::move(motion));
+    }
     return root.Dump();
 }

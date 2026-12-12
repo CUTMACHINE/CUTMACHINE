@@ -514,6 +514,7 @@
     [self processCompletedMediaTranscriptions];
     [self processCompletedMediaRelinks];
     [self processCompletedBatchRelinks];
+    [self processCompletedEffectAnalyses];
     [self refreshMediaTaskStatus];
     // PRD37 -- a stop leaves the sound output open for the next play; it
     // closes here once silent for long enough (PlaybackPresentation.h).

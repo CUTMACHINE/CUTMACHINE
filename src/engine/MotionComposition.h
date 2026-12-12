@@ -364,6 +364,15 @@ struct MotionComposition {
     double grain_amount = 0.0;
     double grain_size = 1.0;
     int64_t grain_seed = 0;
+    // MOTION-WEB-2026-10 MW9 (DEC69) -- the directories of the font files
+    // this composition is set in, as written in `fontDirs`: a relative one
+    // resolves against the media directory, as an image's src does. Every
+    // evaluation hands them to its measurer (UseFontDirectories) before it
+    // lays out a text, so a font the machine lacks is found again after a
+    // relaunch, in a fresh server or on the command line; a directory that
+    // is gone is refused by its name. Kept by path, as a media is, never
+    // copied: a font's licence often forbids that.
+    std::vector<std::string> font_directories;
 };
 
 struct MotionColor {

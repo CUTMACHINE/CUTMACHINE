@@ -162,14 +162,22 @@ struct MotionSafeAreaReport {
     // What each element's bounds were on the frame checked last, to tell
     // still from moving (CheckMotionFrameSafeArea keeps it).
     std::map<std::string, MotionBox> previous_bounds;
+    // MOTION-WEB-2026-10 MW8 -- the texts drawn at another weight than they
+    // ask (CollectMotionWeightSubstitutions), decor included. Not an issue:
+    // the text is laid out, measured and checked in the face drawn, and a
+    // placement goes through. Named so that a box that fits only in the
+    // weight drawn is not taken for one that fits in the weight asked.
+    std::vector<MotionWeightSubstitution> weights_substituted;
 };
 
 // Adds what `frame` shows outside the safe area to `report`, merging an
-// issue already seen on an earlier frame (same kind, same node) into it.
-// Call it on each frame to check, in order, after setting the zone.
+// issue already seen on an earlier frame (same kind, same node) into it,
+// and the texts it draws at another weight than asked (MW8). Call it on
+// each frame to check, in order, after setting the zone.
 void CheckMotionFrameSafeArea(const MotionFrame& frame,
                               MotionSafeAreaReport& report);
 
 // The report as the agent reads it: the zone's name and its margins in
-// percent, before the rectangle and the issues.
+// percent, before the rectangle and the issues; weights_substituted after
+// them, only when a text was drawn at another weight.
 std::string SerializeMotionSafeAreaReport(const MotionSafeAreaReport& report);

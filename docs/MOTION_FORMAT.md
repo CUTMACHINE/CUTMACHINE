@@ -39,6 +39,7 @@ moteur fait échouer la suite.
   "tokens":  { "<table>": { "<clé>": "<valeur>" } },
   "formats": { "<nom>": { "width": 1920, "height": 1080, "props": { "<prop>": "<valeur>" } } },
   "variants":{ "<nom>": { "props": { "<prop>": "<valeur>" } } },
+  "fontDirs":["polices"],
   "root": { "type": "fill", "children": [] }
 }
 ```
@@ -157,11 +158,31 @@ un nombre est en pixels, sauf `lineHeight` (multiplicateur du corps ;
 `fontFamily` nomme une famille que Core Text trouve : installée, active
 (Adobe Fonts compris, tant que Creative Cloud tourne) ou enregistrée par
 `--font-dir` / `font_dirs`. Une autre est refusée (`FontMissing`), jamais
-remplacée. `cutmachine --list-fonts` et l'outil `list_fonts` donnent ces
+remplacée : la famille ne l'est jamais, la graisse peut l'être (plus bas).
+`cutmachine --list-fonts` et l'outil `list_fonts` donnent ces
 familles (AX-2026-09 AX6). Depuis le 9 octobre 2026, un sous-titre trouve
 les mêmes familles que la motion : il est dessiné par le même moteur
 (LEGENDES-2026-10) ; une famille introuvable y est remplacée par Helvetica
 Neue, et l'export le dit.
+
+`fontDirs` (MOTION-WEB-2026-10 MW9) : les dossiers de polices de la
+composition, retenus par chemin comme un média. Chaque entrée est un chemin
+non vide, nommé une fois ; un chemin relatif se lit depuis le paquet du
+projet, comme le `src` d'une image. Avant toute mise en page, le rendu
+enregistre pour le processus ces dossiers et ceux des compositions qu'elle
+montre : dans l'app après une relance, dans un serveur MCP neuf ou en ligne
+de commande, la composition retrouve ses polices sans `--font-dir` ni
+`font_dirs`, qui n'enregistrent toujours que pour le processus. Un dossier
+absent est refusé par son chemin (`FontDirectoryMissing`), jamais ignoré ;
+`list_motion_compositions` et `--describe-compositions` donnent les
+dossiers tels qu'écrits (`font_dirs`) et ceux qui manquent
+(`missing_font_dirs`), comme un média hors ligne se voit avant l'export.
+`edit_motion_composition` `set_font_dirs` les remplace, pour relinker un
+dossier déplacé ; une liste vide retire la clé. Les polices ne sont jamais
+copiées dans le paquet, leur licence l'interdit souvent : « Collecter le
+projet » réécrit un chemin relatif en chemin absolu vers le projet
+d'origine, dans l'état courant comme dans l'historique copié. Un binaire
+antérieur refuse `fontDirs` au lieu de l'ignorer.
 
 `fontWeight` choisit la face comme CSS (Fonts 4) : la graisse demandée si
 une face l'a, sinon la plus proche dans l'ordre de CSS. Une face statique a
@@ -170,6 +191,23 @@ une graisse, celle de sa table OS/2. Une police variable couvre son axe
 l'axe, entre ses instances nommées comme sur elles (MOTION-WEB-2026-10
 MW7). Un sous-titre n'a pas de graisse : il prend 400, la face régulière de
 sa famille, variable ou non.
+
+Une graisse que la famille n'a pas n'est donc pas refusée : sa face la plus
+proche est dessinée, et c'est dit (MOTION-WEB-2026-10 MW8). La géométrie
+d'un texte (`render_motion_frame`, `--describe-motion-frame`) porte alors
+`fontWeightDrawn` à côté de `fontWeight`. Le rapport de zone sûre
+(`check_motion_safe_area`, `place_motion_clip`) et chaque fichier de
+`render_motion_video` listent ces textes dans `weights_substituted` : le
+nœud, le texte, la famille, la graisse demandée (`asked`) et dessinée
+(`drawn`), les images où il l'est. `check_timeline` les liste pour tout le
+film dans `motion_weights_substituted`, clip par clip, sans en faire un
+échec ; `motion_weights_unmeasured` dit ce qu'il n'a pas pu mesurer (un
+processus sans moteur de rendu, un clip qui ne s'évalue pas). Le 28 octobre
+2026, des étiquettes demandées en Light (300) ont été dessinées en Medium
+(500), seule face de la famille restée sur la machine après une relance :
+l'une, mesurée en Light pour tenir dans sa boîte, est passée à la ligne et a
+perdu sa dernière lettre, sans qu'aucun outil le dise. La police système
+(`system-ui`) a deux faces, 400 et 700 : 300 et 500 y sont dessinés à 400.
 
 Une propriété que le format ne connaît pas est refusée
 (`UnknownStyleProperty`), jamais ignorée. Pour les réflexes CSS les plus
@@ -2015,6 +2053,13 @@ venue d'une pièce ou non :
   pour `at`) — un nom ne survit pas au plan de la personne qu'il nomme. Un
   plan, ici, c'est le clip d'ancre et les clips de la même source qui le
   suivent sans trou sur sa piste : un jump cut ne coupe pas un nom.
+  La pose **ne rallonge jamais le film**, qui finit à son dernier clip :
+  retirer ce clip le raccourcit. Une durée qui dépasse la place est refusée
+  avec la place restante en images, la longueur du film pour `at`, et
+  `insert_motion_clip` nommé, qui pose à un temps donné, après la fin du
+  film aussi. Sans durée, une instance que la place raccourcit le dit dans
+  `shortened` : la durée de la composition, la durée posée et ce qui l'a
+  bornée (issue #397).
   Piste par défaut : la plus basse piste vidéo au-dessus de l'ancre qui soit
   libre sur la plage. **Rien ne bouge** sur la timeline : une plage prise
   est refusée (`NoFreeTrack`), et quand un clip suit sur la piste, le clip

@@ -26,7 +26,9 @@
 #include "MotionEvaluate.h"
 
 #include <atomic>
+#include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -74,6 +76,26 @@ struct MotionVideoItem {
 bool PlanMotionVideos(const MotionComposition& composition,
                       const MotionVideoOptions& options,
                       std::vector<MotionVideoItem>& items, MotionError& error);
+
+// FI2 -- check every output against the inputs resolved during preflight,
+// including bindings, instances and shutter samples. All outputs are checked
+// before the first is written, so one variant cannot damage another's input.
+class MotionVideoSourceGuard {
+public:
+    MotionVideoSourceGuard(const std::vector<MotionVideoItem>& items,
+                           std::string mediaDirectory, const MotionReach& reach)
+        : items_(items), directory_(std::move(mediaDirectory)), reach_(reach) {}
+    bool Check(const MotionFrame& frame, MotionError& error);
+
+private:
+    bool CheckPath(const std::string& source, MotionError& error);
+    bool CheckNode(const MotionEvaluatedNode& node, MotionError& error);
+    const std::vector<MotionVideoItem>& items_;
+    std::filesystem::path directory_;
+    const MotionReach& reach_;
+    std::set<std::string> checked_;
+    bool checked_project_ = false;
+};
 
 // How one item is encoded: FFmpeg reads `framePattern`, a PNG sequence
 // numbered from 0 as printf would ("%06d.png"), at the composition's exact

@@ -24,6 +24,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestSupport.h"
@@ -251,6 +252,86 @@ void TestVariableFontWeight() {
     Check(!measurer.LayoutText("x", style, -1.0, layout, error) &&
               error.code == "FontMissing",
           "a variable family without an italic still refuses to slant");
+}
+
+// MOTION-WEB-2026-10 MW8 -- ROADMAP.md. A weight the family lacks is drawn
+// in its nearest face, and named. The fixture's Fira Sans Condensed has two
+// faces, Medium (500) and SemiBold (600): asked 300 it is drawn at 500, as
+// CSS Fonts 4 searches upward from a light weight it does not find; asked
+// 800, at 600. The family itself is never replaced (TestFontResolution).
+void TestWeightSubstitution() {
+    MotionCoreTextMeasurer measurer;
+    MotionError error;
+    MotionTextLayout layout;
+    for (const auto& [asked, drawn] : std::vector<std::pair<int, int>>{
+             {300, 500}, {500, 500}, {550, 600}, {600, 600}, {800, 600}}) {
+        Check(measurer.LayoutText("Étiquette", Fira(asked, 40), -1.0, layout,
+                                  error) &&
+                  layout.drawn_weight == drawn,
+              "Fira Sans Condensed asked at " + std::to_string(asked) +
+                  " is drawn at " + std::to_string(drawn) + ": " +
+                  std::to_string(layout.drawn_weight) + " " + error.message);
+    }
+    // The system font: 400 and 700, read on the font.
+    MotionTextStyle system;
+    system.font_size = 40;
+    for (const auto& [asked, drawn] : std::vector<std::pair<int, int>>{
+             {300, 400}, {400, 400}, {500, 400}, {700, 700}}) {
+        system.font_weight = asked;
+        Check(measurer.LayoutText("Étiquette", system, -1.0, layout, error) &&
+                  layout.drawn_weight == drawn,
+              "system-ui asked at " + std::to_string(asked) + " is drawn at " +
+                  std::to_string(drawn) + ": " +
+                  std::to_string(layout.drawn_weight));
+    }
+    // A variable font stands at the weight asked: nothing is substituted.
+    if (RegisterMotionFontDirectory(kVariableFonts, error)) {
+        MotionTextStyle outfit;
+        outfit.font_family = "Outfit";
+        outfit.font_size = 40;
+        outfit.font_weight = 650;
+        Check(measurer.LayoutText("Étiquette", outfit, -1.0, layout, error) &&
+                  layout.drawn_weight == 650,
+              "Outfit at 650 is drawn at 650: " +
+                  std::to_string(layout.drawn_weight));
+    }
+
+    // The frame names it: its geometry, and the list a report carries, for
+    // the text asked at 300 only, once over the frames it is drawn on.
+    const std::string card = R"({"width": 900, "height": 300, "fps": 25,
+      "duration": 2, "root": {"type": "fill", "children": [
+        {"type": "text", "id": "etiquette", "content": "Étiquette légère",
+         "style": {"fontFamily": "Fira Sans Condensed", "fontWeight": 300,
+                   "fontSize": 60, "color": "#ffffff"}},
+        {"type": "text", "id": "titre", "content": "Titre",
+         "style": {"fontFamily": "Fira Sans Condensed", "fontWeight": 600,
+                   "fontSize": 60, "color": "#ffffff"}}]}})";
+    std::vector<MotionWeightSubstitution> found;
+    for (int64_t index : {0, 1}) {
+        MotionFrame frame;
+        if (!EvaluateJson(card, measurer, frame, "the light label", index)) {
+            return;
+        }
+        const std::string dump = DumpMotionFrame(frame);
+        Check(dump.find("\"fontWeight\":300,\"fontWeightDrawn\":500") !=
+                      std::string::npos &&
+                  dump.find("\"fontWeightDrawn\"") ==
+                      dump.rfind("\"fontWeightDrawn\""),
+              "the geometry names 300 and 500 for the label, and nothing for "
+              "the title drawn at its weight: " +
+                  dump.substr(0, 400));
+        CollectMotionWeightSubstitutions(frame, found);
+    }
+    Check(found.size() == 1 && found.front().node_id == "etiquette" &&
+              found.front().family == "Fira Sans Condensed" &&
+              found.front().asked == 300 && found.front().drawn == 500 &&
+              found.front().first_frame == 0 && found.front().last_frame == 1,
+          "one substitution, over both frames: " +
+              MotionWeightSubstitutionsValue(found).Dump());
+    Check(DescribeMotionWeightSubstitutions(found) ==
+              "'Étiquette légère' (node etiquette) asks Fira Sans Condensed "
+              "300 and is drawn at 500",
+          "said in a sentence: " + DescribeMotionWeightSubstitutions(found));
 }
 
 void TestTextModel() {
@@ -1808,6 +1889,7 @@ int main() {
     }
     TestFontResolution();
     TestVariableFontWeight();
+    TestWeightSubstitution();
     TestTextModel();
     TestReferenceTitleCards();
     TestDrawing();

@@ -71,3 +71,5 @@ l'ait demandé.
 
 - [ ] Toutes les versions et tous les formats rendus, chacun planché à ses
       moments clés (textes plus longs d'une version : lignes qui débordent ?).
+- [ ] Relu une fois par un agent qui n'a rien écrit (SKILL.md, « Déroulé »,
+      étape 5), ses BLOQUANT corrigés.

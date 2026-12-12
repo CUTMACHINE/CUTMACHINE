@@ -19,6 +19,7 @@
 // Portable: no AppKit, no I/O -- whether an image exists is asked of the
 // caller (tests/charter_preview_tests.cc).
 
+#include "FontCatalog.h"
 #include "Json.h"
 #include "MotionComposition.h"
 #include "MotionFrameRenderer.h"
@@ -112,5 +113,14 @@ MotionFrameRequest PieceFrameRequest(const PiecePreview& preview, double scale);
 // the value of the preview's format, then `preview.props` (a placeholder).
 // What a drag is judged against (DragContext::values, CharterCanvas.h).
 mcp_json::Value PieceValues(const PiecePreview& preview);
+
+// What the panel says beside a caption whose family this Mac lacks, one line
+// per family, in order. The preview drew such a caption in another family
+// without a word (QA of 4 December 2026, `ch6-charte-les-trois`); the
+// export draws it the same way, with the same renderer, and warns before it
+// starts (CaptionFontWarning, FontCatalog.h). `substitutions` is the
+// export's own check (CheckCaptionFonts).
+std::vector<std::string> CaptionFontNotices(
+    const std::vector<CaptionFontSubstitution>& substitutions);
 
 }  // namespace ui::charter

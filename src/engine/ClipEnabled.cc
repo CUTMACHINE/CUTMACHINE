@@ -8,6 +8,18 @@ bool ClipIsSeen(const DocumentSequence& sequence, const DocumentClip& clip) {
     return clip.enabled && !MulticamHidesClip(sequence, clip.id);
 }
 
+bool AudioTrackIsHeard(const DocumentSequence& sequence,
+                       const DocumentTrack& track) {
+    if (track.kind != "audio" || track.muted) {
+        return false;
+    }
+    return track.solo ||
+           std::none_of(sequence.tracks.begin(), sequence.tracks.end(),
+                        [](const DocumentTrack& candidate) {
+                            return candidate.kind == "audio" && candidate.solo;
+                        });
+}
+
 std::set<Ulid> OffScreenClipIds(const DocumentSequence& sequence) {
     std::set<Ulid> hidden = MulticamHiddenClipIds(sequence);
     for (const Ulid& clipId : DisabledClipIds(sequence)) {

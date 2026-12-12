@@ -7,6 +7,7 @@
 #include "ProjectStorage.h"
 #include "ResolveXmlExport.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -261,6 +262,20 @@ int main() {
     std::string error;
     Check(BuildResolveXmlTimeline(Montage(), timeline, error),
           "un montage à vitesses et fondu s'écrit : " + error);
+    {
+        Document hidden = Montage();
+        hidden.sequence.tracks[0].visible = false;
+        ResolveXmlTimeline exported;
+        Check(BuildResolveXmlTimeline(hidden, exported, error),
+              "a hidden video track can still travel as disabled: " + error);
+        Check(std::all_of(exported.clips.begin(), exported.clips.end(),
+                          [](const ResolveXmlClip& clip) {
+                              return clip.video_layer != 0 || !clip.enabled;
+                          }) &&
+                  WriteResolveXml(exported).find("<enabled>FALSE</enabled>") !=
+                      std::string::npos,
+              "the XML keeps every clip of the hidden layer disabled");
+    }
     Check(timeline.name == "MONTAGE" && timeline.width == 1080 &&
               timeline.height == 1920 && timeline.frame_rate.num == 25,
           "le format de séquence est transmis");
@@ -616,6 +631,14 @@ int main() {
     Check(BuildResolveXmlTimeline(graded, counted, error) &&
               counted.grades_not_sent == 1,
           "un étalonnage n'est pas transmis, et il est compté : " + error);
+    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. Un outil laissé à son
+    // neutre n'étalonne rien, et n'est pas compté.
+    Document neutral = graded;
+    neutral.sequence.tracks[0].clips[0].effects[0].params.clear();
+    ResolveXmlTimeline uncounted;
+    Check(BuildResolveXmlTimeline(neutral, uncounted, error) &&
+              uncounted.grades_not_sent == 0,
+          "une exposition à son neutre n'est pas comptée : " + error);
     // EF3 -- docs/roadmap/EFFETS-2026-10.md. Nor a blur, counted the same
     // way rather than refused.
     Document blurred = plain;

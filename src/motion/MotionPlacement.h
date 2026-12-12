@@ -66,12 +66,18 @@ struct MotionPlacement {
     RationalTime duration{0, 1};
     // The composition's own length, for the report.
     RationalTime composition_duration{0, 1};
+    // Set when no duration was given and the anchor's room cut the
+    // composition short: both lengths in frames, and what bounded it. A
+    // motion clip laid over the film never lengthens it (issue #397).
+    std::string shortened;
 };
 
 // `errorName` is a name of the catalog: UnknownComposition, UnknownClip,
 // UnknownTrack, InvalidTimelineIn (a range that is not whole frames or does
 // not fit), or NoFreeTrack (nothing above the anchor is free there: add a
-// video track).
+// video track). A range that does not fit is refused with the room left in
+// frames, the film's length for the film's edges, and insert_motion_clip
+// named: it lays a composition at a time, past the film's end too.
 bool ResolveMotionPlacement(const Document& document,
                             const MotionPlacementRequest& request,
                             MotionPlacement& placement, std::string& errorName,

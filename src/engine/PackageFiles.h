@@ -14,6 +14,7 @@
 #include "EditLog.h"
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +37,13 @@ bool ReadTextFile(const std::string& path, std::string& contents,
 bool WriteDurableFile(const std::filesystem::path& path,
                       const std::string& contents, std::string& message);
 
+// FI6 -- write and synchronize a new file beside its destination, then
+// publish it without replacement, including on exFAT. Existing files and
+// symbolic/hard links are refused; a failed write never truncates them.
+// `alreadyExists`, when given, distinguishes that refusal from an I/O error.
+bool PublishNewFile(const std::string& path, const std::string& contents,
+                    std::string& message, bool* alreadyExists = nullptr);
+
 // Transactional primitive for storage layouts that add package-local
 // artifacts. All destinations must be regular files on the same filesystem.
 bool CommitTextArtifacts(
@@ -46,6 +54,28 @@ bool CommitTextArtifacts(
 // directory and removes leftovers whose durable commit marker is already gone.
 bool RecoverTextArtifactTransaction(const std::string& directory,
                                     std::string& message);
+
+// Audit of 22 November 2026 (P1). Whether a transaction's marker is in
+// `directory`: a save in progress, or one interrupted. Recovering it rolls
+// the package back, which only the owner of the project's lock may do
+// (ProjectStorage.cc). True when the marker cannot be inspected, so that
+// the caller takes the careful path.
+bool TextArtifactTransactionPending(const std::string& directory);
+
+// Audit of 22 November 2026 (P2). The steps of a durable write a test can
+// make fail, as the file system would, to check that a package is always
+// one whole generation or the other: each synchronized write (a temporary,
+// the marker, an autosave), each rename, each directory synchronization,
+// and the removal of a commit's marker. The product installs no hook;
+// tests/storage_fault_injection_tests.cc does.
+enum class StorageStep { kWrite, kRename, kSyncDirectory, kRemoveMarker };
+// Whether `step` on `path` may happen; false fails it with an error naming
+// the injected fault.
+using StorageFaultHook =
+    std::function<bool(StorageStep step, const std::filesystem::path& path)>;
+// Installs `hook` for the whole process, empty to remove it; returns the
+// one it replaces. Not synchronized: install it before any storage runs.
+StorageFaultHook SetStorageFaultHookForTesting(StorageFaultHook hook);
 
 // S4 -- SAVING_ROADMAP.md. Project packages use this variant so removal of
 // obsolete canonical files belongs to the generation being published.

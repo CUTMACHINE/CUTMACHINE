@@ -1,6 +1,8 @@
+#include "EditLog.h"
 #include "Ingest.h"
 #include "MediaTaskManager.h"
 #include "Proxy.h"
+#include "TestSupport.h"
 #include "Ulid.h"
 
 #include <cstdlib>
@@ -22,7 +24,8 @@ int main() {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / (GenerateUlid() + "-proxy");
     const std::filesystem::path source = root / "source.mp4";
-    const std::filesystem::path proxy = root / "cache" / "proxy.mov";
+    const std::filesystem::path proxy =
+        MediaProxyPath(root, "01K00000000000000000000001");
     std::filesystem::create_directories(root);
     const std::string generate =
         Quote(FFMPEG_EXECUTABLE) +
@@ -36,6 +39,23 @@ int main() {
         return 1;
     }
 
+    // #338 -- a completed cache must not steal undo or erase redo, including
+    // while an agent intervention is open.
+    Document document;
+    const std::string before = document.SaveToString();
+    EditLog log;
+    EditError editError = EditError::None;
+    std::string message;
+    AddBinOperation add;
+    add = {"01K00000000000000000000002", "Rushes", ""};
+    Check(log.Apply(document, add, editError, message), "add a bin");
+    const std::string edited = document.SaveToString();
+    Check(log.Undo(document, editError, message),
+          "undo before proxy completes");
+    const auto applied = log.AppliedCount();
+    Check(!MediaProxyAvailable(root, "01K00000000000000000000001"),
+          "missing cache is unavailable");
+    const auto intervention = MarkIntervention(document.sequence.id, log);
     MediaTaskManager manager;
     ProxySettings settings;
     settings.max_width = 160;
@@ -58,8 +78,26 @@ int main() {
                     tasks[0].state == MediaTaskState::Succeeded && probed &&
                     metadata.width == 160 && metadata.height == 90 &&
                     !metadata.has_audio;
+    Check(MediaProxyAvailable(root, "01K00000000000000000000001"),
+          "completed cache is available without a document attachment");
+    Check(document.SaveToString() == before && log.AppliedCount() == applied,
+          "cache completion leaves document and history untouched");
+    size_t grouped = 99;
+    Check(log.GroupSince(document, intervention, "agent", grouped, editError,
+                         message) &&
+              grouped == 0 && log.UndoneCount() == 1,
+          "proxy completion adds nothing to an agent intervention");
+    Check(log.Redo(document, editError, message) &&
+              document.SaveToString() == edited,
+          "redo survives background proxy completion");
+    std::filesystem::remove(proxy);
+    Check(!MediaProxyAvailable(root, "01K00000000000000000000001"),
+          "deletion immediately invalidates availability");
+    Check(log.Undo(document, editError, message) &&
+              document.SaveToString() == before,
+          "next undo still targets the user's edit");
     std::filesystem::remove_all(root);
-    if (!ok) {
+    if (!ok || failures) {
         std::cerr << "FAIL: proxy output invalid: " << error << '\n';
         return 1;
     }

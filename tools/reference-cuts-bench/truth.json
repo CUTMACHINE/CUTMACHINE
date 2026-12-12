@@ -1,0 +1,2048 @@
+{
+ "films": {
+  "itw_jumps": {
+   "frames": 1396,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 59,
+     "kind": "jump",
+     "skip": 3.0
+    },
+    {
+     "frame": 81,
+     "kind": "jump",
+     "skip": 7.0
+    },
+    {
+     "frame": 84,
+     "kind": "jump",
+     "skip": 13.0
+    },
+    {
+     "frame": 112,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 151,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 184,
+     "kind": "jump",
+     "skip": 10.0
+    },
+    {
+     "frame": 205,
+     "kind": "jump",
+     "skip": 64.0
+    },
+    {
+     "frame": 241,
+     "kind": "jump",
+     "skip": 14.0
+    },
+    {
+     "frame": 244,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 266,
+     "kind": "jump",
+     "skip": 9.0
+    },
+    {
+     "frame": 288,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 320,
+     "kind": "jump",
+     "skip": 17.0
+    },
+    {
+     "frame": 365,
+     "kind": "jump",
+     "skip": 2.0
+    },
+    {
+     "frame": 401,
+     "kind": "jump",
+     "skip": 17.0
+    },
+    {
+     "frame": 419,
+     "kind": "jump",
+     "skip": 40.0
+    },
+    {
+     "frame": 466,
+     "kind": "cut"
+    },
+    {
+     "frame": 496,
+     "kind": "jump",
+     "skip": 7.0
+    },
+    {
+     "frame": 540,
+     "kind": "jump",
+     "skip": 62.0
+    },
+    {
+     "frame": 565,
+     "kind": "jump",
+     "skip": 5.0
+    },
+    {
+     "frame": 588,
+     "kind": "jump",
+     "skip": 38.0
+    },
+    {
+     "frame": 610,
+     "kind": "jump",
+     "skip": 15.0
+    },
+    {
+     "frame": 685,
+     "kind": "cut"
+    },
+    {
+     "frame": 739,
+     "kind": "jump",
+     "skip": 4.0
+    },
+    {
+     "frame": 785,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 789,
+     "kind": "jump",
+     "skip": 5.0
+    },
+    {
+     "frame": 833,
+     "kind": "jump",
+     "skip": 2.0
+    },
+    {
+     "frame": 850,
+     "kind": "jump",
+     "skip": 4.0
+    },
+    {
+     "frame": 853,
+     "kind": "jump",
+     "skip": 3.0
+    },
+    {
+     "frame": 880,
+     "kind": "jump",
+     "skip": 3.0
+    },
+    {
+     "frame": 888,
+     "kind": "jump",
+     "skip": 16.0
+    },
+    {
+     "frame": 896,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 923,
+     "kind": "jump",
+     "skip": 5.0
+    },
+    {
+     "frame": 968,
+     "kind": "jump",
+     "skip": 17.0
+    },
+    {
+     "frame": 1095,
+     "kind": "jump",
+     "skip": 16.0
+    },
+    {
+     "frame": 1169,
+     "kind": "cut"
+    },
+    {
+     "frame": 1247,
+     "kind": "jump",
+     "skip": 21.0
+    },
+    {
+     "frame": 1304,
+     "kind": "jump",
+     "skip": 133.0
+    },
+    {
+     "frame": 1337,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 1375,
+     "kind": "jump",
+     "skip": 16.0
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 30,
+     "found": 30
+    },
+    "social": {
+     "detections": 30,
+     "found": 30
+    }
+   }
+  },
+  "itw_st_a": {
+   "frames": 1423,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 13,
+     "kind": "jump",
+     "skip": 20.0
+    },
+    {
+     "frame": 38,
+     "kind": "cut"
+    },
+    {
+     "frame": 100,
+     "kind": "cut"
+    },
+    {
+     "frame": 124,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 157,
+     "kind": "jump",
+     "skip": 10.0
+    },
+    {
+     "frame": 178,
+     "kind": "jump",
+     "skip": 64.0
+    },
+    {
+     "frame": 196,
+     "kind": "cut"
+    },
+    {
+     "frame": 295,
+     "kind": "cut"
+    },
+    {
+     "frame": 436,
+     "kind": "cut"
+    },
+    {
+     "frame": 447,
+     "kind": "jump",
+     "skip": 28.0
+    },
+    {
+     "frame": 489,
+     "kind": "jump",
+     "skip": 20.0
+    },
+    {
+     "frame": 493,
+     "kind": "jump",
+     "skip": 12.0
+    },
+    {
+     "frame": 512,
+     "kind": "jump",
+     "skip": 7.0
+    },
+    {
+     "frame": 556,
+     "kind": "cut"
+    },
+    {
+     "frame": 573,
+     "kind": "jump",
+     "skip": 10.0
+    },
+    {
+     "frame": 578,
+     "kind": "jump",
+     "skip": 7.0
+    },
+    {
+     "frame": 622,
+     "kind": "jump",
+     "skip": 34.0
+    },
+    {
+     "frame": 632,
+     "kind": "jump",
+     "skip": 17.0
+    },
+    {
+     "frame": 658,
+     "kind": "jump",
+     "skip": 5.0
+    },
+    {
+     "frame": 684,
+     "kind": "cut"
+    },
+    {
+     "frame": 782,
+     "kind": "cut"
+    },
+    {
+     "frame": 824,
+     "kind": "jump",
+     "skip": 71.0
+    },
+    {
+     "frame": 858,
+     "kind": "cut"
+    },
+    {
+     "frame": 907,
+     "kind": "cut"
+    },
+    {
+     "frame": 937,
+     "kind": "cut"
+    },
+    {
+     "frame": 950,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 994,
+     "kind": "cut"
+    },
+    {
+     "frame": 1056,
+     "kind": "cut"
+    },
+    {
+     "frame": 1118,
+     "kind": "cut"
+    },
+    {
+     "frame": 1161,
+     "kind": "cut"
+    },
+    {
+     "frame": 1192,
+     "kind": "cut"
+    },
+    {
+     "frame": 1273,
+     "kind": "jump",
+     "skip": 19.0
+    },
+    {
+     "frame": 1330,
+     "kind": "jump",
+     "skip": 134.0
+    },
+    {
+     "frame": 1362,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 1400,
+     "kind": "jump",
+     "skip": 16.0
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 34,
+     "found": 34
+    },
+    "social": {
+     "detections": 34,
+     "found": 34
+    }
+   }
+  },
+  "itw_st_b": {
+   "frames": 1610,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 88,
+     "kind": "cut"
+    },
+    {
+     "frame": 187,
+     "kind": "cut"
+    },
+    {
+     "frame": 200,
+     "kind": "cut"
+    },
+    {
+     "frame": 293,
+     "kind": "cut"
+    },
+    {
+     "frame": 325,
+     "kind": "cut"
+    },
+    {
+     "frame": 440,
+     "kind": "cut"
+    },
+    {
+     "frame": 490,
+     "kind": "cut"
+    },
+    {
+     "frame": 600,
+     "kind": "cut"
+    },
+    {
+     "frame": 665,
+     "kind": "cut"
+    },
+    {
+     "frame": 767,
+     "kind": "jump",
+     "skip": 11.0
+    },
+    {
+     "frame": 870,
+     "kind": "jump",
+     "skip": 19.0
+    },
+    {
+     "frame": 999,
+     "kind": "cut"
+    },
+    {
+     "frame": 1092,
+     "kind": "cut"
+    },
+    {
+     "frame": 1135,
+     "kind": "cut"
+    },
+    {
+     "frame": 1165,
+     "kind": "cut"
+    },
+    {
+     "frame": 1270,
+     "kind": "cut"
+    },
+    {
+     "frame": 1374,
+     "kind": "cut"
+    },
+    {
+     "frame": 1449,
+     "kind": "cut"
+    },
+    {
+     "frame": 1475,
+     "kind": "cut"
+    },
+    {
+     "frame": 1545,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 20,
+     "found": 20
+    },
+    "social": {
+     "detections": 20,
+     "found": 20
+    }
+   }
+  },
+  "itw_st_c": {
+   "frames": 1385,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 47,
+     "kind": "cut"
+    },
+    {
+     "frame": 75,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 114,
+     "kind": "jump",
+     "skip": 6.0
+    },
+    {
+     "frame": 147,
+     "kind": "jump",
+     "skip": 10.0
+    },
+    {
+     "frame": 168,
+     "kind": "jump",
+     "skip": 78.0
+    },
+    {
+     "frame": 190,
+     "kind": "jump",
+     "skip": 14.0
+    },
+    {
+     "frame": 193,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 215,
+     "kind": "jump",
+     "skip": 9.0
+    },
+    {
+     "frame": 237,
+     "kind": "jump",
+     "skip": 8.0
+    },
+    {
+     "frame": 269,
+     "kind": "jump",
+     "skip": 17.0
+    },
+    {
+     "frame": 314,
+     "kind": "jump",
+     "skip": 2.0
+    },
+    {
+     "frame": 345,
+     "kind": "jump",
+     "skip": 22.0
+    },
+    {
+     "frame": 360,
+     "kind": "jump",
+     "skip": 43.0
+    },
+    {
+     "frame": 407,
+     "kind": "cut"
+    },
+    {
+     "frame": 532,
+     "kind": "cut"
+    },
+    {
+     "frame": 535,
+     "kind": "jump",
+     "skip": 4.0
+    },
+    {
+     "frame": 567,
+     "kind": "jump",
+     "skip": 9.0
+    },
+    {
+     "frame": 572,
+     "kind": "jump",
+     "skip": 7.0
+    },
+    {
+     "frame": 616,
+     "kind": "jump",
+     "skip": 61.0
+    },
+    {
+     "frame": 642,
+     "kind": "jump",
+     "skip": 5.0
+    },
+    {
+     "frame": 665,
+     "kind": "jump",
+     "skip": 38.0
+    },
+    {
+     "frame": 687,
+     "kind": "jump",
+     "skip": 16.0
+    },
+    {
+     "frame": 759,
+     "kind": "cut"
+    },
+    {
+     "frame": 805,
+     "kind": "jump",
+     "skip": 69.0
+    },
+    {
+     "frame": 843,
+     "kind": "cut"
+    },
+    {
+     "frame": 923,
+     "kind": "cut"
+    },
+    {
+     "frame": 927,
+     "kind": "jump",
+     "skip": 5.0
+    },
+    {
+     "frame": 972,
+     "kind": "jump",
+     "skip": 17.0
+    },
+    {
+     "frame": 974,
+     "kind": "jump",
+     "skip": 2.0
+    },
+    {
+     "frame": 1095,
+     "kind": "jump",
+     "skip": 18.0
+    },
+    {
+     "frame": 1167,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 26,
+     "found": 26
+    },
+    "social": {
+     "detections": 26,
+     "found": 26
+    }
+   }
+  },
+  "clip_musique": {
+   "frames": 4075,
+   "fps": [
+    24,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 184,
+     "kind": "from_black"
+    },
+    {
+     "frame": 288,
+     "kind": "cut"
+    },
+    {
+     "frame": 392,
+     "kind": "cut"
+    },
+    {
+     "frame": 496,
+     "kind": "cut"
+    },
+    {
+     "frame": 601,
+     "kind": "cut"
+    },
+    {
+     "frame": 705,
+     "kind": "cut"
+    },
+    {
+     "frame": 810,
+     "kind": "cut"
+    },
+    {
+     "frame": 915,
+     "kind": "cut"
+    },
+    {
+     "frame": 987,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 1019,
+     "kind": "cut"
+    },
+    {
+     "frame": 1123,
+     "kind": "cut"
+    },
+    {
+     "frame": 1228,
+     "kind": "cut"
+    },
+    {
+     "frame": 1333,
+     "kind": "cut"
+    },
+    {
+     "frame": 1465,
+     "kind": "cut"
+    },
+    {
+     "frame": 1572,
+     "kind": "cut"
+    },
+    {
+     "frame": 1678,
+     "kind": "cut"
+    },
+    {
+     "frame": 1783,
+     "kind": "cut"
+    },
+    {
+     "frame": 1888,
+     "kind": "cut"
+    },
+    {
+     "frame": 1994,
+     "kind": "cut"
+    },
+    {
+     "frame": 2262,
+     "kind": "cut"
+    },
+    {
+     "frame": 2345,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 2421,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 2473,
+     "kind": "cut"
+    },
+    {
+     "frame": 2528,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 2579,
+     "kind": "cut"
+    },
+    {
+     "frame": 2673,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 2685,
+     "kind": "cut"
+    },
+    {
+     "frame": 2791,
+     "kind": "jump",
+     "skip": -1678.0
+    },
+    {
+     "frame": 2896,
+     "kind": "cut"
+    },
+    {
+     "frame": 3003,
+     "kind": "cut"
+    },
+    {
+     "frame": 3113,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 3225,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 3410,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 3499,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 3753,
+     "kind": "to_black"
+    }
+   ],
+   "ignore": [
+    2212
+   ],
+   "expected": {
+    "master": {
+     "detections": 41,
+     "found": 35
+    },
+    "social": {
+     "detections": 43,
+     "found": 35
+    }
+   }
+  },
+  "danse": {
+   "frames": 768,
+   "fps": [
+    24000,
+    1001
+   ],
+   "boundaries": [
+    {
+     "frame": 96,
+     "kind": "cut"
+    },
+    {
+     "frame": 192,
+     "kind": "cut"
+    },
+    {
+     "frame": 288,
+     "kind": "cut"
+    },
+    {
+     "frame": 336,
+     "kind": "cut"
+    },
+    {
+     "frame": 408,
+     "kind": "cut"
+    },
+    {
+     "frame": 576,
+     "kind": "cut"
+    },
+    {
+     "frame": 672,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 10,
+     "found": 7
+    },
+    "social": {
+     "detections": 11,
+     "found": 7
+    }
+   }
+  },
+  "motion_cartons": {
+   "frames": 576,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 46,
+     "kind": "card"
+    },
+    {
+     "frame": 92,
+     "kind": "card"
+    },
+    {
+     "frame": 138,
+     "kind": "card"
+    },
+    {
+     "frame": 161,
+     "kind": "card"
+    },
+    {
+     "frame": 184,
+     "kind": "card"
+    },
+    {
+     "frame": 231,
+     "kind": "card"
+    },
+    {
+     "frame": 277,
+     "kind": "card"
+    },
+    {
+     "frame": 288,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 300,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 311,
+     "kind": "cut_in_source"
+    },
+    {
+     "frame": 323,
+     "kind": "card"
+    },
+    {
+     "frame": 369,
+     "kind": "card"
+    },
+    {
+     "frame": 461,
+     "kind": "card"
+    },
+    {
+     "frame": 484,
+     "kind": "card"
+    },
+    {
+     "frame": 507,
+     "kind": "card"
+    }
+   ],
+   "ignore": [
+    393
+   ],
+   "expected": {
+    "master": {
+     "detections": 19,
+     "found": 15
+    },
+    "social": {
+     "detections": 18,
+     "found": 15
+    }
+   }
+  },
+  "sketch_st": {
+   "frames": 1041,
+   "fps": [
+    30,
+    1
+   ],
+   "boundaries": [],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 0,
+     "found": 0
+    },
+    "social": {
+     "detections": 0,
+     "found": 0
+    }
+   }
+  },
+  "qa_fondu": {
+   "frames": 600,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 100,
+     "kind": "dissolve",
+     "span": [
+      75,
+      125
+     ]
+    },
+    {
+     "frame": 200,
+     "kind": "cut"
+    },
+    {
+     "frame": 400,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 3,
+     "found": 3
+    },
+    "social": {
+     "detections": 3,
+     "found": 3
+    }
+   }
+  },
+  "essai_fondu": {
+   "frames": 288,
+   "fps": [
+    24,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 72,
+     "kind": "cut"
+    },
+    {
+     "frame": 144,
+     "kind": "cut"
+    },
+    {
+     "frame": 216,
+     "kind": "dissolve",
+     "span": [
+      210,
+      222
+     ]
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 2,
+     "found": 2
+    },
+    "social": {
+     "detections": 2,
+     "found": 2
+    }
+   }
+  },
+  "reel_banc": {
+   "frames": 1010,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 23,
+     "kind": "cut"
+    },
+    {
+     "frame": 29,
+     "kind": "cut"
+    },
+    {
+     "frame": 35,
+     "kind": "cut"
+    },
+    {
+     "frame": 37,
+     "kind": "cut"
+    },
+    {
+     "frame": 49,
+     "kind": "cut"
+    },
+    {
+     "frame": 61,
+     "kind": "cut"
+    },
+    {
+     "frame": 72,
+     "kind": "fade",
+     "span": [
+      70,
+      74
+     ],
+     "via": "white"
+    },
+    {
+     "frame": 95,
+     "kind": "cut"
+    },
+    {
+     "frame": 98,
+     "kind": "cut"
+    },
+    {
+     "frame": 110,
+     "kind": "cut"
+    },
+    {
+     "frame": 121,
+     "kind": "cut"
+    },
+    {
+     "frame": 127,
+     "kind": "cut"
+    },
+    {
+     "frame": 150,
+     "kind": "jump",
+     "skip": 27.0
+    },
+    {
+     "frame": 162,
+     "kind": "cut"
+    },
+    {
+     "frame": 185,
+     "kind": "cut"
+    },
+    {
+     "frame": 196,
+     "kind": "cut"
+    },
+    {
+     "frame": 208,
+     "kind": "cut"
+    },
+    {
+     "frame": 211,
+     "kind": "cut"
+    },
+    {
+     "frame": 234,
+     "kind": "cut"
+    },
+    {
+     "frame": 239,
+     "kind": "fade",
+     "span": [
+      237,
+      241
+     ],
+     "via": "white"
+    },
+    {
+     "frame": 251,
+     "kind": "cut"
+    },
+    {
+     "frame": 262,
+     "kind": "jump",
+     "skip": 46.0
+    },
+    {
+     "frame": 274,
+     "kind": "cut"
+    },
+    {
+     "frame": 286,
+     "kind": "cut"
+    },
+    {
+     "frame": 297,
+     "kind": "cut"
+    },
+    {
+     "frame": 303,
+     "kind": "cut"
+    },
+    {
+     "frame": 309,
+     "kind": "cut"
+    },
+    {
+     "frame": 320,
+     "kind": "cut"
+    },
+    {
+     "frame": 332,
+     "kind": "cut"
+    },
+    {
+     "frame": 343,
+     "kind": "cut"
+    },
+    {
+     "frame": 355,
+     "kind": "jump",
+     "skip": 34.0
+    },
+    {
+     "frame": 358,
+     "kind": "cut"
+    },
+    {
+     "frame": 363,
+     "kind": "fade",
+     "span": [
+      361,
+      365
+     ],
+     "via": "white"
+    },
+    {
+     "frame": 369,
+     "kind": "cut"
+    },
+    {
+     "frame": 381,
+     "kind": "cut"
+    },
+    {
+     "frame": 392,
+     "kind": "cut"
+    },
+    {
+     "frame": 404,
+     "kind": "cut"
+    },
+    {
+     "frame": 415,
+     "kind": "cut"
+    },
+    {
+     "frame": 427,
+     "kind": "cut"
+    },
+    {
+     "frame": 438,
+     "kind": "jump",
+     "skip": 37.0
+    },
+    {
+     "frame": 461,
+     "kind": "cut"
+    },
+    {
+     "frame": 485,
+     "kind": "cut"
+    },
+    {
+     "frame": 496,
+     "kind": "cut"
+    },
+    {
+     "frame": 519,
+     "kind": "cut"
+    },
+    {
+     "frame": 531,
+     "kind": "cut"
+    },
+    {
+     "frame": 542,
+     "kind": "fade",
+     "span": [
+      540,
+      544
+     ],
+     "via": "white"
+    },
+    {
+     "frame": 545,
+     "kind": "cut"
+    },
+    {
+     "frame": 557,
+     "kind": "cut"
+    },
+    {
+     "frame": 568,
+     "kind": "jump",
+     "skip": 32.0
+    },
+    {
+     "frame": 574,
+     "kind": "cut"
+    },
+    {
+     "frame": 580,
+     "kind": "cut"
+    },
+    {
+     "frame": 586,
+     "kind": "cut"
+    },
+    {
+     "frame": 591,
+     "kind": "cut"
+    },
+    {
+     "frame": 603,
+     "kind": "cut"
+    },
+    {
+     "frame": 609,
+     "kind": "cut"
+    },
+    {
+     "frame": 611,
+     "kind": "cut"
+    },
+    {
+     "frame": 623,
+     "kind": "cut"
+    },
+    {
+     "frame": 626,
+     "kind": "jump",
+     "skip": 49.0
+    },
+    {
+     "frame": 637,
+     "kind": "cut"
+    },
+    {
+     "frame": 649,
+     "kind": "cut"
+    },
+    {
+     "frame": 672,
+     "kind": "cut"
+    },
+    {
+     "frame": 684,
+     "kind": "cut"
+    },
+    {
+     "frame": 695,
+     "kind": "cut"
+    },
+    {
+     "frame": 701,
+     "kind": "cut"
+    },
+    {
+     "frame": 704,
+     "kind": "cut"
+    },
+    {
+     "frame": 715,
+     "kind": "cut"
+    },
+    {
+     "frame": 721,
+     "kind": "cut"
+    },
+    {
+     "frame": 744,
+     "kind": "cut"
+    },
+    {
+     "frame": 756,
+     "kind": "cut"
+    },
+    {
+     "frame": 779,
+     "kind": "cut"
+    },
+    {
+     "frame": 790,
+     "kind": "cut"
+    },
+    {
+     "frame": 802,
+     "kind": "cut"
+    },
+    {
+     "frame": 825,
+     "kind": "cut"
+    },
+    {
+     "frame": 836,
+     "kind": "cut"
+    },
+    {
+     "frame": 848,
+     "kind": "cut"
+    },
+    {
+     "frame": 871,
+     "kind": "cut"
+    },
+    {
+     "frame": 874,
+     "kind": "cut"
+    },
+    {
+     "frame": 885,
+     "kind": "cut"
+    },
+    {
+     "frame": 897,
+     "kind": "cut"
+    },
+    {
+     "frame": 900,
+     "kind": "cut"
+    },
+    {
+     "frame": 923,
+     "kind": "cut"
+    },
+    {
+     "frame": 935,
+     "kind": "cut"
+    },
+    {
+     "frame": 946,
+     "kind": "cut"
+    },
+    {
+     "frame": 969,
+     "kind": "cut"
+    },
+    {
+     "frame": 972,
+     "kind": "cut"
+    },
+    {
+     "frame": 975,
+     "kind": "cut"
+    },
+    {
+     "frame": 986,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 82,
+     "found": 82
+    },
+    "social": {
+     "detections": 82,
+     "found": 82
+    }
+   }
+  },
+  "fondus_banc": {
+   "frames": 1695,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 71,
+     "kind": "dissolve",
+     "span": [
+      65,
+      77
+     ]
+    },
+    {
+     "frame": 165,
+     "kind": "cut"
+    },
+    {
+     "frame": 229,
+     "kind": "fade",
+     "span": [
+      219,
+      239
+     ],
+     "via": "black"
+    },
+    {
+     "frame": 288,
+     "kind": "dissolve",
+     "span": [
+      278,
+      298
+     ]
+    },
+    {
+     "frame": 368,
+     "kind": "dissolve",
+     "span": [
+      362,
+      374
+     ]
+    },
+    {
+     "frame": 418,
+     "kind": "fade",
+     "span": [
+      406,
+      430
+     ],
+     "via": "black"
+    },
+    {
+     "frame": 465,
+     "kind": "fade",
+     "span": [
+      460,
+      470
+     ],
+     "via": "white"
+    },
+    {
+     "frame": 559,
+     "kind": "dissolve",
+     "span": [
+      555,
+      563
+     ]
+    },
+    {
+     "frame": 616,
+     "kind": "dissolve",
+     "span": [
+      611,
+      621
+     ]
+    },
+    {
+     "frame": 716,
+     "kind": "dissolve",
+     "span": [
+      704,
+      729
+     ]
+    },
+    {
+     "frame": 768,
+     "kind": "cut"
+    },
+    {
+     "frame": 823,
+     "kind": "cut"
+    },
+    {
+     "frame": 921,
+     "kind": "cut"
+    },
+    {
+     "frame": 1012,
+     "kind": "fade",
+     "span": [
+      1006,
+      1018
+     ],
+     "via": "black"
+    },
+    {
+     "frame": 1055,
+     "kind": "jump",
+     "skip": 28.0
+    },
+    {
+     "frame": 1142,
+     "kind": "fade",
+     "span": [
+      1134,
+      1150
+     ],
+     "via": "black"
+    },
+    {
+     "frame": 1218,
+     "kind": "cut"
+    },
+    {
+     "frame": 1303,
+     "kind": "fade",
+     "span": [
+      1300,
+      1306
+     ],
+     "via": "white"
+    },
+    {
+     "frame": 1396,
+     "kind": "dissolve",
+     "span": [
+      1393,
+      1399
+     ]
+    },
+    {
+     "frame": 1472,
+     "kind": "jump",
+     "skip": 36.0
+    },
+    {
+     "frame": 1545,
+     "kind": "dissolve",
+     "span": [
+      1537,
+      1553
+     ]
+    },
+    {
+     "frame": 1603,
+     "kind": "fade",
+     "span": [
+      1595,
+      1611
+     ],
+     "via": "white"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 22,
+     "found": 21
+    },
+    "social": {
+     "detections": 24,
+     "found": 22
+    }
+   }
+  },
+  "recap_a": {
+   "frames": 583,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 6,
+     "kind": "cut"
+    },
+    {
+     "frame": 12,
+     "kind": "cut"
+    },
+    {
+     "frame": 19,
+     "kind": "cut"
+    },
+    {
+     "frame": 25,
+     "kind": "cut"
+    },
+    {
+     "frame": 31,
+     "kind": "cut"
+    },
+    {
+     "frame": 37,
+     "kind": "cut"
+    },
+    {
+     "frame": 43,
+     "kind": "cut"
+    },
+    {
+     "frame": 50,
+     "kind": "cut"
+    },
+    {
+     "frame": 56,
+     "kind": "cut"
+    },
+    {
+     "frame": 62,
+     "kind": "cut"
+    },
+    {
+     "frame": 68,
+     "kind": "cut"
+    },
+    {
+     "frame": 74,
+     "kind": "cut"
+    },
+    {
+     "frame": 99,
+     "kind": "cut"
+    },
+    {
+     "frame": 149,
+     "kind": "cut"
+    },
+    {
+     "frame": 161,
+     "kind": "cut"
+    },
+    {
+     "frame": 198,
+     "kind": "cut"
+    },
+    {
+     "frame": 236,
+     "kind": "cut"
+    },
+    {
+     "frame": 248,
+     "kind": "cut"
+    },
+    {
+     "frame": 273,
+     "kind": "cut"
+    },
+    {
+     "frame": 298,
+     "kind": "cut"
+    },
+    {
+     "frame": 322,
+     "kind": "cut"
+    },
+    {
+     "frame": 335,
+     "kind": "cut"
+    },
+    {
+     "frame": 347,
+     "kind": "cut"
+    },
+    {
+     "frame": 360,
+     "kind": "cut"
+    },
+    {
+     "frame": 372,
+     "kind": "cut"
+    },
+    {
+     "frame": 409,
+     "kind": "cut"
+    },
+    {
+     "frame": 446,
+     "kind": "cut"
+    },
+    {
+     "frame": 496,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 28,
+     "found": 28
+    },
+    "social": {
+     "detections": 28,
+     "found": 28
+    }
+   }
+  },
+  "recap_b": {
+   "frames": 560,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 6,
+     "kind": "cut"
+    },
+    {
+     "frame": 12,
+     "kind": "cut"
+    },
+    {
+     "frame": 18,
+     "kind": "cut"
+    },
+    {
+     "frame": 24,
+     "kind": "cut"
+    },
+    {
+     "frame": 30,
+     "kind": "cut"
+    },
+    {
+     "frame": 36,
+     "kind": "cut"
+    },
+    {
+     "frame": 42,
+     "kind": "cut"
+    },
+    {
+     "frame": 48,
+     "kind": "cut"
+    },
+    {
+     "frame": 54,
+     "kind": "cut"
+    },
+    {
+     "frame": 60,
+     "kind": "cut"
+    },
+    {
+     "frame": 65,
+     "kind": "cut"
+    },
+    {
+     "frame": 71,
+     "kind": "cut"
+    },
+    {
+     "frame": 95,
+     "kind": "cut"
+    },
+    {
+     "frame": 155,
+     "kind": "cut"
+    },
+    {
+     "frame": 167,
+     "kind": "cut"
+    },
+    {
+     "frame": 190,
+     "kind": "cut"
+    },
+    {
+     "frame": 226,
+     "kind": "cut"
+    },
+    {
+     "frame": 244,
+     "kind": "cut"
+    },
+    {
+     "frame": 264,
+     "kind": "cut"
+    },
+    {
+     "frame": 286,
+     "kind": "cut"
+    },
+    {
+     "frame": 310,
+     "kind": "cut"
+    },
+    {
+     "frame": 335,
+     "kind": "cut"
+    },
+    {
+     "frame": 358,
+     "kind": "cut"
+    },
+    {
+     "frame": 438,
+     "kind": "cut"
+    },
+    {
+     "frame": 464,
+     "kind": "cut"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 25,
+     "found": 25
+    },
+    "social": {
+     "detections": 25,
+     "found": 25
+    }
+   }
+  },
+  "story_a": {
+   "frames": 586,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 27,
+     "kind": "cut"
+    },
+    {
+     "frame": 54,
+     "kind": "cut"
+    },
+    {
+     "frame": 82,
+     "kind": "cut"
+    },
+    {
+     "frame": 111,
+     "kind": "cut"
+    },
+    {
+     "frame": 136,
+     "kind": "cut"
+    },
+    {
+     "frame": 164,
+     "kind": "cut"
+    },
+    {
+     "frame": 191,
+     "kind": "cut"
+    },
+    {
+     "frame": 218,
+     "kind": "cut"
+    },
+    {
+     "frame": 246,
+     "kind": "cut"
+    },
+    {
+     "frame": 286,
+     "kind": "cut"
+    },
+    {
+     "frame": 314,
+     "kind": "cut"
+    },
+    {
+     "frame": 327,
+     "kind": "cut"
+    },
+    {
+     "frame": 355,
+     "kind": "cut"
+    },
+    {
+     "frame": 395,
+     "kind": "cut"
+    },
+    {
+     "frame": 436,
+     "kind": "cut"
+    },
+    {
+     "frame": 464,
+     "kind": "cut"
+    },
+    {
+     "frame": 491,
+     "kind": "cut"
+    },
+    {
+     "frame": 545,
+     "kind": "card"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 18,
+     "found": 18
+    },
+    "social": {
+     "detections": 18,
+     "found": 18
+    }
+   }
+  },
+  "story_b": {
+   "frames": 450,
+   "fps": [
+    25,
+    1
+   ],
+   "boundaries": [
+    {
+     "frame": 30,
+     "kind": "cut"
+    },
+    {
+     "frame": 75,
+     "kind": "cut"
+    },
+    {
+     "frame": 120,
+     "kind": "cut"
+    },
+    {
+     "frame": 150,
+     "kind": "cut"
+    },
+    {
+     "frame": 180,
+     "kind": "cut"
+    },
+    {
+     "frame": 195,
+     "kind": "cut"
+    },
+    {
+     "frame": 210,
+     "kind": "cut"
+    },
+    {
+     "frame": 240,
+     "kind": "cut"
+    },
+    {
+     "frame": 270,
+     "kind": "cut"
+    },
+    {
+     "frame": 285,
+     "kind": "cut"
+    },
+    {
+     "frame": 300,
+     "kind": "cut"
+    },
+    {
+     "frame": 345,
+     "kind": "cut"
+    },
+    {
+     "frame": 405,
+     "kind": "card"
+    }
+   ],
+   "ignore": [],
+   "expected": {
+    "master": {
+     "detections": 13,
+     "found": 13
+    },
+    "social": {
+     "detections": 13,
+     "found": 13
+    }
+   }
+  }
+ },
+ "pooled": {
+  "master": {
+   "boundaries": 381,
+   "detections": 373,
+   "found": 359
+  },
+  "social": {
+   "boundaries": 381,
+   "detections": 377,
+   "found": 360
+  }
+ }
+}

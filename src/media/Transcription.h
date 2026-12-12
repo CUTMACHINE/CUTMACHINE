@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +29,13 @@ struct TranscriptWord {
     std::string text;
     RationalTime start;
     RationalTime end;
+    // MS2 -- docs/roadmap/MESURE-2026-11.md. A forced aligner's own start,
+    // set only where the alignment cache moved `start` later: the frame two
+    // glued words share goes to the earlier one, and a word merged with one
+    // that had no frame of its own starts where its last part does. Never
+    // written to a transcript cache; read from the alignment cache
+    // (WordAlignment.h) by the word boundary rules.
+    std::optional<RationalTime> aligned_start;
 };
 
 // A transcript is a cache artifact, not document state (PHILOSOPHY.md

@@ -730,4 +730,123 @@ bool CaptionDragContextFor(const MotionKitInfo& kit, const PreviewFrame& frame,
     return true;
 }
 
+namespace {
+
+// A snapped box lands on the zone's line up to rounding.
+constexpr double kEdgeSlack = 0.5;
+
+// The sides of `zone` that `box` crosses, in the safe-area check's words
+// and order (CrossedEdges, MotionSafeArea.cc).
+std::vector<std::string> EdgesLeft(const Box& box, const Box& zone) {
+    std::vector<std::string> edges;
+    if (box.left < zone.left - kEdgeSlack) edges.push_back("left");
+    if (box.right > zone.right + kEdgeSlack) edges.push_back("right");
+    if (box.top < zone.top - kEdgeSlack) edges.push_back("top");
+    if (box.bottom > zone.bottom + kEdgeSlack) edges.push_back("bottom");
+    return edges;
+}
+
+// `edges` in French, top and bottom first: « en bas », « en haut et à
+// droite ».
+std::string SidesText(const std::vector<std::string>& edges) {
+    const std::pair<const char*, const char*> names[] = {{"top", "en haut"},
+                                                         {"bottom", "en bas"},
+                                                         {"left", "à gauche"},
+                                                         {"right", "à droite"}};
+    std::vector<std::string> sides;
+    for (const auto& [edge, side] : names)
+        if (std::find(edges.begin(), edges.end(), edge) != edges.end())
+            sides.push_back(side);
+    std::string text;
+    for (size_t index = 0; index < sides.size(); ++index) {
+        if (index > 0) text += index + 1 == sides.size() ? " et " : ", ";
+        text += sides[index];
+    }
+    return text;
+}
+
+bool Overlap(const Box& a, const Box& b) {
+    return std::min(a.right, b.right) - std::max(a.left, b.left) > kEdgeSlack &&
+           std::min(a.bottom, b.bottom) - std::max(a.top, b.top) > kEdgeSlack;
+}
+
+}  // namespace
+
+Quad FrameSafeZone(const PreviewFrame& frame) {
+    // The lines a drag snaps to (PieceDragContext, LinesOn), so that the zone
+    // at rest is the one a release lands on.
+    const MotionSafeZone zone =
+        TimelineMotionSafeZone(frame.width, frame.height);
+    const std::vector<Line> across =
+        LinesOn(frame.width, zone.left, zone.right);
+    const std::vector<Line> down = LinesOn(frame.height, zone.top, zone.bottom);
+    return QuadOf(Box{across[0].at, down[0].at, across[1].at, down[1].at});
+}
+
+LaidOutPiece LayOutPiece(const std::string& name, const MotionFrame& evaluated,
+                         const PreviewFrame& frame, double scale) {
+    LaidOutPiece laid;
+    laid.name = name;
+    if (!(scale > 0.0)) return laid;
+    MotionSafeAreaReport report;
+    report.zone = TimelineMotionSafeZone(frame.width, frame.height);
+    CheckMotionFrameSafeArea(evaluated, report);
+    for (const MotionSafeAreaIssue& issue : report.issues) {
+        if (issue.kind != "outside_safe_area") continue;
+        for (const std::string& edge : issue.edges)
+            if (std::find(laid.edges.begin(), laid.edges.end(), edge) ==
+                laid.edges.end())
+                laid.edges.push_back(edge);
+    }
+    // Every element the check saw, where it saw it (kept for the next
+    // frame's check): what the piece shows, less what lies off the frame.
+    Box shown;
+    for (const auto& [element, bounds] : report.previous_bounds) {
+        const Box on{std::max(bounds.x, 0.0), std::max(bounds.y, 0.0),
+                     std::min(bounds.x + bounds.width,
+                              static_cast<double>(evaluated.width)),
+                     std::min(bounds.y + bounds.height,
+                              static_cast<double>(evaluated.height))};
+        if (on.Width() <= 0.0 || on.Height() <= 0.0) continue;
+        shown = laid.shows ? Box{std::min(shown.left, on.left),
+                                 std::min(shown.top, on.top),
+                                 std::max(shown.right, on.right),
+                                 std::max(shown.bottom, on.bottom)}
+                           : on;
+        laid.shows = true;
+    }
+    if (laid.shows)
+        laid.drawn = QuadOf(Box{shown.left / scale, shown.top / scale,
+                                shown.right / scale, shown.bottom / scale});
+    return laid;
+}
+
+std::vector<std::string> LayoutNotices(const PreviewFrame& frame,
+                                       const std::vector<LaidOutPiece>& pieces,
+                                       const Quad* subtitle) {
+    std::vector<std::string> notices;
+    const std::string zone =
+        TimelineMotionSafeZone(frame.width, frame.height).name ==
+                "social_vertical"
+            ? "la zone sûre des réseaux"
+            : "la zone sûre";
+    for (const LaidOutPiece& piece : pieces)
+        if (!piece.edges.empty())
+            notices.push_back(frame.label + " : « " + piece.name +
+                              " » sort de " + zone + ", " +
+                              SidesText(piece.edges) + ".");
+    if (subtitle == nullptr) return notices;
+    const Box line = BoundsOf(*subtitle);
+    const std::vector<std::string> edges =
+        EdgesLeft(line, BoundsOf(FrameSafeZone(frame)));
+    if (!edges.empty())
+        notices.push_back(frame.label + " : le sous-titre sort de " + zone +
+                          ", " + SidesText(edges) + ".");
+    for (const LaidOutPiece& piece : pieces)
+        if (piece.shows && Overlap(line, BoundsOf(piece.drawn)))
+            notices.push_back(frame.label + " : le sous-titre chevauche « " +
+                              piece.name + " ».");
+    return notices;
+}
+
 }  // namespace ui::charter

@@ -1,6 +1,8 @@
 #include "ClipBadges.h"
 
+#include "CarriedEffects.h"
 #include "ClipSpeed.h"
+#include "ColorEffects.h"
 #include "Multicam.h"
 #include "UiTheme.h"
 
@@ -19,6 +21,8 @@ namespace {
 constexpr char kMotionLabel[] = "MOTION";
 constexpr char kAnimationLabel[] = "ANIM";
 constexpr char kFramingLabel[] = "CADRE";
+// IE7 -- Resolve's mark for a clip that carries an effect.
+constexpr char kEffectsLabel[] = "FX";
 constexpr char kGradeLabel[] =
     "\xC3\x89"
     "TALO";
@@ -26,7 +30,8 @@ constexpr char kGradeLabel[] =
 // agent's journal in.
 constexpr char kAgentLabel[] = "AGENT";
 // DEC36 -- a generated picture, "GÉNÉRÉ" spelled with its bytes as "ÉTALO"
-// is, for the same reason: three precomposed É the atlas holds (Latin-1).
+// is, for the same reason: three precomposed É the atlas holds
+// (MetalGlyphs.h).
 constexpr char kGeneratedLabel[] =
     "G\xC3\x89"
     "N\xC3\x89"
@@ -121,6 +126,8 @@ std::string ClipBadgeLabel(ClipBadgeKind kind) {
             return kAnimationLabel;
         case ClipBadgeKind::Framing:
             return kFramingLabel;
+        case ClipBadgeKind::Effects:
+            return kEffectsLabel;
         case ClipBadgeKind::Grade:
             return kGradeLabel;
     }
@@ -170,7 +177,13 @@ ClipSignage ClipSignageFor(const Document& document, const DocumentClip& clip,
     if (ClipHasFraming(clip)) {
         carry(ClipBadgeKind::Framing);
     }
-    if (!clip.effects.empty()) {
+    if (ui::effects::CarriesEffect(clip, ui::effects::ClipEffectKind::Blur) ||
+        ui::effects::CarriesEffect(clip, ui::effects::ClipEffectKind::Mask) ||
+        ui::effects::CarriesEffect(clip,
+                                   ui::effects::ClipEffectKind::PersonMatte)) {
+        carry(ClipBadgeKind::Effects);
+    }
+    if (ClipGradeChangesPicture(document, clip)) {
         carry(ClipBadgeKind::Grade);
     }
     signage.hidden_angle = MulticamHidesClip(document.sequence, clip.id);

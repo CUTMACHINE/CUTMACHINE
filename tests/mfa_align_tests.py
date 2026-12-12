@@ -140,6 +140,38 @@ class Fillers(unittest.TestCase):
         self.assertFalse(self.quantized("euh", "en")["filler_word"])
 
 
+class AlignedStart(unittest.TestCase):
+    """MS2 -- MFA's own start, kept where the frame policy moves it."""
+
+    def test_a_glued_word_keeps_its_own_start(self):
+        # "un" ends inside frame 2, "chat" starts there: the shared frame
+        # goes to "un", and "chat" remembers it began in it.
+        words = ALIGN.quantize(
+            [("un", Decimal("0.00"), Decimal("0.10")),
+             ("chat", Decimal("0.10"), Decimal("0.40"))], (25, 1), 100)
+        self.assertEqual([(w["frame_start"], w["frame_end"]) for w in words],
+                         [(0, 3), (3, 10)])
+        self.assertNotIn("aligned_frame_start", words[0])
+        self.assertEqual(words[1]["aligned_frame_start"], 2)
+
+    def test_a_start_on_a_frame_edge_is_not_moved(self):
+        words = ALIGN.quantize(
+            [("un", Decimal("0.00"), Decimal("0.12")),
+             ("chat", Decimal("0.12"), Decimal("0.40"))], (25, 1), 100)
+        self.assertEqual(words[1]["frame_start"], 3)
+        self.assertNotIn("aligned_frame_start", words[1])
+
+    def test_a_merged_word_starts_where_its_first_part_did(self):
+        # "a" has no frame of its own and joins "b", which starts later.
+        words = ALIGN.quantize(
+            [("un", Decimal("0.00"), Decimal("0.10")),
+             ("a", Decimal("0.10"), Decimal("0.11")),
+             ("b", Decimal("0.20"), Decimal("0.40"))], (25, 1), 100)
+        self.assertEqual([(w["text"], w["frame_start"]) for w in words],
+                         [("un", 0), ("a b", 5)])
+        self.assertEqual(words[1]["aligned_frame_start"], 2)
+
+
 def transcript(language, text, detected=None):
     result = {"language": language,
               "words": [{"text": word} for word in text.split()]}
@@ -307,12 +339,14 @@ class Run(unittest.TestCase):
         self.runs = []
         self.unaligned = set()
         self.unaligned_whole = set()
+        self.ffmpeg_calls = []
 
     def tearDown(self):
         self.directory.cleanup()
 
     def fake_run(self, command, **_):
-        if command[0] == "ffmpeg":
+        if Path(command[0]).name == "ffmpeg":
+            self.ffmpeg_calls.append(command[0])
             Path(command[-1]).write_bytes(b"")
             return mock.Mock(returncode=0)
         if command[1] == "version":
@@ -345,12 +379,26 @@ class Run(unittest.TestCase):
             "\n".join(rows) + "\n", encoding="utf-8")
         return mock.Mock(returncode=0)
 
-    def run_main(self, *media):
+    def run_main(self, *media, ffmpeg=None):
+        extra = ["--ffmpeg", ffmpeg] if ffmpeg else []
         with mock.patch.object(ALIGN.subprocess, "run", self.fake_run):
             return ALIGN.main([str(self.project), *media,
                                "--work", str(self.work),
                                "--report", str(self.report),
-                               "--mfa", "mfa", "--models", str(self.models)])
+                               "--mfa", "mfa", "--models", str(self.models),
+                               *extra])
+
+    def test_the_engine_s_ffmpeg_extracts_the_sound(self):
+        # A server started with a bare PATH found no `ffmpeg`, and every
+        # rush failed to align (bench of 25 November 2026): the engine now
+        # names the FFmpeg it resolved.
+        self.assertEqual(self.run_main("01FRENCH", ffmpeg="/opt/engine/ffmpeg"),
+                         0)
+        self.assertEqual(self.ffmpeg_calls, ["/opt/engine/ffmpeg"])
+
+    def test_without_one_ffmpeg_comes_from_path(self):
+        self.assertEqual(self.run_main("01FRENCH"), 0)
+        self.assertEqual(self.ffmpeg_calls, ["ffmpeg"])
 
     def test_one_run_per_language(self):
         self.assertEqual(self.run_main("01ENGLISH", "01SPANISH", "01GERMAN"), 0)

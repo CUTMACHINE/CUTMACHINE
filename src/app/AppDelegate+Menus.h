@@ -20,6 +20,8 @@
 - (BOOL)validateMenuItem:(NSMenuItem*)item;
 - (void)menuToggleProxies:(id)sender;
 - (void)menuToggleAutomaticProxies:(id)sender;
+- (void)menuCutTimelineClips:(id)sender;
+- (void)menuRippleCutTimelineClips:(id)sender;
 - (void)menuCopyTimelineClips:(id)sender;
 - (void)menuPasteTimelineClips:(id)sender;
 - (void)menuUndo:(id)sender;

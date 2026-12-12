@@ -85,7 +85,8 @@ to Resolve goes through `send_to_resolve` (below) or
 The XML export requires a new destination: an existing file or link is refused
 with `OutputExists`, the project and the source clips included. Choose a new
 name for each delivery. The complete XML is prepared next to the destination,
-then published without replacement (FI6).
+then published without replacement (FI6). Clips on hidden video tracks stay
+disabled in the XML.
 
 ## Sending an edit back to Resolve, whole
 
@@ -114,7 +115,9 @@ in the other direction). The engine writes the descriptor (schema
 `cutmachine.resolve-timeline.v3`) in
 `~/Library/Application Support/CUTMACHINE/resolve-send/` (or
 `CUTMACHINE_RESOLVE_SEND_DIR`), then launches
-`sidecar/resolve_bridge.py --send` and returns its report. The bridge is found
+`sidecar/resolve_bridge.py --send` and returns its report. Each descriptor has
+its own identifier in its filename and is published without replacement, so
+concurrent sends with the same timeline name keep separate files. The bridge is found
 through `CUTMACHINE_RESOLVE_BRIDGE`, then next to the executable, then in the
 build tree; its Python through `CUTMACHINE_RESOLVE_PYTHON`, otherwise
 `/usr/bin/python3`.

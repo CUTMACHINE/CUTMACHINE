@@ -214,6 +214,30 @@ static NSString* CMWorkspaceKey(ui::workspace::Page page, NSString* what) {
                                             forKey:@"ui.charterWindow.frame"];
 }
 
+- (NSArray<NSString*>*)pastedClipAttributes {
+    NSArray* stored = [NSUserDefaults.standardUserDefaults
+        arrayForKey:@"ui.pasteAttributes.checked"];
+    for (id name in stored)
+        if (![name isKindOfClass:NSString.class]) return nil;
+    return stored;
+}
+
+- (void)setPastedClipAttributes:(NSArray<NSString*>*)names {
+    [NSUserDefaults.standardUserDefaults
+        setObject:names
+           forKey:@"ui.pasteAttributes.checked"];
+}
+
+- (BOOL)pasteStretchesKeyframes {
+    return [NSUserDefaults.standardUserDefaults
+        boolForKey:@"ui.pasteAttributes.stretch"];
+}
+
+- (void)setPasteStretchesKeyframes:(BOOL)stretch {
+    [NSUserDefaults.standardUserDefaults setBool:stretch
+                                          forKey:@"ui.pasteAttributes.stretch"];
+}
+
 - (BOOL)agentWindowShown {
     return [NSUserDefaults.standardUserDefaults
         boolForKey:@"ui.agentWindow.shown"];

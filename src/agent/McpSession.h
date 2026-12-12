@@ -1,9 +1,9 @@
 #pragma once
 
-// IA5 -- ROADMAP.md. What a running MCP server keeps between two calls, and
-// only a running server: `--call-tool` and the chat panel run every tool to
-// its end within the call, so none of this means anything there and the
-// catalog refuses its arguments by name (McpTools.h).
+// IA5 -- ROADMAP.md. What a tool session keeps between two calls, in a
+// running server or the built-in Agent panel. `--call-tool` has no
+// persistent session, so the catalog refuses its session arguments by name
+// (McpTools.h).
 //
 // Three things were missing for an agent driving a long montage over HTTP:
 //
@@ -35,6 +35,16 @@
 // or running, a synchronous analysis that installs a cache is refused
 // (AnalysisBusy) rather than raced, as are create_project and open_project
 // (TasksRunning), which would move the lock the task works under.
+//
+// RT3 -- docs/roadmap/RETOURS-2026-12.md. One at a time, not first come
+// first served: a picture analysis (analyze_shot_quality, the isolated
+// frames, measure_cuts, person mattes) starts once no other task is queued,
+// and between two of its media it runs, on its own worker, the speech tasks
+// asked for meanwhile -- transcription, alignment, speech onsets, voices --
+// each to its end, before its next medium (MediaTaskManager::
+// RunQueuedSpeechTasks). It never pauses inside a medium, so no cache is
+// half written; it stays Running, its detail naming the task it waits for;
+// cancelled meanwhile, it stops once that task ends.
 //
 // A task notes the revision and the identity of its inputs when it starts --
 // the audible arrangement of the timeline for transcribe_timeline, each named
@@ -73,6 +83,23 @@
 #include <string>
 #include <vector>
 
+// IA5 -- waiting for a task edits no request state. A transport releases
+// its request lock for this wait, then reacquires it before shaping the
+// answer or notifying observers. Edits remain serialized.
+using McpTaskWaiter = std::function<void(const std::function<void()>& wait)>;
+
+inline void McpWaitWithoutLock(std::unique_lock<std::mutex>& lock,
+                               const std::function<void()>& wait) {
+    lock.unlock();
+    try {
+        wait();
+    } catch (...) {
+        lock.lock();
+        throw;
+    }
+    lock.lock();
+}
+
 // PRD16 -- ROADMAP.md. The arguments that name, at the caller's path, a file
 // a tool writes or reads. In a running server -- `--mcp-serve`, the app's
 // relay -- a relative one is taken from the folder that holds the project's
@@ -107,7 +134,12 @@ public:
     // outlive this session, since a task runs it on the worker.
     McpToolCallOutcome Call(const McpToolRegistry& registry,
                             McpBackend& backend, const std::string& toolName,
-                            const mcp_json::Value& arguments);
+                            const mcp_json::Value& arguments,
+                            const McpTaskWaiter& waiter = {});
+
+    // Wake long polls before a transport joins its request threads.
+    void InterruptTaskWaits();
+    void ResumeTaskWaits();
 
     // Tests only: replaces the media work a task's command would run (Whisper,
     // a decode) with a stand-in, so a slow, cancellable task can be driven
@@ -132,7 +164,7 @@ public:
     static constexpr size_t kRetainedFinishedTasks =
         MediaTaskManager::kRetainedFinishedTasks;
     static constexpr int kCancelWaitMilliseconds = 10000;
-    static constexpr int64_t kMaximumWaitSeconds = 30;
+    static constexpr int64_t kMaximumWaitSeconds = kMcpTaskMaximumWaitSeconds;
 
     // PRD17 -- how many project revisions the session remembers the
     // timelines of, to tell a StaleRevision refusal which grain moved.
@@ -163,7 +195,8 @@ private:
                              mcp_json::Value& running) const;
 
     McpToolCallOutcome CallTaskTool(const std::string& toolName,
-                                    const mcp_json::Value& arguments);
+                                    const mcp_json::Value& arguments,
+                                    const McpTaskWaiter& waiter);
     bool StartTask(const McpToolRegistry& registry, McpBackend& backend,
                    const McpTool& tool, const mcp_json::Value& arguments,
                    McpToolCallOutcome& outcome, Ulid& taskId);
@@ -176,6 +209,7 @@ private:
 
     mutable std::mutex mutex_;
     std::condition_variable finished_;
+    bool waits_interrupted_ = false;
     std::map<Ulid, std::shared_ptr<Task>> tasks_;
     std::vector<Ulid> task_order_;
     std::map<std::string, Remembered> remembered_;

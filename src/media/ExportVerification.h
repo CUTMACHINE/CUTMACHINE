@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DeliveryFormat.h"
 #include "Document.h"
 #include "IsolatedFrames.h"
 
@@ -113,6 +114,7 @@ struct ExportVerificationReport {
     // Reported, never graded. The same measurement finds a mistake and a
     // figure of editing, and which one it is belongs to the author.
     std::vector<IsolatedFrameEvent> isolated_frames;
+    DeliveryFormat delivery;
 };
 
 // Relative media paths resolve against projectDirectory, as in export.
