@@ -1643,9 +1643,11 @@ ce que le filtre `ebur128` de FFmpeg confirme.
   ne nommerait rien.
 - Avec `--alpha` : ProRes 4444 (`prores_ks`, 10 bits, alpha droit comme en
   PNG) dans un `.mov`, pour poser un carton sur un montage dans Resolve. Sans :
-  H.264 High 8 bits 4:2:0, l'encodeur et le débit de la livraison H.264 des
-  timelines, l'image composée sur noir (dimensions paires exigées). Les deux
-  sont marqués BT.709 et convertis avec cette matrice.
+  H.264 High 8 bits 4:2:0, l'image composée sur noir (dimensions paires
+  exigées). Sur le Mac, l'encodeur et le débit de la livraison H.264 des
+  timelines (VideoToolbox, 20 Mb/s) ; ailleurs libx264 en CRF 18, sans débit
+  fixe, comme l'export de timeline avec `software: true`. Les deux sont
+  marqués BT.709 et convertis avec cette matrice.
 - Tout ce qui peut être refusé l'est avant le premier encodage, comme pour
   le lot de timelines : version ou format inconnu, extension, chemin écrit
   deux fois, dossier absent, fichier existant sans `--overwrite`, dimensions

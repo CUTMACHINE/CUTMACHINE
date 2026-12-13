@@ -9,16 +9,17 @@
 // It refuses what it can before the first frame is drawn, as the batch export
 // of whole timelines does (ADOBE-CLI-2026-09): a batch that fails on its
 // fifth file after writing four has to be sorted out by hand. The frames are
-// drawn by Core Text and Core Graphics (MotionVideoRender.h), and encoded by
+// drawn by the portable painter (MotionVideoRender.h), and encoded by
 // Exporter::Run, which the timeline export already trusts with its temporary
 // file and its commit on exFAT delivery drives.
 //
 // Two outputs, chosen for where a card goes next:
 //   - with alpha: ProRes 4444 in .mov, straight alpha, 10 bits -- what a
 //     carton needs to sit over an edit in Resolve;
-//   - without: H.264 High 8-bit 4:2:0, flattened over black, with the
-//     encoder, bit rate and tags of the timeline's H.264 delivery
-//     (Exporter::H264Preset).
+//   - without: H.264 High 8-bit 4:2:0, flattened over black: on the Mac
+//     the encoder, bit rate and tags of the timeline's H.264 delivery
+//     (Exporter::H264Preset); elsewhere libx264 at CRF 18, as the timeline
+//     export with software: true (TEXTE-2026-12 TX7).
 
 #include "Export.h"
 #include "Json.h"

@@ -191,14 +191,15 @@ const std::vector<Capability>& KnownCapabilities() {
     static const std::vector<Capability> kCapabilities = {
         {CapabilityKind::kEncoder, "h264_videotoolbox",
          "an H.264 export cannot use the hardware encoder, the default of "
-         "export_timeline and of render_motion_video",
+         "export_timeline, and of render_motion_video on the Mac",
          "--enable-videotoolbox"},
         {CapabilityKind::kEncoder, "hevc_videotoolbox",
          "an HEVC export cannot use the hardware encoder, the default of the "
          "window's presets and of export_timeline with codec: hevc",
          "--enable-videotoolbox"},
         {CapabilityKind::kEncoder, "libx264",
-         "an H.264 export cannot use the software encoder (software: true)",
+         "an H.264 export cannot use the software encoder (software: true), "
+         "and render_motion_video cannot write H.264 outside the Mac",
          "--enable-libx264"},
         {CapabilityKind::kEncoder, "libx265",
          "an HEVC export cannot use the software encoder (software: true, "

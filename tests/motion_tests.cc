@@ -2470,6 +2470,32 @@ void TestM6VideoPlan() {
                   plan.settings.output_path == items[1].output_path,
               "ProRes 4444 reads the sequence at the exact cadence and "
               "writes the duration in frames");
+        // TEXTE-2026-12 TX7 -- without alpha, the encoder the plan names is
+        // the one its settings chose: VideoToolbox on the Mac, libx264
+        // elsewhere, which FFmpeg refused when VideoToolbox was asked for.
+        MotionVideoOptions opaque = options;
+        opaque.alpha = false;
+        const ExportPlan h264 =
+            MotionVideoExportPlan(items[0], opaque, "/frames/%06d.png");
+        size_t encoders = 0;
+        std::string named;
+        for (size_t index = 0; index + 1 < h264.arguments.size(); ++index) {
+            if (h264.arguments[index] == "-c:v") {
+                ++encoders;
+                named = h264.arguments[index + 1];
+            }
+        }
+#if defined(__APPLE__)
+        const bool chosen =
+            h264.settings.encoder == ExportEncoder::H264VideoToolbox &&
+            named == "h264_videotoolbox";
+#else
+        const bool chosen =
+            h264.settings.encoder == ExportEncoder::H264Software &&
+            named == "libx264";
+#endif
+        Check(encoders == 1 && chosen,
+              "H.264 is written by the encoder its settings chose: " + named);
     }
 
     const auto refused = [&](const MotionVideoOptions& asked, const char* code,
