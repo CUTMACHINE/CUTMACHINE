@@ -1,15 +1,15 @@
 #pragma once
 
-// PRD2 -- docs/roadmap/PRODUIT-2026-10.md. What the engine asks of FFmpeg
+// PRD2 -- what the engine asks of FFmpeg
 // that not every FFmpeg has, checked before it is asked.
 //
 // The engine encodes with libx264, libx265, VideoToolbox and prores_ks. A
 // build without one of them used to fail in the middle of an export, in
 // FFmpeg's words, after the motion frames were drawn and the segments
 // rendered. The table also had a filter, drawtext, which Homebrew's build
-// lacks: the captions no longer need it since LG3
-// (docs/roadmap/LEGENDES-2026-10.md), which draws them with Core Text. The
-// filter half of the machinery stays, for the next filter the engine needs.
+// lacks: the captions no longer need it since LG3, which draws them with Core
+// Text. The filter half of the machinery stays, for the next filter the engine
+// needs.
 //
 // Three things live here:
 //   - the table of those capabilities, each with what its absence prevents.

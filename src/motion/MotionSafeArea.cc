@@ -37,7 +37,7 @@ Affine Translation(double x, double y) {
     return m;
 }
 
-// The renderer's Transform (MotionRender.mm): translate to the centre plus
+// The renderer's Transform (MotionRender.cc): translate to the centre plus
 // the node's translation, rotate, scale, translate back. MOTION-WEB-2026-10
 // MW5 -- about the transform origin, with the skew before the scale.
 Affine NodeTransform(const MotionEvaluatedNode& node) {

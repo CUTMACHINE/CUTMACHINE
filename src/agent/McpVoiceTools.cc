@@ -1,4 +1,4 @@
-// GN6b -- docs/roadmap/GENERATIF-2026-10.md. The two tools of the local
+// GN6b -- the two tools of the local
 // voice-over: design_voice makes a voice from a description, and
 // generate_voice_over has that voice say a text. Both run Qwen3-TTS on this
 // machine through scripts/voice_over.py (VoiceOver.h), write the WAV into

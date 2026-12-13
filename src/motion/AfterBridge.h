@@ -31,10 +31,10 @@ enum class AfterBridgeMethod {
     AddLayer,
     DuplicateLayer,
     SaveProject,
-    // MA1 -- docs/roadmap/MOTION-AFTER-2026-09.md. A new project built from
+    // MA1 -- a new project built from
     // an after-motion.v1 description (MotionAfterExport.h) and saved.
     BuildMotionProject,
-    // MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. One composition
+    // MB7 -- one composition
     // read whole (after-comp.v1) for the importer (MotionAfterImport.h).
     ReadComp,
 };

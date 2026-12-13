@@ -1,4 +1,4 @@
-"""GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. Writes resolve_cubes.txt,
+"""GR16 -- writes resolve_cubes.txt,
 the reference color_effects_tests holds color.resolve_primaries to.
 
 The source is the measurement of 25 October 2026 (GR15, point 2), the

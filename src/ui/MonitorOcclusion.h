@@ -1,6 +1,6 @@
 #pragma once
 
-// PERF13 -- docs/roadmap/PERF-2026-09.md. The layers of the Record monitor
+// PERF13 -- the layers of the Record monitor
 // an opaque shot above hides entirely, which playback then neither decodes
 // nor asks for.
 //

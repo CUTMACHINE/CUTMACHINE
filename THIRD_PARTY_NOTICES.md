@@ -33,6 +33,9 @@ et n'existent qu'après la première compilation.
 | [Yoga](https://github.com/facebook/yoga) | v3.2.1, commit `042f5013152eb81c1552dec945b88f7b95ca350f` | MIT | binaire, lié statiquement | `build/_deps/yoga-src/LICENSE` | `Yoga-LICENSE` |
 | [SQLite](https://github.com/sqlite/sqlite) | 3.53.4, commit `b09c88c14082339b66c7b7158d609a771e64ca69` | domaine public (cœur) ; notices BSD des scripts de build dans LICENSE.md | cœur lié statiquement, sans shell ni extensions chargeables | `build/_deps/sqlite-src/LICENSE.md` | `SQLite-LICENSE.md` |
 | [zstd](https://github.com/facebook/zstd) | v1.5.7, commit `f8745da6ff1ad1e7bab384bd1f9d742439278e99` | BSD-3-Clause (le projet est aussi publié sous GPLv2 ; c'est la licence BSD qui est reprise) | le décodeur et l'encodeur sans fils d'exécution, liés statiquement : le décodeur lit les étalonnages d'un projet Resolve (DEC15, `src/media/ResolveGrade.cc`), l'encodeur et le décodeur rangent les morceaux de l'archive des projets (DEC44, `src/engine/ArchiveManifest.cc`) | `build/_deps/zstd-src/LICENSE` | `zstd-LICENSE` |
+| [HarfBuzz](https://github.com/harfbuzz/harfbuzz) | 12.1.0, commit `a790c38b782f9d8e6f0299d2837229e5726fc669` | « Old MIT » ; ses tables USE, tirées des données de Microsoft, sous MIT | binaire, lié statiquement : le mesureur de texte portable façonne le texte du motion sans Core Text (TEXTE-2026-12 TX4, `src/media/PortableTextMeasurer.cc`) | `build/_deps/harfbuzz-src/COPYING`, `build/_deps/harfbuzz-src/src/ms-use/COPYING` | `HarfBuzz-COPYING`, `HarfBuzz-ms-use-COPYING` |
+| [libunibreak](https://github.com/adah1972/libunibreak) | 8.0.1, commit `ff24f284a567a006c183b3507b6c650d6ec68b94` | Zlib | binaire, lié statiquement : les coupures de ligne UAX #14 et les graphèmes du mesureur portable (TX4) | `build/_deps/libunibreak-src/LICENCE` | `libunibreak-LICENCE` |
+| [Unicode Character Database](https://www.unicode.org/ucd/), `UnicodeData.txt` et `SpecialCasing.txt` | 17.0.0 | Unicode License V3 | binaire : les tables de casse de `src/media/UnicodeCaseData.cc`, générées par `tools/unicode-case/generate.py` (TX4) | [`third_party/unicode/LICENSE`](third_party/unicode/LICENSE) | `Unicode-LICENSE` |
 | [Strudel](https://codeberg.org/uzu/strudel), `@strudel/core` et `@strudel/mini` | 1.2.6, commit `d198910a86fcaecd658ef528bfa6d7884e93490b`, archive du miroir GitHub https://github.com/tidalcycles/strudel/archive/d198910a86fcaecd658ef528bfa6d7884e93490b.tar.gz (même commit que Codeberg) | AGPL-3.0-or-later | ni dans le binaire ni dans l'app : sources téléchargées par le build, que l'outil Node `tools/cutmachine-sound` charge pour écrire un motif en partition (SN9, `strudel.mjs`) | `build/_deps/strudel-src/LICENSE` | `Strudel-LICENSE` |
 | [Fraction.js](https://github.com/rawify/Fraction.js), utilisé par Strudel | v5.2.2, commit `859b36ee3de85172343b1cee23f3fb5d018ed091` | MIT | avec Strudel, pour l'outil Node seulement | `build/_deps/fractionjs-src/LICENSE` | `Fraction.js-LICENSE` |
 | [Lucide](https://lucide.dev/), douze icônes | synchronisées le 17 août 2026 depuis `lucide-icons/lucide`, branche `main` | ISC ; MIT pour les icônes issues de Feather | bundle : PNG rastérisés au build dans `Resources/icons/` | [`assets/icons/LICENSE`](assets/icons/LICENSE), copié aussi en `Resources/icons/LICENSE` | `Lucide-LICENSE` |
@@ -40,6 +43,7 @@ et n'existent qu'après la première compilation.
 | [rea-video](https://github.com/JuneYaooo/rea-video), code porté en C++ | commit `70a0d5e` | Apache-2.0 (compatible avec l'AGPL-3.0 dans ce sens) | binaire : `src/media/ShotBoundaries.*`, le détecteur des coupes et des transitions d'un film, réécrit depuis `rea_video/shots.py` et `rea_video/transitions.py`, sans OpenCV ; les fichiers portés le disent en en-tête, avec ce qui a été modifié (REFERENCE-2026-11) | [`third_party/rea-video/LICENSE`](third_party/rea-video/LICENSE), avis [`third_party/rea-video/NOTICE`](third_party/rea-video/NOTICE) | `rea-video-LICENSE`, `rea-video-NOTICE` |
 | [claude-remotion-skill](https://github.com/haidrrrry/claude-remotion-skill), règles et motifs adaptés | commit non relevé, adapté le 29 septembre 2026 | MIT | procédures : le skill `motion-design` (`.claude/skills/motion-design/`), que le binaire embarque (`get_procedure`). Les dix règles, la boucle de vérification, les motifs et les règles de design y sont réécrits pour le format de composition ; aucun code n'est repris. L'avis de copyright est celui que le skill cite ; il n'a pas été relu sur le dépôt d'origine | [`third_party/claude-remotion-skill/LICENSE`](third_party/claude-remotion-skill/LICENSE) | `claude-remotion-skill-LICENSE` |
 | [FFmpeg](https://ffmpeg.org/) | celle de la machine | LGPL ou GPL, selon sa configuration | ni dans le binaire ni dans le bundle : chargé à l'exécution | celui de la distribution installée | — |
+| [Inter](https://github.com/rsms/inter), onze faces OTF : les neuf graisses droites, Italic et Bold Italic | 4.1, `extras/otf/` de l'archive `Inter-4.1.zip` de la version publiée (SHA-256 `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`) | OFL-1.1, sans nom réservé | bundle et dossier du build : la police par défaut des pièces livrées (TEXTE-2026-12 TX6, DEC72) | [`assets/fonts/Inter/OFL.txt`](assets/fonts/Inter/OFL.txt) | `Inter-OFL.txt` |
 | Fira Sans Condensed, Medium et SemiBold | 4.203 | OFL-1.1 | tests seulement | [`tests/fixtures/fonts/OFL.txt`](tests/fixtures/fonts/OFL.txt) | — |
 | [Outfit](https://github.com/google/fonts/tree/47d54ca1ebb14fd864695f1d39dc734f39017c33/ofl/outfit), police variable `Outfit[wght].ttf` | `google/fonts`, commit `47d54ca1ebb14fd864695f1d39dc734f39017c33` | OFL-1.1, sans nom réservé | tests seulement | [`tests/fixtures/fonts/outfit/OFL.txt`](tests/fixtures/fonts/outfit/OFL.txt) | — |
 
@@ -54,7 +58,10 @@ et n'existent qu'après la première compilation.
   FFmpeg refuse `libx264` et `libx265`. Celle du Mac de l'auteur (conda-forge,
   FFmpeg 8.1.2) porte `--enable-gpl`, `--enable-version3`, `libx264` et
   `libx265`.
-- **Polices.** Les deux Fira Sans Condensed de `tests/fixtures/fonts/` ne
+- **Polices.** Inter (`assets/fonts/Inter/`) est copiée telle quelle dans
+  `build/fonts/` et dans `CUTMACHINE.app/Contents/Resources/fonts/`, où le
+  moteur l'enregistre pour lui seul au démarrage ; elle n'est pas compilée
+  dans le binaire, et rien n'en est modifié. Les deux Fira Sans Condensed de `tests/fixtures/fonts/` ne
   servent qu'aux tests de rendu du motion (`MOTION_FONT_DIR`) : elles ne sont
   ni dans le binaire ni dans le bundle. Outfit, dans son propre dossier
   (`tests/fixtures/fonts/outfit/`, `MOTION_VARIABLE_FONT_DIR`), ne sert
@@ -64,13 +71,22 @@ et n'existent qu'après la première compilation.
   signalé en commentaire « MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle
   and Bowen Peng. » (`ggml/src/ggml-cpu/ggml-cpu.c` et
   `ggml/src/ggml-metal/ggml-metal.metal`).
-- **Les archives.** whisper.cpp, OpenColorIO, Yoga et zstd sont téléchargés
-  à la première configuration sous forme d'archive du commit noté, dont CMake
-  vérifie l'empreinte SHA-256 (`URL_HASH` dans `CMakeLists.txt`) avant de
-  s'en servir. De zstd, seuls les fichiers du décodeur et de l'encodeur
-  sans fils d'exécution sont compilés (`cmake/CutmachineZstd.cmake`) ;
-  l'encodeur est entré le 24 octobre 2026 pour l'archive des projets
-  (DEC44), de la même archive, sans changer ni le commit ni la licence.
+- **Les archives.** whisper.cpp, OpenColorIO, Yoga, zstd, HarfBuzz et
+  libunibreak sont téléchargés à la première configuration sous forme
+  d'archive du commit noté, dont CMake vérifie l'empreinte SHA-256
+  (`URL_HASH` dans `CMakeLists.txt`) avant de s'en servir. De zstd, seuls
+  les fichiers du décodeur et de l'encodeur sans fils d'exécution sont
+  compilés (`cmake/CutmachineZstd.cmake`) ; l'encodeur est entré le
+  24 octobre 2026 pour l'archive des projets (DEC44), de la même archive,
+  sans changer ni le commit ni la licence. De HarfBuzz, le seul fichier
+  `src/harfbuzz.cc`, qui inclut le reste, sans FreeType, ICU ni GLib ; de
+  libunibreak, ses coupures de ligne et de graphèmes
+  (`cmake/CutmachineText.cmake`). Le moteur fin les lie aussi.
+- **Les données Unicode.** `src/media/UnicodeCaseData.cc` est généré de
+  `UnicodeData.txt` et `SpecialCasing.txt` de la version 17.0.0 par
+  `tools/unicode-case/generate.py` : des intervalles de décalages et les
+  correspondances complètes, sans le texte des fichiers. Les fichiers
+  eux-mêmes ne sont pas versionnés ; le script dit où les prendre.
 - **Le format des étalonnages de Resolve.** `src/media/ResolveGrade.cc` lit les
   identifiants de paramètres décrits dans les notes de
   [davinci-resolve-mcp](https://github.com/samuelgursky/davinci-resolve-mcp)

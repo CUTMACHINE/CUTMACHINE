@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GN6a -- docs/roadmap/GENERATIF-2026-10.md. scripts/voice_over.py with
+"""GN6a -- scripts/voice_over.py with
 Qwen3-TTS replaced by a fake backend: what it writes (a 24-bit mono WAV and
 its report), the revision it reads, what it hands the model, and its
 refusals. The real model only runs on a machine that has it."""

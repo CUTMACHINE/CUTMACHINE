@@ -62,7 +62,7 @@ struct PresentationParameters {
     float yScale;
     float chromaOffset;
     float chromaScale;
-    // R1 -- docs/roadmap/REEL-2026-09.md. The part of the *displayed*
+    // R1 -- the part of the *displayed*
     // picture to sample, as fractions of it: what ClipFraming.h named as
     // the source rectangle, so that a filled or cropped shot samples the
     // same region the export crops. 0,0,1,1 is the whole picture, which is
@@ -71,7 +71,7 @@ struct PresentationParameters {
     float sourceTop;
     float sourceWidth;
     float sourceHeight;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. The clip's mask (ClipMask.h):
+    // PA8 -- the clip's mask (ClipMask.h):
     // 0 for none, 1 a rectangle, 2 an ellipse, 3 the people (PA15, the
     // matte bound at texture 6); its centre, width and height
     // as fractions of the displayed picture, its feather, and whether what
@@ -321,7 +321,7 @@ float3 applyContrast(float3 color, float amount, float pivot) {
     // shadows and highlights apart without shifting exposure. amount == 0 is
     // a no-op; +/-1 doubles/removes the slope, mirroring CIColorControls'
     // inputContrast convention (its neutral value 1.0 corresponds to our 0).
-    // GR6 -- docs/roadmap/GRADE-RESOLVE-2026-10.md: a stage may carry its
+    // GR6 -- a stage may carry its
     // own pivot; applyColorGrade hands kAcesCctMiddleGrey for one that does
     // not, which is what this always pivoted about.
     return (color - pivot) * (1.0 + amount) + pivot;
@@ -353,7 +353,7 @@ float3 applyVibrance(float3 color, float amount) {
     return mix(color, mix(float3(luma), color, 1.0 + amount), weight);
 }
 
-// G7 -- docs/roadmap/GRADE-2026-09.md. The white balance: the Bradford
+// G7 -- the white balance: the Bradford
 // adaptation ColorEffects.cc's WhiteBalanceMatrix computed, applied on
 // linear light. block[0] is the grading space (ColorGradeSpace): 1 decodes
 // ACEScct to linear AP1 and back, 0 takes the display signal to light by
@@ -466,7 +466,7 @@ float3 applyCurves(float3 color, constant float* block) {
     return color;
 }
 
-// GR8 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. color.hue_curves: six
+// GR8 -- color.hue_curves: six
 // curves read along the hue, the luma or the saturation of the pixel as it
 // enters the stage, then applied together (ColorEffects.h has the table and
 // the reasons). Six blocks as a curve channel's, each with a point before
@@ -514,7 +514,7 @@ float3 applyHueCurves(float3 color, constant float* block) {
     return float3(red, (lifted - 0.2126 * red - 0.0722 * blue) / 0.7152, blue);
 }
 
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. color.resolve_primaries: a
+// GR16 -- color.resolve_primaries: a
 // DaVinci Resolve node's primaries as Resolve 21.1 renders them, the law and
 // the block ColorEffects.h describes. Under colour management the value goes
 // to DaVinci Intermediate in DaVinci Wide Gamut, where Resolve grades, or to
@@ -793,7 +793,7 @@ float3 ocioLutCoordinates(float3 value) {
     return lutCoordinates(value, 65.0);
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A layer's picture as decoded, in
+// EF3 -- a layer's picture as decoded, in
 // its own signal: RGB as stored, or YCbCr through its matrix and range,
 // unclamped. What fragment_working grades, and what a blurred layer is
 // blurred in before it is (fragment_decode_layer).
@@ -886,7 +886,7 @@ fragment float4 fragment_working(VertexOut in [[stage_in]],
                         0.0, 1.0));
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred layer, first pass: its
+// EF3 -- a blurred layer, first pass: its
 // picture, cropped and turned as the framing says, drawn alone into a
 // texture the size of the rectangle it covers on the monitor (the whole
 // texture is that rectangle: left 0, top 0, width and height 1). Its own
@@ -959,7 +959,7 @@ struct OutputParameters {
     uint drawableHeight;
     uint scopeSampleStep;
     uint useAcescct;
-    // R6 -- docs/roadmap/REEL-2026-09.md. Samples per side of the
+    // R6 -- samples per side of the
     // sequence's look LUT, or zero for a timeline without one -- which is
     // every timeline that had none before this ticket, drawn byte for byte
     // as it was. The size travels because an imported .cube is any size
@@ -993,7 +993,7 @@ float3 displaySignal(float3 working, constant OutputParameters& parameters,
         0.0, 1.0);
 }
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The same signal with the sequence's
+// R6 -- the same signal with the sequence's
 // look laid on it, at the one stage LookLut.h names and the export's graph
 // uses: under colour management, on the ACEScct code values, between the
 // encode and the display cube; without it, on the delivered signal itself.
@@ -1162,7 +1162,7 @@ kernel void compute_curve_histogram(
     }
 }
 
-// G5 -- docs/roadmap/GRADE-2026-09.md. What the graticule marks and what
+// G5 -- what the graticule marks and what
 // false colour paints, computed once on the CPU (VideoScopes.h) so the marks
 // say what measure_color says. Floats only, so the C++ twin in Renderer.mm
 // lays out the same.
@@ -1416,7 +1416,7 @@ fragment float4 fragment_blurred_display_referred(
                   below.a);
 }
 
-// G6 -- docs/roadmap/GRADE-2026-09.md. Where the reference still is drawn,
+// G6 -- where the reference still is drawn,
 // in drawable pixels, and the part of it sampled there (MonitorCompare.h).
 struct ReferenceParameters {
     float left;
@@ -1479,7 +1479,7 @@ struct SolidParameters {
     int colorManagementEnabled;
     int outputTransfer;
     int2 colorPadding;
-    // FO1 -- docs/roadmap/FORMES-2026-11.md. In drawable pixels, like rect:
+    // FO1 -- in drawable pixels, like rect:
     // the rectangle's corner radius, and the rounded rectangle that cuts it
     // (zero width: none). Both zero is the hard-edged rectangle of before.
     float4 clipRect;
@@ -1520,7 +1520,7 @@ vertex SolidVertexOut vertex_solid(uint vertexId [[vertex_id]],
     return out;
 }
 
-// FO1 -- docs/roadmap/FORMES-2026-11.md. The signed distance from `point` to
+// FO1 -- the signed distance from `point` to
 // a rounded rectangle (origin, size; negative inside), the radius clamped to
 // half the shorter side. Exact for a box with round corners: along a
 // straight edge it is the distance to that edge, so a pixel whose centre
@@ -1608,7 +1608,7 @@ fragment float4 fragment_solid(SolidVertexOut in [[stage_in]],
     return float4(premultiplied / alpha, alpha * clip);
 }
 
-// R5 -- docs/roadmap/REEL-2026-09.md. A colour dip on a colour-managed
+// R5 -- a colour dip on a colour-managed
 // monitor. Its colour is a graphic colour, the code value the author wrote,
 // so it is mixed by the rule a motion layer follows
 // (OpenColorIoCompositeDisplayReferred): the composite under it goes out

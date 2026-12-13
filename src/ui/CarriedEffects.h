@@ -1,6 +1,6 @@
 #pragma once
 
-// IE2 -- docs/roadmap/INSPECTEUR-2026-11.md. What a clip carries that the
+// IE2 -- what a clip carries that the
 // Inspector gives a section of its own, in the one order every renderer
 // applies it, and the operation that takes one off.
 //

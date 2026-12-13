@@ -29,7 +29,7 @@
 // from normal speech with no overlap. A hold under 200 ms inside a word is
 // the normal prosody of a syllable and is not reported.
 //
-// AGENT-2026-09 A48 -- docs/roadmap/AGENT-2026-09.md. Between two aligned
+// AGENT-2026-09 A48 -- between two aligned
 // words the floor is lower. The editor marked twelve "euh" on the export of
 // the second native run of the 26th; the detector had seen five. The rest
 // were holds of 100 to 190 ms sitting after a word's aligned end or before

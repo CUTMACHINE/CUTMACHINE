@@ -382,7 +382,7 @@ MotionHomography MotionNodeMapping(const MotionEvaluatedNode& node) {
 MotionAffine MotionNodeTransform(const MotionEvaluatedNode& node) {
     // Translate, then rotate, then skew (MW5), then scale, around the
     // transform origin -- the centre of the box by default: the painter's
-    // Transform (MotionRender.mm), term for term.
+    // Transform (MotionRender.cc), term for term.
     const double centerX = MotionPivotX(node);
     const double centerY = MotionPivotY(node);
     const double radians = node.rotate * kPi / 180.0;

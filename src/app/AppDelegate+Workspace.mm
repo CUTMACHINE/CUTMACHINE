@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The window's
+// STRUCTURE-2026-11 ST4 -- the window's
 // pages and panels (ONGLETS ON1, ON2): the workspace bar, which page shows
 // which panes, their layout and widths, and the split views' limits.
 // WorkspacePages.h and PanelLayout.h decide; these methods apply. Moved out
@@ -20,7 +20,7 @@ static constexpr CGFloat kRightDockMinWidth = 260.0;
 
 @implementation AppDelegate (Workspace)
 
-// ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. A page from the bar, the menu
+// ON1, ON2 -- a page from the bar, the menu
 // or its shortcut: the panels the editor left open on it.
 - (void)showWorkspacePage:(ui::workspace::Page)page {
     [self applyWorkspacePage:page
@@ -288,7 +288,7 @@ static constexpr CGFloat kRightDockMinWidth = 260.0;
     [self toggleAgentWindow:nil];
 }
 
-// ON1 -- docs/roadmap/ONGLETS-2026-10.md. A page shows one, two or three of
+// ON1 -- a page shows one, two or three of
 // the workspace's panes, so a divider's bounds are read off the panes
 // actually around it: the pane before it keeps its own minimum from where it
 // starts, the panes after it keep theirs up to the right edge.

@@ -1,9 +1,9 @@
 #pragma once
 
 // What the Agent panel shows, whichever agent produced it (ROADMAP.md F2.4,
-// docs/roadmap/ACP-2026-09.md). The built-in tool loop (ChatSession.h) and
-// the client of an external coding agent (AcpClient.h) both report their turn
-// as this list, so the panel draws and logs one kind of line.
+// ACP-2026-09). The built-in tool loop (ChatSession.h) and the client of an
+// external coding agent (AcpClient.h) both report their turn as this list,
+// so the panel draws and logs one kind of line.
 //
 // Plain C++, no dependency: the ACP client links it on a host without the
 // rest of the chat stack.
@@ -23,7 +23,7 @@ enum class ChatEntryKind {
     // step with its state. An agent sends the whole plan again at each change;
     // the panel keeps one plan line per turn and rewrites it.
     Plan,
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). A line of the journal
+    // PRD25 (D3) -- a line of the journal
     // of what an agent relayed to the window did (AgentJournal.h): not a
     // turn of the panel's own agent, and not written by this list's
     // producers. The panel keeps these rows apart: they come and go with the

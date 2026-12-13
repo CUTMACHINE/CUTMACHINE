@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The window's book of background
+// DC3 -- the window's book of background
 // media tasks after a relink, and the media panel's lines for a relink in
 // batch (PendingMediaTasks.h): until DC3 they were written in the window's
 // relink handlers, which the window test never runs.

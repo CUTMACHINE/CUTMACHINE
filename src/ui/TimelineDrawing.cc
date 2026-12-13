@@ -4,6 +4,7 @@
 #include "MotionClip.h"
 #include "Timecode.h"
 #include "TransitionRender.h"
+#include "UiGlyphAtlas.h"
 
 #include <algorithm>
 #include <cmath>
@@ -80,6 +81,35 @@ std::string SyncDriftLabel(const RationalTime& drift, MediaRate frameRate) {
     }
     return std::string(value > 0 ? "+" : "") + std::to_string(value) + unit;
 }
+
+namespace {
+
+// TEXTE-UI-2026-12 TU3 -- the widest a timecode shaped like `timecode` is in
+// the ruler's face (monospaced, bold): every digit turned into the face's
+// widest one. In a monospaced face that is `timecode`'s own width; Inter,
+// which the atlas falls back to, has proportional figures.
+double WidestTimecodeWidth(const std::string& timecode, double pointSize) {
+    const auto measure = [pointSize](const std::string& text) {
+        return ui::glyph_atlas::LabelWidth(text, MetalFontFace::Mono, true,
+                                           pointSize);
+    };
+    char widest = '0';
+    double widestWidth = measure("0");
+    for (char digit = '1'; digit <= '9'; ++digit) {
+        const double digitWidth = measure(std::string(1, digit));
+        if (digitWidth > widestWidth) {
+            widest = digit;
+            widestWidth = digitWidth;
+        }
+    }
+    std::string shape = timecode;
+    for (char& character : shape) {
+        if (character >= '0' && character <= '9') character = widest;
+    }
+    return measure(shape);
+}
+
+}  // namespace
 
 TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
     TimelineRenderData data;
@@ -327,11 +357,13 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
     // one.
     addColor(in.viewport->header_width - 1.0, top + kTimelineToolbarHeight, 1.0,
              timelineHeight - kTimelineToolbarHeight, ui::theme::kBorderStrong);
-    // Graduations far enough apart for their timecodes: the widest label is
-    // the one at the timeline's end, measured in the face the atlas draws
-    // it with (monospaced, bold, caption size), plus its 4-point inset and
-    // an 8-point gap before the next one.
-    const double rulerLabelWidth = in.ruler_label_width;
+    // Graduations far enough apart for their timecodes, plus a 4-point inset
+    // and an 8-point gap before the next one. The width is that of the
+    // widest timecode as long as the one at the timeline's end, measured by
+    // the atlas in the face it draws them with (TEXTE-UI-2026-12 TU3).
+    const double rulerLabelWidth = std::ceil(
+        WidestTimecodeWidth(FormatTimecode(in.duration, in.playhead_rate),
+                            ui::theme::kFontSizeCaption));
     const std::vector<double> tickXs = in.viewport->TickXs(
         width, std::max(kTimelineMinTickSpacing, rulerLabelWidth + 12.0));
     for (size_t tickIndex = 0; tickIndex < tickXs.size(); ++tickIndex) {
@@ -657,7 +689,7 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
         }
     }
 
-    // FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. The Retime controls shown:
+    // FC3 -- the Retime controls shown:
     // a band with the clip's speed, and its two ends, where a press takes
     // them (VisibleTimelineRetimeBands).
     for (const TimelineRetimeBand& band : VisibleTimelineRetimeBands(
@@ -700,7 +732,7 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
         }
     }
 
-    // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The edit points the trim
+    // FC4 -- the edit points the trim
     // mode holds, on the zone a press finds them in (VisibleTimelineEdgeMarks):
     // green with media left beyond them, red at its end.
     if (in.trim_session->Active()) {
@@ -776,7 +808,7 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
             std::find(tracks.begin(), tracks.end(), track);
         if (displayTrack == tracks.end()) continue;
         const MediaRate rate = in.document->sequence.frame_rate;
-        // R5 -- docs/roadmap/REEL-2026-09.md. Where the transition falls,
+        // R5 -- where the transition falls,
         // by the one function the monitor, the export and Validate ask.
         // This block used to work the split out for itself and to read the
         // right-hand clip to find the cut -- which drew nothing at all for
@@ -809,7 +841,7 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
         addColor(cutX - 1.0, y, 2.0, height, ui::theme::kTextPrimary);
     }
 
-    // EF1 -- docs/roadmap/EFFETS-2026-10.md. The cut a dragged effect would
+    // EF1 -- the cut a dragged effect would
     // land on: a band of the accent either side of it, on its track.
     // EF3 -- a clip effect lands on a whole clip: the band covers it, edged
     // with the accent above and below.
@@ -913,8 +945,12 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
         const double edgeX = in.viewport->TimeToX(readout->edge);
         if (rect != clips.end() && edgeX >= in.viewport->header_width &&
             edgeX <= width) {
+            // TEXTE-UI-2026-12 TU3 -- the counter measured as the atlas
+            // draws it.
             const double plateWidth =
-                10.0 + 7.0 * static_cast<double>(readout->text.size());
+                10.0 + std::ceil(ui::glyph_atlas::LabelWidth(
+                           readout->text, MetalFontFace::Mono, true,
+                           ui::theme::kFontSizeSmall));
             const double plateHeight = 16.0;
             const double plateX =
                 std::min(edgeX + 6.0, width - plateWidth - 2.0);
@@ -933,7 +969,7 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
                  in.viewport->track_height, ui::theme::kAccent);
     }
 
-    // D2 -- docs/roadmap/DIALOGUE-2026-10.md. Sequence markers. Each flag is
+    // D2 -- sequence markers. Each flag is
     // the rectangle the pointer hits (VisibleTimelineMarkers, TimelineView.h):
     // only its colour and the note beside it are decided here. The note is
     // shown for the flag under the pointer, else for the marker the paused
@@ -981,7 +1017,9 @@ TimelineRenderData BuildTimelineRenderData(const TimelineDrawingInput& in) {
         constexpr double kNoteMaxWidth = 360.0;
         const double room = width - ui::theme::kSpaceXs;
         double noteWidth =
-            std::min(kNoteMaxWidth, in.marker_note_width(marker->name) +
+            std::min(kNoteMaxWidth, std::ceil(ui::glyph_atlas::LabelWidth(
+                                        marker->name, MetalFontFace::Sans,
+                                        false, ui::theme::kFontSizeSmall)) +
                                         2.0 * ui::theme::kSpaceS);
         // Beside the tag; for a span begun left of the view, beside what
         // shows of it.

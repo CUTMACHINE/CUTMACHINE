@@ -1,4 +1,4 @@
-// MA2 -- docs/roadmap/MOTION-AFTER-2026-09.md. See MotionAfterVerify.h.
+// MA2 -- see MotionAfterVerify.h.
 
 #include "MotionAfterVerify.h"
 

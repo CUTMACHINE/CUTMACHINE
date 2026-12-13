@@ -12,7 +12,7 @@
 
 class MediaTaskContext;
 
-// G7, G3 -- docs/roadmap/GRADE-2026-09.md. What ingest reads of a file's
+// G7, G3 -- what ingest reads of a file's
 // colour: the white balance its camera wrote (CameraMetadata.h), 0 when
 // none, and the colour input the file declares (Ingest.cc), undeclared when
 // it says nothing it can be trusted on.
@@ -68,7 +68,7 @@ bool MeasureMediaAudioLevel(const std::string& path,
 bool IsVolumeLitter(const std::filesystem::path& path);
 bool IsVolumeSystemDirectory(const std::filesystem::path& path);
 
-// PRD7 -- docs/roadmap/PRODUIT-2026-10.md. An ingest in two halves, so that
+// PRD7 -- an ingest in two halves, so that
 // the command line and the window run the same one.
 //
 // The window used to add media to the library with a loop of its own, which
@@ -90,7 +90,7 @@ struct IngestError {
     std::string reason;
 };
 
-// LIEN1 -- docs/roadmap/IMPORT-2026-10.md. The path a library entry stores
+// LIEN1 -- the path a library entry stores
 // for `file`, a media reached from a
 // project whose package is `projectDirectory`. Both are taken as they were
 // handed -- made absolute and normalised lexically, links kept -- and the
@@ -165,7 +165,7 @@ struct IngestOutcome {
     std::string refused;
 };
 
-// DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. What an ingest of probed
+// DEC32 (PRD7) -- what an ingest of probed
 // files changes, decided without changing anything.
 //
 // `operation` carries the new entries and the known ones filed into the

@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel's fields, the edit
+// CH5 -- the Charte panel's fields, the edit
 // a typed value becomes, and the panel's undo over versions
 // (CharterPanelModel.h). Every field reads the charter file as it is
 // written, so that what the panel shows is what the file says, at the level
@@ -700,7 +700,7 @@ std::vector<MotionKitEdit> WithBrandFormat(const mcp_json::Value& kitFile,
 
 mcp_json::Value NewKitFile(const std::string& description) {
     Value props = Value::MakeObject();
-    props.Set("police", Value::MakeString("Helvetica Neue"));
+    props.Set("police", Value::MakeString("Inter"));
     Value file = Value::MakeObject();
     file.Set("format", Value::MakeString(kBrandKitFormat));
     file.Set("description", Value::MakeString(description));

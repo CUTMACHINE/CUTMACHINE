@@ -1,6 +1,6 @@
 #pragma once
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The half of the look LUT that touches
+// R6 -- the half of the look LUT that touches
 // the disk: the digest of a file, its copy into the project package, and
 // the read-back the monitor and the export share.
 //

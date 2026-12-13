@@ -1,6 +1,6 @@
 #pragma once
 
-// CF1 -- docs/roadmap/CLEAN-FEED-2026-10.md. A screen is a local output
+// CF1 -- a screen is a local output
 // destination, never an object in the project. The host supplies stable
 // display UUIDs; keeping the choice when disconnected allows reconnection
 // without moving the feed onto the editor's screen.

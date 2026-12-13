@@ -17,7 +17,7 @@
 // The project file a path names, the way open_project reads it: absolute
 // (never relative to wherever a server was started), a package directory
 // meaning the project.cutmachine.json inside it, lexically normal. AX1 --
-// docs/roadmap/AX-2026-09.md: the relay to the app and the app's own
+// the relay to the app and the app's own
 // open_project resolve it the same way, so they find the same lock.
 bool ResolveMcpProjectPath(const std::string& requestedPath,
                            std::string& projectPath, std::string& message);
@@ -75,7 +75,7 @@ public:
                           const std::string& resolveScaling,
                           std::string& resultJson, std::string& errorName,
                           std::string& message) override;
-    // R6 -- docs/roadmap/REEL-2026-09.md.
+    // R6 -- a .cube copied into the package as the sequence's look.
     bool ImportSequenceLut(const std::string& cubePath,
                            const std::string& space, std::string& resultJson,
                            std::string& errorName,

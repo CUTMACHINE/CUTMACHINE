@@ -1,6 +1,6 @@
 #pragma once
 
-// AppKit-only. PRD26 -- docs/roadmap/PRODUIT-2026-10b.md.
+// AppKit-only. PRD26.
 //
 // The window's forms used to live in the accessory view of an NSAlert: a
 // warning icon over a centred title, the whole application blocked, no

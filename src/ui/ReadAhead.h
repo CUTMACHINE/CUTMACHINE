@@ -1,6 +1,6 @@
 #pragma once
 
-// PERF14 -- docs/roadmap/PERF-2026-09.md. What playback reads ahead of the
+// PERF14 -- what playback reads ahead of the
 // picture it shows, and how far.
 //
 // Measured on 4 October 2026 on PRJA (71 Sony XAVC S-I rushes, H.264

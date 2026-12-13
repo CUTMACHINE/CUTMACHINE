@@ -297,7 +297,7 @@ bool SendClip(const Document& document, const ResolveSendOptions& options,
         return false;
     sent.framed = true;
     sent.opacity = still.opacity;
-    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its neutral
+    // IE7 -- a stage at its neutral
     // grades nothing: neither sent nor counted as left behind.
     if (ClipGradeChangesPicture(document, clip)) {
         if (options.grade_cdl) {

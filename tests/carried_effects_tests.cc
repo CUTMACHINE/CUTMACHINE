@@ -1,4 +1,4 @@
-// IE2 -- docs/roadmap/INSPECTEUR-2026-11.md. What a clip carries that the
+// IE2 -- what a clip carries that the
 // Inspector gives a section, in the fixed order; the × that removes one,
 // applied and undone to the same bytes; the mask rows' exact values.
 

@@ -88,7 +88,7 @@ int main() {
             Check(IsValidColor(token), "token channel outside [0, 1]");
     });
 
-    // JT3 -- docs/roadmap/JETONS-2026-11.md. The colours named out of
+    // JT3 -- the colours named out of
     // TimelineDrawing.cc, the app and VideoScopes.cc.
     Test("the colours named by JT3 are valid colours", [] {
         const std::vector<Color> tokens{
@@ -225,7 +225,7 @@ int main() {
               "the plate lets the clip's own colour through");
     });
 
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The agent's mark.
+    // PRD25 (D3) -- the agent's mark.
     Test("the agent's mark reads, and reads as no other mark", [] {
         const Color mark = ui::theme::kAgentMark;
         Check(mark.a == 1.0f, "an opaque plate: it asks to be looked at");
@@ -346,12 +346,6 @@ int main() {
         Check(ui::theme::kTimelineClipBadgeTextInset + 1.0 ==
                   ui::theme::kTimelineClipBadgePadding,
               "the label is centred across its plate");
-        // A monospaced face advances by about six tenths of its size.
-        Check(ui::theme::kTimelineClipBadgeGlyphAdvance >=
-                      0.55 * ui::theme::kFontSizeCaption &&
-                  ui::theme::kTimelineClipBadgeGlyphAdvance <=
-                      0.70 * ui::theme::kFontSizeCaption,
-              "the advance is that of the caption face");
         // Its capitals are about seven tenths of its size tall.
         Check(ui::theme::kTimelineClipBadgeHeight >=
                   0.7 * ui::theme::kFontSizeCaption + 2.0,
@@ -379,20 +373,15 @@ int main() {
               "the selected row stands out of the panel");
     });
 
-    Test("a clip wide enough for its name has room for its speed", [] {
+    // Whether a speed fits the narrowest named clip is measured with the
+    // atlas's glyphs, in cutmachine_clip_badges_tests (TEXTE-UI-2026-12 TU3).
+    Test("a clip's badges keep clear of its edges", [] {
         Check(ui::theme::kTimelineClipBadgeInset > 3.0,
               "the row clears the three-point highlight of a clip's head");
         Check(ui::theme::kTimelineClipBadgeGap > 0.0 &&
                   ui::theme::kTimelineClipBadgePadding > 0.0 &&
                   ui::theme::kTimelineClipBadgeEndInset > 0.0,
               "plates neither touch each other nor the clip's edge");
-        // "50%", "25%", "2x": three glyphs at most for the usual speeds.
-        const double speed = ui::theme::kTimelineClipBadgeInset +
-                             3.0 * ui::theme::kTimelineClipBadgeGlyphAdvance +
-                             2.0 * ui::theme::kTimelineClipBadgePadding +
-                             ui::theme::kTimelineClipBadgeEndInset;
-        Check(speed <= ui::theme::kTimelineClipNameMinWidth,
-              "a three-glyph speed fits the narrowest clip that is named");
     });
 
     return failures == 0 ? 0 : 1;

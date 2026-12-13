@@ -1,4 +1,4 @@
-// PRD2 -- docs/roadmap/PRODUIT-2026-10.md. FFmpeg checked before it serves.
+// PRD2 -- FFmpeg checked before it serves.
 //
 // The binary here is a shell script named ffmpeg that answers `-version`,
 // `-filters` and `-encoders` with the lists it was written with, and writes
@@ -221,7 +221,7 @@ void TestReading() {
                   std::string(capability.name) +
                       " says what it prevents and how to get it");
         }
-        // LG6 -- docs/roadmap/LEGENDES-2026-10.md: the captions are drawn
+        // LG6 -- the captions are drawn
         // by Core Text, and drawtext left the table.
         Check(names ==
                   "encoder:h264_videotoolbox encoder:hevc_videotoolbox "

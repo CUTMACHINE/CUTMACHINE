@@ -1,4 +1,4 @@
-// REFERENCE-2026-11 RF2 -- docs/roadmap/REFERENCE-2026-11.md.
+// REFERENCE-2026-11 RF2.
 //
 // Ported from rea-video (https://github.com/JuneYaooo/rea-video, commit
 // 70a0d5e: rea_video/shots.py and rea_video/transitions.py), licensed under

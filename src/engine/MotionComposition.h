@@ -148,7 +148,7 @@ struct MotionAnimation {
     int64_t delay = 0;
     // Colour or polygon keyframe values, in keyframe order.
     std::vector<mcp_json::Value> values;
-    // MB11 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The keys whose
+    // MB11 -- the keys whose
     // value comes from a prop ({"prop": name}, or through a map), by key
     // index. The track and `values` hold what the prop's default gives, so
     // every reader but the evaluator (After, humanize, the canvas) sees a
@@ -215,7 +215,7 @@ struct MotionTextRange {
     std::vector<std::pair<std::string, MotionValue>> style;
 };
 
-// MB3 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. A highlighter stroke
+// MB3 -- a highlighter stroke
 // under units [start, start + count) of `unit`. A range's background is
 // painted unit by unit, a hard box per word with the spaces left bare; this
 // is one band per line, from the first covered unit to the last, spaces
@@ -257,7 +257,7 @@ struct MotionNode {
     std::vector<std::pair<std::string, MotionValue>> style;
     std::vector<std::pair<std::string, MotionAnimation>> animate;
     std::optional<MotionValue> visible;
-    // M5b -- docs/roadmap/MOTION-2026-09.md. Decor: drawn, but not judged by
+    // M5b -- decor: drawn, but not judged by
     // the safe-area check, nor its descendants -- the echoes of a marquee,
     // a wall of words, a texture the frame cuts on purpose. The check lists
     // what it left out, so nothing is silenced unseen.
@@ -584,7 +584,7 @@ void ResolveMotionMeshes(std::vector<MotionFilter>& filters, double box_x,
 bool ParseMotionFilters(const std::string& text,
                         std::vector<MotionFilter>& filters);
 
-// MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. strokeDasharray: "none", or
+// MA7 -- strokeDasharray: "none", or
 // lengths in pixels -- a number, or one ending in "px" -- none negative,
 // separated by spaces or commas, as SVG writes them (its other units
 // aside). The lengths as written in `lengths`, empty for none. Anything

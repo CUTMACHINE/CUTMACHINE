@@ -1,5 +1,5 @@
 #pragma once
-// G6 -- docs/roadmap/GRADE-2026-09.md. Comparing on the Record monitor, as a
+// G6 -- comparing on the Record monitor, as a
 // colourist does before trusting a grade: the picture without its grade, at
 // a keystroke, and a reference picture beside the live one.
 //

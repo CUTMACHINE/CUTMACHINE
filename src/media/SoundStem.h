@@ -1,6 +1,6 @@
 #pragma once
 
-// SN4 -- docs/roadmap/SON-2026-10.md. A stem rendered by cutmachine-sound,
+// SN4 -- a stem rendered by cutmachine-sound,
 // laid on the timeline where its timecode says, in one undo.
 //
 // The stem says where it starts in its BWF chunk: TimeReference, the sample

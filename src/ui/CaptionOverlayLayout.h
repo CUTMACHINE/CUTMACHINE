@@ -6,10 +6,9 @@
 //
 // It used to place the cartons themselves too -- font size, outline,
 // anchor -- for the two AppKit text fields Record drew them with. Since LG5
-// (docs/roadmap/LEGENDES-2026-10.md) Record shows the caption renderer's
-// picture, which CaptionLayout.h lays out for the monitor and the export
-// alike; only the frame is left here. Portable and tested; main.mm only
-// turns it into view frames.
+// Record shows the caption renderer's picture, which CaptionLayout.h lays
+// out for the monitor and the export alike; only the frame is left here.
+// Portable and tested; main.mm only turns it into view frames.
 
 #include <cstdint>
 
@@ -57,7 +56,7 @@ inline Layout Compute(int32_t sequenceWidth, int32_t sequenceHeight,
     return layout;
 }
 
-// DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md (case 107a). The size of a
+// DEC42 (case 107a) -- the size of a
 // picture that frames nothing (no ClipFraming), `pictureWidth` x
 // `pictureHeight` once upright, in a sequence frame drawn `canvasWidth` x
 // `canvasHeight` -- Compute's canvas, zoomed or not: fitted into it, its

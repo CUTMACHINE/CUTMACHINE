@@ -1,4 +1,4 @@
-// PRD7 -- docs/roadmap/PRODUIT-2026-10.md. What an ingest does to a document
+// PRD7 -- what an ingest does to a document
 // (AddProbedMedia, Ingest.h), given files that were already read. No media
 // is decoded and no FFmpeg binary runs: the probed entries are built here,
 // so this runs on a plain host like the other portable suites.
@@ -332,7 +332,7 @@ int main() {
               "a completed entry gets the source it lacked: " + reason);
     }
 
-    // LIEN1 -- docs/roadmap/IMPORT-2026-10.md. The path an entry stores: as
+    // LIEN1 -- the path an entry stores: as
     // it was handed, links kept; relative when the rush and the package
     // share a folder below the root (a volume, under /Volumes), absolute
     // otherwise -- never a path that climbs to the root.
@@ -445,7 +445,7 @@ int main() {
               "mounting an entry that has a source is refused: " + message);
     }
 
-    // DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. The ingest as an
+    // DEC32 (PRD7) -- the ingest as an
     // operation: planned without touching the document, one step of a
     // journal, undone and redone byte for byte, written and read back as it
     // was; its inverse an operation of its own, refused where it could not

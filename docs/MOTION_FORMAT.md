@@ -1168,8 +1168,9 @@ courbe, cache) est lu image par image : une clé où la valeur change, et la
 propriété n'est plus vivante. Ce qui n'a pas d'équivalent n'est pas traduit
 (précompositions, métrages, masques, animateurs de texte, autres effets,
 modes de fusion, 3D). Les deux sont dans `notes`, calque par calque, comme
-le crénage d'After, que le moteur ne fait pas, et une police absente (le
-rendu la refuse, `FontMissing`) ou remplacée (`fonts`). Sur un cartouche de
+un crénage d'After autre que le métrique (optique, ou pas de crénage), que
+le moteur ne fait pas, et une police absente (le rendu la refuse,
+`FontMissing`) ou remplacée (`fonts`). Sur un cartouche de
 titre fait à la main (14 novembre 2026) : la boîte et sa découpe aux mêmes
 pixels qu'`aerender` à chaque image, l'écart du texte (0,64 niveau au plus)
 dû à une paire crénée par After.
@@ -1841,8 +1842,8 @@ bibliothèque, déposée comme `kits/<nom>.json`, jamais dans le dépôt :
 Les pièces partagent quatre noms de props : `accent`, `texte` et `fond`
 (couleurs) et `police` (texte, lié à `fontFamily`) ; un kit ne règle que
 ceux-là, et un autre nom, une couleur illisible ou une police vide sont
-refusés. Les six pièces livrées qui écrivent du texte ont la prop `police`,
-Helvetica Neue par défaut. `list_motion_templates` donne les `kits` avec
+refusés. Les pièces livrées qui écrivent du texte ont la prop `police`,
+Inter par défaut, que le moteur embarque (TEXTE-2026-12 TX6). `list_motion_templates` donne les `kits` avec
 leurs valeurs ; `add_motion_template {template, kit}` les fait devenir les
 défauts des props de ces noms et leur valeur dans chaque format qui les
 règle, la valeur propre d'une version (`variants`) restant la sienne. La

@@ -1473,7 +1473,7 @@ void RegisterGenerationTools(const McpToolAdder& add,
                                              resultJson, errorName, message);
         });
 
-    // DEC2 -- docs/roadmap/GENERATIF-2026-10.md. What generation never
+    // DEC2 -- what generation never
     // does, decided on 23 October 2026, is said where an agent reads it
     // before spending: in this description, and in the skills that call
     // it. No check enforces it -- whether a shot shows a person is not

@@ -1252,7 +1252,7 @@ private:
                     "an animation is exactly one of interpolate or spring");
     }
 
-    // MB11 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. What a prop
+    // MB11 -- what a prop
     // binding of a time or of an animated value gives with the prop's
     // default, and every value it can give: the entries of its map, the
     // default alone without one. The evaluator reads the same keys
@@ -2141,7 +2141,7 @@ private:
         return true;
     }
 
-    // MB3 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. `highlights`: a
+    // MB3 -- `highlights`: a
     // list of strokes, each over a range of units (MotionTextHighlight).
     // Literal numbers for the band's geometry, which no prop needs to move;
     // the colour and the bounds bind like a range's, and the progress is a

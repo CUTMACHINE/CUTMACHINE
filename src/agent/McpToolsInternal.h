@@ -1,5 +1,5 @@
 #pragma once
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. What the
+// DECOUPAGE-2026-10 DC2 -- what the
 // files of the MCP catalog share: the JSON Schema fragment builders,
 // the argument readers and the few helpers two domains use. Defined in
 // McpTools.cc. Internal to the catalog: only McpTools*.cc include it,
@@ -225,7 +225,7 @@ bool ReadIdArray(const Value& args, const std::string& key,
 
 bool Fail(std::string& errorName, std::string& message, std::string text);
 
-// MOTIF3 -- docs/roadmap/MOTIF-2026-10.md, PHILOSOPHY.md principle 7. A
+// MOTIF3 (PHILOSOPHY.md principle 7) -- a
 // tool whose rule decides the cut records that rule itself, with the
 // parameters it ran with, defaults included: what a model would have to
 // remember to say, the code says. The caller's motif keeps its author, its
@@ -285,7 +285,7 @@ bool MeasureCutWords(McpBackend& backend, const Document& before,
                      const Operation& operation, const TargetedWords& targeted,
                      Value& view);
 
-// AGENT-2026-09 A24, GF1 -- docs/roadmap/GARDE-FOUS-2026-11.md. The words
+// AGENT-2026-09 A24, GF1 -- the words
 // and envelope of every source an audio clip of `document` reads, loaded
 // once through the backend, as ResolveTimelineWords takes them; a source
 // whose transcript cannot be read goes to `unreadable` with why.
@@ -301,7 +301,7 @@ bool ReadStringArray(const Value& args, const std::string& key,
                      const std::string& tool, std::vector<std::string>& out,
                      std::string& message);
 
-// G1, G2 -- docs/roadmap/GRADE-2026-09.md. A rectangle of a measured
+// G1, G2 -- a rectangle of a measured
 // picture, as exact fractions: absent leaves the region absent.
 bool ReadColorRegion(const Value& args, const std::string& key,
                      const std::string& tool, ColorMeasureRegion& region,
@@ -346,11 +346,12 @@ inline constexpr char kCheckCancelled[] =
 // #423 -- runs a check's measures. In a background task (async: true) they
 // are one piece of the task's media work: get_task reads what `follow`
 // reports, and cancel_task turns its flag, which stops the FFmpeg running.
-// Otherwise they run here, followed by the client's request when its
-// transport hears the client meanwhile (CurrentMcpRequest, McpRequest.h):
-// its notifications/cancelled turns the flag, its progressToken hears what
-// `follow` reports. False with `errorName` and `message` when `work` fails
-// -- "Cancelled" and kCheckCancelled once the task or the request was
+// Called directly by a client that can cancel the call, they run as a task
+// of their own that the client's request follows (WatchedMediaTaskRunner,
+// McpRequest.h): its notifications/cancelled turns the flag, its
+// progressToken hears what `follow` reports. Otherwise they run here,
+// unfollowed. False with `errorName` and `message` when `work` fails --
+// "Cancelled" and kCheckCancelled once the task or the request was
 // cancelled.
 bool RunCheckMeasures(
     McpBackend& backend, const std::string& label,

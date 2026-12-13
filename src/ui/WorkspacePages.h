@@ -1,6 +1,6 @@
 #pragma once
 
-// ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. The window's pages, as
+// ON1, ON2 -- the window's pages, as
 // Resolve's: one mission each, a bar of tabs at the bottom, Shift and a
 // digit to reach one (DaVinci Resolve 21.1 manual, p. 21: "Shift - 2 through
 // 8", Media first, then Cut, Edit, Fusion, Color, Fairlight, Deliver). The

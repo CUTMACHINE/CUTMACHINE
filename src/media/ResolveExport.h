@@ -16,7 +16,7 @@
 // whose position or duration does not land on a whole frame, rather than
 // shipping a montage that is a frame off somewhere nobody will look.
 //
-// PA16 -- docs/roadmap/PARITE-2026-11.md. ONE SEND THAT CARRIES THE MONTAGE.
+// PA16 -- ONE SEND THAT CARRIES THE MONTAGE.
 // Until 13 November 2026 this descriptor (v2) carried cuts and layers only,
 // and refused a speed, a transition, a framing, a disabled clip or an
 // opacity by name, pointing at the FCP7 XML route (ResolveXmlExport.h),

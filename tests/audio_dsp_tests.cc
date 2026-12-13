@@ -1,4 +1,4 @@
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. The sound-processing library
+// FC5 -- the sound-processing library
 // (AudioDsp.h) against its contract and against signals whose answer is
 // known: the same output to the bit however the stream is cut into blocks,
 // no allocation while processing, the identity at each effect's neutral

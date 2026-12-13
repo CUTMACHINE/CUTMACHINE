@@ -1,0 +1,107 @@
+{
+  "fonts": {
+    "fira": {
+      "family": "Fira Sans Condensed",
+      "files": ["tests/fixtures/fonts/FiraSansCondensed-Medium.ttf",
+                "tests/fixtures/fonts/FiraSansCondensed-SemiBold.ttf"],
+      "register": true
+    },
+    "outfit": {
+      "family": "Outfit",
+      "files": ["tests/fixtures/fonts/outfit/Outfit[wght].ttf"],
+      "register": true
+    },
+    "inter": {
+      "family": "Inter",
+      "files": ["~/Library/Fonts/Inter-Regular.otf", "~/Library/Fonts/Inter-Bold.otf",
+                "~/Library/Fonts/Inter-Italic.otf"],
+      "register": true
+    },
+    "inter-variable": {
+      "family": "Inter Variable",
+      "files": ["~/Library/Fonts/InterVariable.ttf"],
+      "register": true
+    },
+    "montserrat": {
+      "family": "Montserrat",
+      "files": ["~/Library/Fonts/Montserrat-Regular.ttf", "~/Library/Fonts/Montserrat-Bold.ttf",
+                "~/Library/Fonts/Montserrat-Black.ttf"],
+      "register": true
+    },
+    "playfair": {
+      "family": "Playfair Display",
+      "files": ["~/Library/Fonts/PlayfairDisplay[wght].ttf",
+                "~/Library/Fonts/PlayfairDisplay-Italic[wght].ttf"],
+      "register": true
+    },
+    "spacemono": {
+      "family": "Space Mono",
+      "files": ["~/Library/Fonts/SpaceMono-Regular.ttf", "~/Library/Fonts/SpaceMono-Bold.ttf"],
+      "register": true
+    },
+    "helvetica": {
+      "family": "Helvetica Neue",
+      "files": ["/System/Library/Fonts/HelveticaNeue.ttc"],
+      "register": false,
+      "note": "the shipped templates' default family; Apple's, it cannot travel to Linux"
+    },
+    "arial": {
+      "family": "Arial",
+      "files": ["/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/System/Library/Fonts/Supplemental/Arial Bold.ttf"],
+      "register": false,
+      "note": "hhea and OS/2 typo differ: which one Core Text reads"
+    },
+    "georgia": {
+      "family": "Georgia",
+      "files": ["/System/Library/Fonts/Supplemental/Georgia.ttf"],
+      "register": false,
+      "note": "hhea and OS/2 typo differ: which one Core Text reads"
+    }
+  },
+  "styles": [
+    {"font": "fira", "fontWeight": 500, "fontSize": 64},
+    {"font": "fira", "fontWeight": 600, "fontSize": 96, "lineHeight": 1.1},
+    {"font": "fira", "fontWeight": 600, "fontSize": 40, "letterSpacing": 4},
+    {"font": "fira", "fontWeight": 500, "fontSize": 48, "textTransform": "uppercase",
+     "letterSpacing": 2, "wordSpacing": 10},
+    {"font": "outfit", "fontWeight": 300, "fontSize": 72},
+    {"font": "outfit", "fontWeight": 450, "fontSize": 56},
+    {"font": "outfit", "fontWeight": 800, "fontSize": 110, "lineHeight": 0.95},
+    {"font": "inter", "fontWeight": 400, "fontSize": 52},
+    {"font": "inter", "fontWeight": 700, "fontSize": 96},
+    {"font": "inter", "fontWeight": 400, "fontSize": 44, "fontVariantNumeric": "tabular-nums"},
+    {"font": "inter", "fontWeight": 400, "fontSize": 60, "fontStyle": "italic"},
+    {"font": "inter-variable", "fontWeight": 400, "fontSize": 14},
+    {"font": "inter-variable", "fontWeight": 400, "fontSize": 32},
+    {"font": "inter-variable", "fontWeight": 650, "fontSize": 96},
+    {"font": "montserrat", "fontWeight": 400, "fontSize": 52},
+    {"font": "montserrat", "fontWeight": 700, "fontSize": 88, "textTransform": "uppercase"},
+    {"font": "montserrat", "fontWeight": 900, "fontSize": 120, "letterSpacing": -3},
+    {"font": "playfair", "fontWeight": 400, "fontSize": 80},
+    {"font": "playfair", "fontWeight": 700, "fontSize": 64},
+    {"font": "playfair", "fontWeight": 400, "fontSize": 72, "fontStyle": "italic"},
+    {"font": "spacemono", "fontWeight": 400, "fontSize": 40},
+    {"font": "spacemono", "fontWeight": 700, "fontSize": 56},
+    {"font": "helvetica", "fontWeight": 700, "fontSize": 96},
+    {"font": "helvetica", "fontWeight": 400, "fontSize": 52},
+    {"font": "helvetica", "fontWeight": 500, "fontSize": 64, "letterSpacing": 1.5},
+    {"font": "arial", "fontWeight": 400, "fontSize": 52},
+    {"font": "arial", "fontWeight": 700, "fontSize": 88, "lineHeight": 1.2},
+    {"font": "georgia", "fontWeight": 400, "fontSize": 64}
+  ],
+  "texts": [
+    "Une idée qui prend forme, un mot après l'autre.",
+    "LE TEXTE DÉFILE ET SE CALE SUR LE TEMPS",
+    "Ça commence à l’été\u00a0: on affiche «\u00a0vingt-quatre\u00a0» fleurs\u00a0!",
+    "AVATAR, Toujours. LTV — Wave, Yacht & Tea",
+    "Rendez-vous le 11/06/2027 à 18 h 30, salle 104.",
+    "anticonstitutionnellement",
+    "Première ligne\nDeuxième ligne, plus longue que la première",
+    "Prénom Nom",
+    "What we let them do, and what they did with it.",
+    "c'est-à-dire peut-être… oui.",
+    "Œuvre, cœur, ÉCOLE, naïve, fjord, officiel"
+  ],
+  "widths": [864, 560, 300]
+}

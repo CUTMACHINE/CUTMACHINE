@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-// AGENT-2026-09 A24 -- docs/roadmap/AGENT-2026-09.md. The words of a montage,
+// AGENT-2026-09 A24 -- the words of a montage,
 // read from the rushes' alignments instead of transcribed again.
 //
 // On the second run of the 25 September bench the agent wrote a script that

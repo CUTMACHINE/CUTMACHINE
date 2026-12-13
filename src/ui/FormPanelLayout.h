@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The form panel of the window
+// PRD26 -- the form panel of the window
 // (FormPanel.h) decided here: where its title, its explanation, the
 // caller's form, its error line and its buttons go, which button Return and
 // Escape press, what each button does to the panel, and the colours it

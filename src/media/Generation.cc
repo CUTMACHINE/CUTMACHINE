@@ -1,4 +1,4 @@
-// GENERATIF-2026-10 -- docs/roadmap/GENERATIF-2026-10.md. See Generation.h.
+// GENERATIF-2026-10 -- see Generation.h.
 
 #include "Generation.h"
 
@@ -172,7 +172,7 @@ const std::vector<GenerationKind>& GenerationKinds() {
          "le premier appel réel reste à faire, et le prix à lire sur "
          "fal.ai.",
          ""},
-        // PA12 -- docs/roadmap/PARITE-2026-11.md. Read on 11 November 2026
+        // PA12 -- read on 11 November 2026
         // in each model's public documentation; none was ever called.
         {"stock_video", "fal.ai", "fal-ai/kling-video/v3/pro/text-to-video",
          "video",

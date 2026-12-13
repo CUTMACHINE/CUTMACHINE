@@ -1,26 +1,20 @@
 #include "MetalUiAtlas.h"
 
-#include "MetalGlyphs.h"
+#include "UiGlyphAtlas.h"
 
 #import <AppKit/AppKit.h>
-#import <CoreText/CoreText.h>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdio>
-#include <limits>
 #include <map>
-#include <tuple>
-#include <utility>
 #include <vector>
 
 namespace {
 
 constexpr size_t kAtlasWidth = 2048;
 constexpr size_t kAtlasHeight = 2048;
-constexpr CGFloat kAtlasScale = 2.0;
-constexpr size_t kPadding = 2;
+constexpr double kAtlasScale = ui::glyph_atlas::kScale;
 
 struct AtlasEntry {
     size_t x = 0;
@@ -28,19 +22,6 @@ struct AtlasEntry {
     size_t width = 0;
     size_t height = 0;
     double advance = 0.0;
-};
-
-struct GlyphKey {
-    MetalFontFace face = MetalFontFace::Mono;
-    bool bold = false;
-    int point_size = 11;
-    UniChar character = 0;
-
-    bool operator<(const GlyphKey& other) const {
-        return std::tie(face, bold, point_size, character) <
-               std::tie(other.face, other.bold, other.point_size,
-                        other.character);
-    }
 };
 
 struct AtlasPacker {
@@ -64,26 +45,6 @@ struct AtlasPacker {
         return true;
     }
 };
-
-constexpr char32_t kSoftHyphen = 0x00AD;
-
-// Releases a Core Text font it owns when it goes out of scope.
-struct ScopedFont {
-    CTFontRef font = nullptr;
-    ScopedFont() = default;
-    ScopedFont(const ScopedFont&) = delete;
-    ScopedFont& operator=(const ScopedFont&) = delete;
-    ~ScopedFont() {
-        if (font) CFRelease(font);
-    }
-};
-
-NSFont* AtlasFont(MetalFontFace face, bool bold, CGFloat pointSize) {
-    const NSFontWeight weight = bold ? NSFontWeightBold : NSFontWeightMedium;
-    if (face == MetalFontFace::Mono)
-        return [NSFont monospacedSystemFontOfSize:pointSize weight:weight];
-    return [NSFont systemFontOfSize:pointSize weight:weight];
-}
 
 NSString* IconDirectory() {
     NSString* bundled = [NSBundle.mainBundle resourcePath];
@@ -130,7 +91,10 @@ bool LoadIconAlpha(NSString* path, std::vector<uint8_t>& alpha, size_t& width,
 
 struct MetalUiAtlas::Impl {
     id<MTLTexture> texture = nil;
-    std::map<GlyphKey, AtlasEntry> glyphs;
+    const ui::glyph_atlas::GlyphSet* glyphSet = nullptr;
+    // Where each cell of the set lies in the texture, face by face, in the
+    // set's order.
+    std::vector<std::vector<AtlasEntry>> glyphs;
     std::map<std::string, AtlasEntry> icons;
 };
 
@@ -139,99 +103,31 @@ MetalUiAtlas::~MetalUiAtlas() { delete impl_; }
 
 bool MetalUiAtlas::Initialize(id<MTLDevice> device) {
     if (!device) return false;
+    // TEXTE-UI-2026-12 TU2 -- the glyphs come drawn, once a process for
+    // every surface, by the portable engine (UiGlyphAtlas.h): only their
+    // place in this texture is found here.
+    impl_->glyphSet = ui::glyph_atlas::SharedGlyphSet();
+    if (!impl_->glyphSet) return false;
     std::vector<uint8_t> atlas(kAtlasWidth * kAtlasHeight, 0);
     AtlasPacker packer;
 
-    struct FontSpec {
-        MetalFontFace face;
-        bool bold;
-        int point_size;
-    };
-    const std::array<FontSpec, 8> fonts{{
-        {MetalFontFace::Mono, false, 10},
-        {MetalFontFace::Mono, true, 10},
-        {MetalFontFace::Mono, false, 11},
-        {MetalFontFace::Mono, true, 11},
-        {MetalFontFace::Mono, true, 32},
-        {MetalFontFace::Sans, false, 11},
-        {MetalFontFace::Sans, true, 12},
-        {MetalFontFace::Sans, true, 13},
-    }};
-
-    for (const FontSpec& spec : fonts) {
-        NSFont* nsFont =
-            AtlasFont(spec.face, spec.bold, spec.point_size * kAtlasScale);
-        CTFontRef font = (__bridge CTFontRef)nsFont;
-        const size_t cellHeight =
-            static_cast<size_t>(std::ceil(CTFontGetAscent(font) +
-                                          CTFontGetDescent(font) +
-                                          CTFontGetLeading(font))) +
-            kPadding * 2;
-        // MetalGlyphs.h: Latin-1 and what French and Latin-script names add,
-        // all in the Basic Multilingual Plane, one UTF-16 unit each.
-        for (const char32_t point : ui::metal_glyphs::AtlasCodePoints()) {
-            if (point == kSoftHyphen) continue;
-            UniChar character = static_cast<UniChar>(point);
-            CGGlyph glyph = 0;
-            CTFontRef drawing = font;
-            ScopedFont fallback;
-            if (!CTFontGetGlyphsForCharacters(font, &character, &glyph, 1) ||
-                glyph == 0) {
-                // A few characters of the set are missing from the system
-                // faces (SF Mono has no ĸ ŉ Ŋ ŋ ſ and no thin spaces, neither
-                // face has ― or ‛): Core Text's cascade names the face that
-                // draws them, as a text view would, at the same size.
-                CFStringRef single =
-                    CFStringCreateWithCharacters(nullptr, &character, 1);
-                fallback.font =
-                    CTFontCreateForString(font, single, CFRangeMake(0, 1));
-                CFRelease(single);
-                if (!fallback.font ||
-                    !CTFontGetGlyphsForCharacters(fallback.font, &character,
-                                                  &glyph, 1) ||
-                    glyph == 0)
-                    continue;
-                drawing = fallback.font;
-            }
-            CGSize advance = {};
-            CTFontGetAdvancesForGlyphs(drawing, kCTFontOrientationHorizontal,
-                                       &glyph, &advance, 1);
-            const size_t cellWidth =
-                static_cast<size_t>(std::ceil(std::max(1.0, advance.width))) +
-                kPadding * 2;
+    const std::vector<ui::glyph_atlas::FaceSpec>& faces =
+        impl_->glyphSet->Faces();
+    impl_->glyphs.assign(faces.size(), {});
+    for (size_t face = 0; face < faces.size(); ++face) {
+        for (const ui::glyph_atlas::Cell& cell : impl_->glyphSet->Cells(face)) {
             AtlasEntry entry;
-            if (!packer.Allocate(cellWidth, cellHeight, entry)) {
+            if (!packer.Allocate(cell.width, cell.height, entry)) {
                 std::fprintf(stderr, "Metal UI atlas exhausted by glyphs\n");
                 return false;
             }
-            entry.advance = advance.width / kAtlasScale;
-            impl_->glyphs[{spec.face, spec.bold, spec.point_size, character}] =
-                entry;
-
-            std::vector<uint8_t> cell(cellWidth * cellHeight, 0);
-            CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
-            CGContextRef context =
-                CGBitmapContextCreate(cell.data(), cellWidth, cellHeight, 8,
-                                      cellWidth, gray, kCGImageAlphaNone);
-            CGColorSpaceRelease(gray);
-            if (!context) return false;
-            CGContextSetShouldAntialias(context, true);
-            CGContextSetGrayFillColor(context, 1.0, 1.0);
-            CGContextSetTextDrawingMode(context, kCGTextFill);
-            CGContextSetTextMatrix(context, CGAffineTransformIdentity);
-            // The base face's descent: a fallback glyph sits on the same
-            // baseline as its neighbours.
-            const CGPoint position{
-                static_cast<CGFloat>(kPadding),
-                static_cast<CGFloat>(kPadding) + CTFontGetDescent(font)};
-            CTFontDrawGlyphs(drawing, &glyph, &position, 1, context);
-            CGContextRelease(context);
-
-            // Keep CGBitmapContext's storage order. The shader maps v0 to the
-            // quad's top edge, and Metal samples this byte order accordingly.
-            for (size_t row = 0; row < cellHeight; ++row)
+            entry.advance = cell.advance / kAtlasScale;
+            impl_->glyphs[face].push_back(entry);
+            // Rows from the top, as the shader maps v0 to the quad's top
+            // edge.
+            for (size_t row = 0; row < cell.height; ++row)
                 std::copy_n(
-                    cell.data() + row * cellWidth, cellWidth,
+                    cell.coverage.data() + row * cell.width, cell.width,
                     atlas.data() + (entry.y + row) * kAtlasWidth + entry.x);
         }
     }
@@ -297,38 +193,13 @@ id<MTLTexture> MetalUiAtlas::texture() const { return impl_->texture; }
 
 void MetalUiAtlas::AppendTextQuads(const MetalText& text,
                                    std::vector<MetalAtlasQuad>& quads) const {
-    NSString* string = [NSString stringWithUTF8String:text.text.c_str()];
-    if (!string) return;
-    const int pointSize = static_cast<int>(std::lround(text.point_size));
-    double cursor = text.x;
-    const double right = text.max_width > 0.0
-                             ? text.x + text.max_width
-                             : std::numeric_limits<double>::infinity();
-    for (NSUInteger index = 0; index < string.length; ++index) {
-        UniChar character = [string characterAtIndex:index];
-        // A character outside the Basic Multilingual Plane (an emoji) is two
-        // UTF-16 units: one « ? » for both.
-        if (CFStringIsSurrogateHighCharacter(character) &&
-            index + 1 < string.length &&
-            CFStringIsSurrogateLowCharacter(
-                [string characterAtIndex:index + 1])) {
-            ++index;
-            character = '?';
-        }
-        // A soft hyphen shows only where a line breaks, and these labels
-        // never break: it draws nothing.
-        if (character == kSoftHyphen) continue;
-        GlyphKey key{text.face, text.bold, pointSize, character};
-        auto found = impl_->glyphs.find(key);
-        if (found == impl_->glyphs.end()) {
-            key.character = '?';
-            found = impl_->glyphs.find(key);
-        }
-        if (found == impl_->glyphs.end()) continue;
-        const AtlasEntry& entry = found->second;
-        if (cursor + entry.advance > right) break;
+    if (!impl_->glyphSet) return;
+    for (const ui::glyph_atlas::PlacedGlyph& placed :
+         impl_->glyphSet->Layout(text.text, text.face, text.bold,
+                                 text.point_size, text.max_width)) {
+        const AtlasEntry& entry = impl_->glyphs[placed.face][placed.cell];
         quads.push_back({
-            cursor,
+            text.x + placed.x,
             text.y,
             static_cast<double>(entry.width) / kAtlasScale,
             static_cast<double>(entry.height) / kAtlasScale,
@@ -338,7 +209,6 @@ void MetalUiAtlas::AppendTextQuads(const MetalText& text,
             static_cast<float>(entry.y + entry.height) / kAtlasHeight,
             text.color,
         });
-        cursor += entry.advance;
     }
 }
 

@@ -152,7 +152,7 @@ CutInspectionRenderSettings ReviewRenderSettings(
     return settings;
 }
 
-// RT1, RT5 -- docs/roadmap/RETOURS-2026-12.md. A word the film lets the
+// RT1, RT5 -- a word the film lets the
 // listener hear: its clip, and the stretch of the timeline it plays over.
 struct HeardWord {
     const TimelineClipWords* clip = nullptr;

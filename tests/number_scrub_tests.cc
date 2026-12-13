@@ -1,4 +1,4 @@
-// CH9 -- docs/roadmap/CHARTE-2026-11.md. A number dragged across, left to
+// CH9 -- a number dragged across, left to
 // lower and right to raise: the rate per point, Option and Shift, the
 // bounds, a modifier pressed halfway, and the press that stays a click.
 

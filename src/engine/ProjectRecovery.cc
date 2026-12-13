@@ -493,7 +493,7 @@ ProjectRecoveryInfo ProjectRecovery::Inspect(const std::string& projectPath) {
         return info;
     }
 
-    // FI11 -- docs/roadmap/FIABILITE-2026-10.md. A failed save can leave a
+    // FI11 -- a failed save can leave a
     // newer, unreadable primary. Its timestamp must not hide valid recovery.
     // Read whatever the dates: beside an unreadable primary, a newer
     // autosave is just as much the only state left.

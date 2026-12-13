@@ -715,7 +715,7 @@ ChatSendResult ChatLlmClient::SendMessages(
             result.usage = ParseOllamaUsage(parsed);
             break;
     }
-    // FI8 -- docs/roadmap/FIABILITE-2026-10.md. A complete JSON tool input
+    // FI8 -- a complete JSON tool input
     // can still belong to a reply cut before the rest of its calls. Apply
     // none of that reply, for every provider and for text-encoded calls too.
     // Anthropic also cuts a reply at the end of the model's context window.

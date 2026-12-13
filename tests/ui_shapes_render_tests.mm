@@ -1,4 +1,4 @@
-// FO1, FO2 -- docs/roadmap/FORMES-2026-11.md. The rounded rectangle, the
+// FO1, FO2 -- the rounded rectangle, the
 // clip and the border of the display list (RenderData.h), drawn by the real
 // renderer (Renderer::RenderFramesToPixels, the passes the window presents)
 // and compared twice: with an independent rasterizer written here from the
@@ -390,7 +390,7 @@ int main() {
                   "and they do cut");
         });
 
-        // FO2 -- docs/roadmap/FORMES-2026-11.md. The border.
+        // FO2 -- the border.
         Test("a 2-point border without radius draws what the selection's "
              "four rectangles draw",
              [&] {

@@ -19,7 +19,7 @@
 #include <string_view>
 #include <system_error>
 
-// DEC15 (GR15) -- docs/roadmap/GRADE-RESOLVE-2026-10.md. Everything below
+// DEC15 (GR15) -- everything below
 // was read off the bodies of five copied project databases (PRJH, PRJG,
 // PRJE, PRJF and the oldest one on the Mac) on 24 October 2026,
 // and checked against the measurement of 20 October. What a field holds is
@@ -216,7 +216,7 @@ bool Decompress(std::string_view frame, std::string& output,
 // The settings read, named after Resolve's panel. Identifiers from the
 // davinci-resolve-mcp notes. What lift, gamma, gain, offset, saturation,
 // the masters and lum_mix do to the picture was measured in Resolve 21.1 on
-// 25 October (GR15 -- docs/roadmap/GRADE-RESOLVE-2026-10.md); the values
+// 25 October (GR15); the values
 // stay as Resolve stores them, and the panel's scale for lift, gamma and
 // offset is not known.
 struct PrimaryName {

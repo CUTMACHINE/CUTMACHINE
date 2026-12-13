@@ -1,6 +1,6 @@
 #pragma once
 
-// FC9 -- docs/roadmap/FILMCRAFT-2026-10.md. A rendered image compared with a
+// FC9 -- a rendered image compared with a
 // reference PNG under tests/fixtures/golden/, for the tests of a CPU render.
 // Adapted from FilmCraft crates/testkit/src/golden.rs (MIT OR Apache-2.0,
 // commit 09aaf9b).

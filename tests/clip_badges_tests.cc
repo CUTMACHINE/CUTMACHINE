@@ -17,8 +17,10 @@
 #include "MetalGlyphs.h"
 #include "Multicam.h"
 #include "Operations.h"
+#include "UiGlyphAtlas.h"
 #include "UiTheme.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -245,6 +247,13 @@ double RoomFor(const std::vector<ClipBadge>& badges, double leading = 0.0) {
 }
 
 bool Near(double left, double right) { return std::fabs(left - right) < 1e-9; }
+
+// TEXTE-UI-2026-12 TU3 -- a label as the atlas measures it, in the face a
+// badge is drawn with: SF Mono on the Mac, Inter elsewhere.
+double Measured(const std::string& label) {
+    return ui::glyph_atlas::LabelWidth(label, MetalFontFace::Mono, true,
+                                       ui::theme::kFontSizeCaption);
+}
 
 const std::vector<ClipBadge> kEverything = {
     {ClipBadgeKind::Speed, "50%"},
@@ -483,7 +492,7 @@ int main() {
         SetGrade(document, log, kShot, false);
         Check(Signage(document, kShot).badges.empty(),
               "an empty stack is no badge");
-        // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A tool laid at its
+        // IE7 -- a tool laid at its
         // neutral is carried, not a grade: no badge until it changes the
         // picture.
         SetClipEffectsOperation neutral;
@@ -502,7 +511,7 @@ int main() {
               "the same clip, its exposure moved, is graded");
     });
 
-    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. FX, as Resolve marks a clip
+    // IE7 -- FX, as Resolve marks a clip
     // that carries an effect, before the grade.
     Test("a blur, a mask or a matte says FX, before the grade", [] {
         EditLog log;
@@ -595,7 +604,7 @@ int main() {
         }
     });
 
-    // DEC36 -- docs/roadmap/GENERATIF-2026-10.md. A clip of a media a
+    // DEC36 -- a clip of a media a
     // service generated says so, before its speed; the badge comes and goes
     // with the provenance, and a motion clip never carries it.
     Test("a generated picture says GENERE, before the speed", [] {
@@ -825,6 +834,24 @@ int main() {
               "an undo enables it again: " + message);
     });
 
+    // TEXTE-UI-2026-12 TU3 -- measured with the atlas's glyphs, no longer
+    // with a fixed advance (cutmachine_ui_theme_tests held that one).
+    Test("a clip wide enough for its name has room for its speed", [] {
+        double widest = 0.0;
+        for (const std::string& speed :
+             {ClipSpeedBadgeLabel({1, 2}), ClipSpeedBadgeLabel({1, 4}),
+              ClipSpeedBadgeLabel({2, 1})}) {
+            widest = std::max(widest, ClipBadgeWidth(speed));
+        }
+        // Above its padding: the atlas measured the speed.
+        Check(widest > 2.0 * ui::theme::kTimelineClipBadgePadding &&
+                  ui::theme::kTimelineClipBadgeInset + widest +
+                          ui::theme::kTimelineClipBadgeEndInset <=
+                      ui::theme::kTimelineClipNameMinWidth,
+              "the usual speeds fit the narrowest clip that is named: " +
+                  std::to_string(widest) + " points");
+    });
+
     Test("every label stays within the glyphs the Metal atlas holds", [] {
         // MetalUiAtlas.mm rasterises MetalGlyphs.h's set, and a label is
         // laid out one glyph a code point.
@@ -850,8 +877,8 @@ int main() {
         }
         Check(kGrade.size() == 6 && ClipBadgeGlyphCount(kGrade) == 5,
               "the accented label is five glyphs in six bytes");
-        Check(Near(ClipBadgeWidth(kGrade), ClipBadgeWidth("CADRE")),
-              "and as wide as an unaccented one of five letters");
+        Check(Near(ClipBadgeWidth(kGrade), ClipBadgeWidth("ETALO")),
+              "and as wide as its letters without the accent");
         Check(ClipBadgeGlyphCount("") == 0, "an empty label has no glyph");
     });
 
@@ -867,9 +894,11 @@ int main() {
         const PlacedClipBadge& badge = placed.front();
         Check(badge.kind == ClipBadgeKind::Speed && badge.label == "50%",
               "it is the badge given");
-        // Pinned in points: a change of token is reread here.
+        // Pinned in points, the width as the atlas measures the label: a
+        // change of token is reread here.
         Check(Near(badge.x, 5.0) && Near(badge.y, 7.0) &&
-                  Near(badge.width, 22.6) && Near(badge.height, 11.0),
+                  Near(badge.width, Measured("50%") + 4.0) &&
+                  Near(badge.height, 11.0),
               "the plate is at " + std::to_string(badge.x) + ", " +
                   std::to_string(badge.y) + ", " + std::to_string(badge.width) +
                   " x " + std::to_string(badge.height));
@@ -879,13 +908,12 @@ int main() {
         // The atlas draws a glyph one point inside its quad: the label's
         // advances then leave the same padding on both sides of the plate.
         const double penStart = badge.text_x + 1.0;
-        const double penEnd =
-            penStart + 3 * ui::theme::kTimelineClipBadgeGlyphAdvance;
+        const double penEnd = penStart + Measured(badge.label);
         Check(Near(penStart - badge.x, ui::theme::kTimelineClipBadgePadding) &&
                   Near(badge.x + badge.width - penEnd,
                        ui::theme::kTimelineClipBadgePadding),
               "the label is centred in its plate");
-        Check(badge.text_width >= 3 * ui::theme::kTimelineClipBadgeGlyphAdvance,
+        Check(badge.text_width >= Measured(badge.label),
               "the atlas is given room for every glyph");
     });
 
@@ -940,7 +968,10 @@ int main() {
     Test("a clip too narrow for its first badge shows none", [] {
         const std::vector<ClipBadge> speed = {{ClipBadgeKind::Speed, "50%"}};
         const double room = RoomFor(speed);
-        Check(Near(room, 29.6), "\"50%\" needs " + std::to_string(room));
+        Check(Near(room, ui::theme::kTimelineClipBadgeInset +
+                             ClipBadgeWidth("50%") +
+                             ui::theme::kTimelineClipBadgeEndInset),
+              "\"50%\" needs " + std::to_string(room));
         Check(PlaceClipBadges(speed, room + 0.01).size() == 1,
               "just enough room shows the badge");
         Check(PlaceClipBadges(speed, room - 0.01).empty(),
@@ -1118,7 +1149,8 @@ int main() {
         const PlacedClipBadge plate =
             PlaceClipPlate("+3f", ui::theme::kTimelineClipBadgeInset);
         Check(Near(plate.x, 5.0) && Near(plate.y, 7.0) &&
-                  Near(plate.width, 22.6) && Near(plate.height, 11.0),
+                  Near(plate.width, Measured("+3f") + 4.0) &&
+                  Near(plate.height, 11.0),
               "the plate is at " + std::to_string(plate.x) + ", " +
                   std::to_string(plate.y) + ", " + std::to_string(plate.width) +
                   " x " + std::to_string(plate.height));
@@ -1135,13 +1167,11 @@ int main() {
                   std::to_string(over) + " above, " + std::to_string(under) +
                   " under");
         const double penStart = plate.text_x + 1.0;
-        const double penEnd =
-            penStart + 3 * ui::theme::kTimelineClipBadgeGlyphAdvance;
+        const double penEnd = penStart + Measured(plate.label);
         Check(Near(penStart - plate.x, ui::theme::kTimelineClipBadgePadding) &&
                   Near(plate.x + plate.width - penEnd,
                        ui::theme::kTimelineClipBadgePadding) &&
-                  plate.text_width >=
-                      3 * ui::theme::kTimelineClipBadgeGlyphAdvance,
+                  plate.text_width >= Measured(plate.label),
               "and across it");
     });
 

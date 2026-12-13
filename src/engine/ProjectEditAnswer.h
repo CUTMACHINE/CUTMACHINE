@@ -1,6 +1,6 @@
 #pragma once
 
-// AX1, ITW7 -- docs/roadmap/AX-2026-09.md. What an edit of the project
+// AX1, ITW7 -- what an edit of the project
 // (add, clone, remove or rename a timeline, file it in a bin...) answers,
 // and which timeline a window that relays an agent shows after it.
 //

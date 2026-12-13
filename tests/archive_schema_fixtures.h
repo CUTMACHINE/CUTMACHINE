@@ -1,6 +1,6 @@
 #pragma once
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The project archive's schemas 1
+// DEC44 -- the project archive's schemas 1
 // and 2, frozen as the engine wrote them before schema 3: the engine only
 // ever writes schema 3 now, and a migration is proved on archives it can no
 // longer make. Copied from ProjectArchive.cc at main 490f481; never edit

@@ -1,9 +1,11 @@
 #pragma once
 
 // UI-2026-08 -- the Metal surfaces need readable labels and controls without
-// turning CoreText or SVG parsing into per-frame work. This atlas owns one R8
+// turning text or SVG drawing into per-frame work. This atlas owns one R8
 // texture containing a bounded Latin glyph set and the build-rasterized
-// Lucide icons. Renderer.mm only receives quads and UVs from it.
+// Lucide icons. Renderer.mm only receives quads and UVs from it. The glyphs
+// are drawn once a process by the portable engine, for every surface, and
+// laid out by it (UiGlyphAtlas.h, TEXTE-UI-2026-12 TU2).
 
 #include "Renderer.h"
 

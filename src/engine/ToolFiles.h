@@ -1,6 +1,6 @@
 #pragma once
 
-// GN6a -- docs/roadmap/GENERATIF-2026-10.md. Where the files of a program
+// GN6a -- where the files of a program
 // the engine starts but does not ship are looked for.
 //
 // MFA (MfaAlignment.h) was the first such program: a Python environment and

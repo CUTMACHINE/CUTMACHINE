@@ -1,6 +1,6 @@
 #pragma once
 
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC5 -- adapted from FilmCraft
 // crates/audio-dsp/src/effects/restoration.rs and effects/stft.rs (MIT OR
 // Apache-2.0, commit 09aaf9b). Broadband noise taken down by spectral
 // gating: a short-time Fourier transform (about 43 ms frames, 75 % overlap,

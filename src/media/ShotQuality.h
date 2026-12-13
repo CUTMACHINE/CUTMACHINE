@@ -92,7 +92,7 @@ struct ShotQualitySample {
     int32_t motion_blocks = 0;
 };
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. A stretch of the analysis grid,
+// RT3 -- a stretch of the analysis grid,
 // as sample indices: [first, end). Sample k sits at {k, samples_per_second}.
 struct ShotQualitySpan {
     int64_t first = 0;
@@ -111,7 +111,7 @@ struct ShotQualityReport {
     uint32_t samples_per_second = 0;
     int32_t analysis_width = 0;
     int32_t analysis_height = 0;
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. What was measured. On a series
+    // RT3 -- what was measured. On a series
     // of 210 rushes 4K, decoding every rush whole held the task queue for as
     // long as it took, and the cutaways were chosen without it; an analysis
     // of the stretches a cut reads (ranges, or a timeline's cutaways with a
@@ -260,7 +260,7 @@ struct GlobalMotion {
     int32_t set_aside = 0;
 };
 
-// PA7 -- docs/roadmap/PARITE-2026-11.md. How the trusted shifts are fitted.
+// PA7 -- how the trusted shifts are fitted.
 enum class GlobalMotionFit {
     // Every trusted block: what the shot quality pass measures with, and
     // what its cached samples and stable-window thresholds were made of.
@@ -297,8 +297,8 @@ std::optional<int64_t> CameraSpeed(const ShotQualityReport& report,
 // the camera there moved at a median 73 px/s. ITW6 first set 60 px/s and
 // 1.6 s, matching the seven windows an agent had found by hand; that left
 // six rushes with a window and rejected ordinary handheld drift. ITW6b --
-// docs/roadmap/ITW-2026-09.md: the cut the author judged best on this bench
-// used 80 px/s and 1.2 s (17 cutaways, none graded unclean); at those values 11
+// the cut the author judged best on this bench used
+// 80 px/s and 1.2 s (17 cutaways, none graded unclean); at those values 11
 // rushes hold 141 s of windows instead of 6 and 85 s, and a real move
 // (whip, pan, walk) still clears them. Zoom is estimated from the spread of
 // nine block shifts, so parallax and moving subjects read as zoom too: its
@@ -353,7 +353,7 @@ struct RushStillness {
     RationalTime longest_still;
 };
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. The grid index of a sample, and
+// RT3 -- the grid index of a sample, and
 // the spans a report measured: [0, samples) for a complete one.
 int64_t ShotQualitySampleIndex(const ShotQualityReport& report,
                                const ShotQualitySample& sample);
@@ -574,7 +574,7 @@ bool GenerateShotQuality(const std::string& inputPath,
                          const ShotQualitySettings& settings,
                          MediaTaskContext& context, std::string& error);
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. What an analysis of ranges did.
+// RT3 -- what an analysis of ranges did.
 struct ShotQualityRangeOutcome {
     // Grid spans decoded by this call, and those asked for that the cache
     // already held (the whole media, or an earlier analysis of ranges).
@@ -601,7 +601,7 @@ bool GenerateShotQualityRanges(const std::string& inputPath,
                                MediaTaskContext& context, std::string& error,
                                ShotQualityRangeOutcome* outcome = nullptr);
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. The ranges a timeline's pictures
+// RT3 -- the ranges a timeline's pictures
 // read, per media, in the order the media first appear: the source extent
 // of every clip on its video tracks -- cutaways and the interview's own
 // picture alike, transition handles and clip speed included, motion clips

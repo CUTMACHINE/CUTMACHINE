@@ -22,7 +22,7 @@ AVFrame* RetainFrame(const AVFrame* source) {
     return retained;
 }
 
-// PERF10 -- docs/roadmap/PERF-2026-09.md. A cached picture owns its bytes.
+// PERF10 -- a cached picture owns its bytes.
 // A reference would pin a buffer of the decoder's pool, and FFmpeg's pools
 // never free a buffer while the decoder is open: evicting the picture only
 // handed the buffer back to that pool for reuse. Every decoder so kept as

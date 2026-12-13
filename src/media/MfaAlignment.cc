@@ -147,7 +147,7 @@ bool RunMfaAlignment(const MfaAlignmentSettings& settings,
     // without one, the script still tries PATH.
     if (const ffmpeg::Location located = ffmpeg::Resolved(); located.Found())
         arguments.insert(arguments.end(), {"--ffmpeg", located.path});
-    // FI10 -- docs/roadmap/FIABILITE-2026-10.md. The common launcher keeps
+    // FI10 -- the common launcher keeps
     // cancellation alive after stderr reaches EOF, through the final wait,
     // and stops MFA's workers along with the script.
     process::Request request;

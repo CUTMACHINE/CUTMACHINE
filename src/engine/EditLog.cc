@@ -242,7 +242,7 @@ std::string HistoryAnchor(const std::vector<Entry>& applied, size_t depth) {
         depth == 0 ? std::string() : SerializeOperation(applied[depth - 1].op));
 }
 
-// DEC36 -- docs/roadmap/GENERATIF-2026-10.md. A media's provenance is
+// DEC36 -- a media's provenance is
 // erased by undo only (decided by the author on 23 October 2026). The mark that
 // a picture was generated must not be one edit away from gone: an edit that
 // would clear it, or replace it with another, is refused. Undo and redo
@@ -282,7 +282,7 @@ bool KeepsProvenance(const Document& document, const Operation& operation,
                   "it";
         return false;
     };
-    // DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. An ingest has an
+    // DEC32 (PRD7) -- an ingest has an
     // exact inverse that takes its media out of the library, and with them a
     // provenance set since: applied as a new edit, it would clear the mark by
     // another road, and the file could come back unmarked by a second

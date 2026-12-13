@@ -1,6 +1,6 @@
 #pragma once
 
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC5 -- adapted from FilmCraft
 // crates/audio-dsp/src/lib.rs, smooth.rs and biquad.rs (MIT OR Apache-2.0,
 // commit 09aaf9b). The engine's own sound processing: until now every
 // treatment of a sound was an FFmpeg filter in the export's graph (volume,

@@ -1,4 +1,4 @@
-// SN4 -- docs/roadmap/SON-2026-10.md. A stem rendered by cutmachine-sound
+// SN4 -- a stem rendered by cutmachine-sound
 // laid at its BWF timecode: the WAV header read, the renderer's rounding
 // inverted exactly at 25, 23.976 and 29.97 drop-frame, refusals by name, one
 // undo restoring every byte. Portable: the WAV files are written here.

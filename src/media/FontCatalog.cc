@@ -70,7 +70,7 @@ FontCatalog BuildFontCatalog(const std::vector<std::string>& motionFamilies,
     std::set<std::string> seen;
     std::set<std::string, FamilyOrder> ordered;
     for (const std::string& family : motionFamilies) {
-        // Core Text compares a family without case (MotionRender.mm): two
+        // The engine compares a family without case (FontFaceIndex.h): two
         // spellings are one family to a composition.
         if (family.empty() || family.front() == '.' ||
             !seen.insert(Folded(family)).second ||
@@ -153,7 +153,7 @@ std::vector<CaptionFontSubstitution> FindCaptionFontSubstitutions(
     if (!finder.checked) {
         return substitutions;
     }
-    // Core Text compares a family without case (MotionRender.mm): two
+    // The engine compares a family without case (FontFaceIndex.h): two
     // spellings are one family, said once.
     std::set<std::string> seen;
     for (const std::string& family : families) {
@@ -204,9 +204,9 @@ CaptionFontNotice CaptionFontWarning(
     }
     notice.text =
         lines +
-        "\nCette police n’est ni installée sur ce Mac ni activée : Adobe "
-        "Fonts n’active les siennes que tant que Creative Cloud tourne. "
-        "Installez-la, ou ouvrez Creative Cloud, avant d’exporter.";
+        "\nCette police n’est ni installée sur ce Mac ni synchronisée par "
+        "Adobe Fonts. Installez-la, ou activez-la dans Creative Cloud, avant "
+        "d’exporter.";
     return notice;
 }
 
@@ -216,8 +216,8 @@ bool ListFonts(const std::vector<std::string>& fontDirectories,
     const MotionFontLister lister = CurrentMotionFontLister();
     if (lister == nullptr) {
         error = {"UnsupportedOperation", "",
-                 "this process has no font lister (Core Text): use the "
-                 "cutmachine executable"};
+                 "this process has no font lister: use the cutmachine "
+                 "executable"};
         return false;
     }
     std::vector<std::string> families;

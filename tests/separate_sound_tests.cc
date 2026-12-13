@@ -1,4 +1,4 @@
-// SYNCHRO-2026-10 SY2 -- docs/roadmap/SYNCHRO-2026-10.md. A recorder's sound
+// SYNCHRO-2026-10 SY2 -- a recorder's sound
 // laid under a picture clip at a measured offset: on the timeline's frames,
 // its source_in on the sample, linked with its exact phase, the camera's
 // sound kept on a track turned off, one undo restoring every byte; and,

@@ -1,6 +1,6 @@
 #pragma once
 
-// RT5 -- docs/roadmap/RETOURS-2026-12.md. The pitch of a voice, frame by
+// RT5 -- the pitch of a voice, frame by
 // frame, so that the engine can say whether a sentence falls to its end
 // where the montage stops it (SentenceEnd.h).
 //

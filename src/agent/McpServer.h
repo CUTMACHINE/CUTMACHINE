@@ -220,7 +220,7 @@ public:
     // server runs (McpSession.h).
     McpSession& Session() { return session_; }
 
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). Each `tools/call` this
+    // PRD25 (D3) -- each `tools/call` this
     // server answered, alone or in a batch, once its answer is made and
     // before it is written: the tool, the class the catalog declares for it,
     // the arguments as the client sent them and the outcome as the client

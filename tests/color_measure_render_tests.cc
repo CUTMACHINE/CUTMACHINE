@@ -1,4 +1,4 @@
-// G1 -- docs/roadmap/GRADE-2026-09.md. The measure end to end: a real file
+// G1 -- the measure end to end: a real file
 // decoded by FFmpeg at the position a clip names, through the document's
 // grade, framing, colour management and look.
 #include "ColorMeasure.h"

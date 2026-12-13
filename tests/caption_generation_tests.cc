@@ -264,7 +264,7 @@ void CheckTranscriptPagination() {
     std::filesystem::remove_all(directory);
 }
 
-// RT4 -- docs/roadmap/RETOURS-2026-12.md. The legibility of a timeline's
+// RT4 -- the legibility of a timeline's
 // cartons measured before any export, against the same timeline exported:
 // carton by carton the two give the same verdict, and their ratios differ
 // by the encoding alone. The cartons are chosen to cover what the timeline
@@ -601,7 +601,8 @@ void CheckLegibilityOnTimeline() {
 }  // namespace
 
 int main() {
-    // LG2, LG3 -- the cartons are measured and drawn by Core Text.
+    // LG2, LG3 -- the cartons are measured and drawn by the caption renderer
+    // the cutmachine executables install (TX7: without Core Text).
     InstallCaptionRenderer();
     std::string error;
     DocumentSequence vertical;
@@ -681,12 +682,13 @@ int main() {
             "the outline adds its width on both sides: " +
                 std::to_string(widths[1]) + " -> " +
                 std::to_string(outlinedWidths.empty() ? 0 : outlinedWidths[0]));
-        // LG2 -- a family name is no longer filter syntax: one Core Text
-        // lacks is measured in the fallback it is drawn in, never refused.
+        // LG2 -- a family name is no longer filter syntax: one the engine
+        // does not find is measured in the fallback it is drawn in, Inter
+        // since DEC74, never refused.
         CaptionStyle unknown = style;
         unknown.font_family = "Sans':x=0";
         CaptionStyle fallback = style;
-        fallback.font_family = "Helvetica Neue";
+        fallback.font_family = "Inter";
         std::vector<int64_t> unknownWidths;
         std::vector<int64_t> fallbackWidths;
         Check(MeasureCaptionTextWidths(unknown, vertical, {"carton"},
@@ -750,7 +752,7 @@ int main() {
                       cartons[0].characters == 11,
                   "a far edge stays, and every carton is measured");
         }
-        // PA4 -- docs/roadmap/PARITE-2026-11.md. Every carton keeps when
+        // PA4 -- every carton keeps when
         // each of its words starts, counted from its own start.
         bool timed = generated;
         size_t word = 0;
@@ -834,7 +836,7 @@ int main() {
               "a four-frame hole before the next carton closes: " + listed);
     }
 
-    // RM2 -- docs/roadmap/REGLES-2026-10.md. On an interview series (the
+    // RM2 -- on an interview series (the
     // words here are made up), "les marins." lasted 16 frames, joined the
     // next carton across its own full stop and gave "les marins. ensuite";
     // and "ensuite", which the montage put after a sentence from elsewhere,
@@ -897,7 +899,7 @@ int main() {
               "a snap that would cut a fifth of a carton is refused");
     }
 
-    // DEC18 -- docs/roadmap/BENCH-2026-09.md. A snap never uncovers a word.
+    // DEC18 -- a snap never uncovers a word.
     // "Bonjour" starts four frames before the cut at 100, and "continue."
     // ends four frames after the cut at 150: both edges used to move onto
     // the cut, and the word was said without its carton. Every word of the
@@ -984,7 +986,7 @@ int main() {
                 error);
     }
 
-    // DEC4 -- docs/roadmap/REGLES-2026-10.md. A burned-in carton is one line
+    // DEC4 -- a burned-in carton is one line
     // of about 20 characters by default; a subtitle file keeps 42.
     {
         Check(CaptionGenerationSettings{}.maximum_characters == 20 &&
@@ -1142,7 +1144,7 @@ int main() {
                   !plain[0].highlighted,
               "a carton that lights no word answers as before: " + json);
 
-        // PA4 -- docs/roadmap/PARITE-2026-11.md. A white carton over black
+        // PA4 -- a white carton over black
         // reads 21:1, but its lit word, dark grey, does not: the carton falls
         // on it alone, and a yellow one passes.
         const auto lit = [&](const std::string& colour) {

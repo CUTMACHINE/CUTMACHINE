@@ -1,4 +1,4 @@
-// ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. What each page of the window
+// ON1, ON2 -- what each page of the window
 // opens, and how wide: the policy main.mm wires, held here without AppKit.
 
 #include "KeyboardShortcuts.h"

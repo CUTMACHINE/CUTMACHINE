@@ -784,7 +784,7 @@ int ServeMcpStdio(McpServer& server, std::FILE* input, std::FILE* output,
         // answered.
         if (local.WasCancelled(key)) continue;
 
-        // PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. The app's
+        // PROFIL-2026-11 PF1 -- the app's
         // server serves the whole catalog. A server started with a profile
         // answers for itself what the app would answer for all of it: the
         // list of tools, the instructions that map them, and a call to a tool

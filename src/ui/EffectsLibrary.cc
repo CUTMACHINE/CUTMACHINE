@@ -29,11 +29,11 @@ const std::vector<Effect>& Catalog() {
          kTransitionCrossFade, "#000000",
          "Le son suivant monte pendant que le précédent descend, à "
          "puissance constante"},
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md.
+        // EF3 -- the blur, its strength set in the Inspector.
         {"gaussian_blur", "Flou gaussien", Category::VideoEffect, "", "",
          "Floute l’image du plan ; l’intensité se règle dans l’Inspecteur "
          "(Flou)"},
-        // IE4 -- docs/roadmap/INSPECTEUR-2026-11.md.
+        // IE4 -- what the engine already did without a button.
         {"mask", "Masque", Category::VideoEffect, "", "",
          "Découpe l’image du plan dans une forme (ellipse ou rectangle) ; "
          "les pistes du dessous se voient autour"},

@@ -1,4 +1,4 @@
-// PA3 -- docs/roadmap/PARITE-2026-11.md. Who speaks when: the report the
+// PA3 -- who speaks when: the report the
 // script writes read and refused, the cache written and read back, the
 // stretches of speech taken from a transcript's words, the voice of a word,
 // where the three files are looked for, and the whole path through the

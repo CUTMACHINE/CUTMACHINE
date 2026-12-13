@@ -142,12 +142,12 @@ static_assert(AggregateMemberCount<DocumentTrack>::value == 9,
               "DocumentTrack gained a member: describe it or say why not");
 static_assert(AggregateMemberCount<DocumentClip>::value == 28,
               "DocumentClip gained a member: describe it or say why not");
-// R1 -- docs/roadmap/REEL-2026-09.md. What set_clip_framing sets, read back
+// R1 -- what set_clip_framing sets, read back
 // by WriteClipSettings below; a member added here is a compile error until
 // it is written there.
 static_assert(AggregateMemberCount<ClipFraming>::value == 8,
               "ClipFraming gained a member: describe it or say why not");
-// R2 -- docs/roadmap/REEL-2026-09.md. What set_clip_animation sets, read
+// R2 -- what set_clip_animation sets, read
 // back by WriteClipSettings below, spelled exactly as the tool takes it.
 static_assert(AggregateMemberCount<ClipKeyframe>::value == 8,
               "ClipKeyframe gained a member: describe it or say why not");
@@ -156,7 +156,7 @@ static_assert(AggregateMemberCount<ClipParameterAnimation>::value == 2,
               "why not");
 static_assert(AggregateMemberCount<ClipEffect>::value == 3,
               "ClipEffect gained a member: describe it or say why not");
-// R5 -- docs/roadmap/REEL-2026-09.md. The colour a dip goes through is
+// R5 -- the colour a dip goes through is
 // described beside the type, so --describe says which black a film opens on.
 static_assert(AggregateMemberCount<DocumentTransition>::value == 8,
               "DocumentTransition gained a member: describe it or say why not");
@@ -171,8 +171,9 @@ static_assert(AggregateMemberCount<DocumentMarker>::value == 6,
               "DocumentMarker gained a member: describe it or say why not");
 // G7 -- white_balance_kelvin is described beside its source, the neutral of
 // color.temperature for every clip that reads it, and in the library. G3 --
-// color_input in the library, beside the tags it was read from. PL4 --
-// shots as their count, described_shots: search_shots reads them whole.
+// color_input in the library, beside the tags it was read from.
+// PLANS-2026-10 PL4 -- shots as their count, described_shots: search_shots
+// reads them whole.
 // GN3 -- generation in the library, on a media a service made.
 static_assert(AggregateMemberCount<LibraryMedia>::value == 27,
               "LibraryMedia gained a member: describe it or say why not");
@@ -234,13 +235,13 @@ void WriteClipSettings(std::ostringstream& output, const DocumentClip& clip) {
         output << ",\"opacity\":";
         WriteFraction(output, clip.opacity);
     }
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. The blur's sigma in sequence
+    // EF3 -- the blur's sigma in sequence
     // pixels, written only on a blurred clip, as set_clip_blur takes it.
     if (ClipHasBlur(clip)) {
         output << ",\"blur\":";
         WriteFraction(output, clip.blur);
     }
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. The mask, written only on a
+    // PA8 -- the mask, written only on a
     // masked clip, as set_clip_mask takes it.
     if (ClipHasMask(clip)) {
         output << ",\"mask\":{\"shape\":\""
@@ -258,7 +259,7 @@ void WriteClipSettings(std::ostringstream& output, const DocumentClip& clip) {
         output << ",\"inverted\":" << (clip.mask.inverted ? "true" : "false")
                << '}';
     }
-    // R3 -- docs/roadmap/REEL-2026-09.md. Written only when the clip is not
+    // R3 -- written only when the clip is not
     // at 1/1, like every other neutral setting here.
     if (clip.speed.num != clip.speed.den) {
         output << ",\"speed\":";
@@ -282,7 +283,7 @@ void WriteClipSettings(std::ostringstream& output, const DocumentClip& clip) {
         }
         output << ']';
     }
-    // R1 -- docs/roadmap/REEL-2026-09.md. Written only on a framed clip,
+    // R1 -- written only on a framed clip,
     // spelled exactly as set_clip_framing takes it back.
     if (ClipHasFraming(clip)) {
         output << ",\"framing\":{\"mode\":\""
@@ -303,7 +304,7 @@ void WriteClipSettings(std::ostringstream& output, const DocumentClip& clip) {
         WriteFraction(output, clip.framing.crop_bottom);
         output << '}';
     }
-    // R2 -- docs/roadmap/REEL-2026-09.md. Written only on a clip that
+    // R2 -- written only on a clip that
     // carries a key, spelled exactly as set_clip_animation takes it back.
     if (ClipHasAnimation(clip)) {
         output << ",\"animation\":[";
@@ -550,7 +551,7 @@ std::string Describe(const Document& document) {
                    << mcp_json::EscapeJsonString(media.color_input.range)
                    << "\"}";
         }
-        // GN3 -- docs/roadmap/GENERATIF-2026-10.md. Present only on a media
+        // GN3 -- present only on a media
         // a service generated: an agent placing it knows it is no rush.
         if (IsGenerated(media.generation)) {
             const MediaGeneration& generation = media.generation;
@@ -601,7 +602,7 @@ std::string Describe(const Document& document) {
                    << mcp_json::EscapeJsonString(media.bin_id) << "\"";
         output << ",\"in_use\":"
                << (usedMedia.count(media.id) ? "true" : "false");
-        // PL4 -- docs/roadmap/PLANS-2026-10.md. How many stretches of a
+        // PLANS-2026-10 PL4 -- how many stretches of a
         // picture are described: 0 says the rush is still to describe once
         // (describe_shots), before search_shots can find anything in it.
         if (!media.metadata_complete || media.has_video)
@@ -716,7 +717,7 @@ std::string Describe(const Document& document) {
                    << mcp_json::EscapeJsonString(group.active_angle_id) << '"';
         output << '}';
     }
-    // R6 -- docs/roadmap/REEL-2026-09.md. Written only when the sequence
+    // R6 -- written only when the sequence
     // carries one, like every other setting describe shows at its default
     // by omission: an agent that reads no `look_lut` reads a timeline with
     // no look. The three strings are spelled exactly as set_sequence_lut
@@ -819,7 +820,7 @@ int CheckFfmpegCommand(std::string& output) {
         return FailCliCommand(diagnosis.ErrorName(), diagnosis.Detail(), output,
                               1);
     }
-    // DEC32 -- docs/roadmap/PRODUIT-2026-10.md. Found is enough to exit 0,
+    // DEC32 -- found is enough to exit 0,
     // as for `--check-setup`: an FFmpeg without libx265 edits and exports.
     // It used to exit 1 for any missing row, so a script could not tell "no
     // FFmpeg" from "no HEVC". What it lacks stays in the answer, under the
@@ -1285,7 +1286,7 @@ int LockedIngestCommand(const std::string& projectPath,
 
 namespace {
 
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. --export-srt and --export-vtt
+// FC7 -- --export-srt and --export-vtt
 // are one command with two serializers: the same cues, the same report.
 int ExportSubtitleFileCommand(const std::string& projectPath,
                               const std::string& outputPath,
@@ -2056,7 +2057,7 @@ int TranscribeMediaCommand(const std::string& projectPath,
         made[outcome.media_id] = std::move(item);
     }
 
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. A verbatim pass that the speech
+    // ITW9 -- a verbatim pass that the speech
     // envelope flags likely_incomplete is done again without the verbatim
     // prompt, on those media only: on PRJK, four takes in English and
     // Spanish came out of the verbatim pass with 2 to 6 words for 13 to 22 s
@@ -2145,7 +2146,7 @@ int TranscribeMediaCommand(const std::string& projectPath,
         }
     }
 
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. Speech that came out as "..."
+    // ITW9 -- speech that came out as "..."
     // (EllipsisOverSpeech, at least kEllipsisRepairMinSpeechCentis of it) is
     // decoded again with the ellipsis forbidden, by the pass that made the
     // words now standing: verbatim, or plain when no verbatim was asked or
@@ -2478,7 +2479,7 @@ int AnalyzeShotQualityCommand(const std::string& projectPath,
     input = input.lexically_normal();
     const std::filesystem::path reportPath =
         base / ".cutmachine" / "shotquality" / (mediaId + ".json");
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. Ranges are checked here, not
+    // RT3 -- ranges are checked here, not
     // an hour into a batch: each inside the source, none empty.
     for (size_t index = 0; index < ranges.size(); ++index) {
         const ShotQualityRange& range = ranges[index];
@@ -2692,7 +2693,7 @@ int AnalyzeAudioBeatsCommand(const std::string& projectPath,
     return 0;
 }
 
-// PA3 -- docs/roadmap/PARITE-2026-11.md.
+// PA3 -- who speaks when in one rush, from the command line.
 int AnalyzeSpeakersCommand(const std::string& projectPath,
                            const std::string& mediaId, int32_t speakers,
                            std::string& output, const MediaTaskRunner& runner,
@@ -2922,7 +2923,7 @@ int ShotQualityReportCommand(const std::string& projectPath,
     return 0;
 }
 
-// R8 -- docs/roadmap/REEL-2026-09.md. The isolated-frame pass over what the
+// R8 -- the isolated-frame pass over what the
 // active timeline actually reads. One command for both surfaces of the
 // ticket: with `analyze` it decodes the ranges no cache covers and writes
 // them, without it it only reports what the caches already hold. The split
@@ -3020,7 +3021,8 @@ int IsolatedFramesCommand(const std::string& projectPath,
     return 0;
 }
 
-// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md.
+// REFERENCE-2026-11 RF3 -- where a media cuts and how, from the command
+// line.
 int MeasureCutsCommand(const std::string& projectPath,
                        const std::string& mediaId, std::string& output,
                        const MediaTaskRunner& runner, const Project* stored) {
@@ -3191,7 +3193,7 @@ static bool LoadCliTimelineWords(const std::filesystem::path& package,
     return true;
 }
 
-// GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. What check_timeline
+// GF1 to GF5 -- what check_timeline
 // reads beside the document, from the stored project: the words of every
 // source an audio clip plays (the caches list_timeline_words reads over
 // MCP), and a print of every visible shot, rendered as read_frame renders
@@ -3210,7 +3212,7 @@ static bool MeasureCheckContent(const std::string& projectPath,
         content.words = words.clips;
         content.words_measured = true;
         content.unreadable_word_sources = words.unreadable;
-        // RT5 -- docs/roadmap/RETOURS-2026-12.md. The film's last word, its
+        // RT5 -- the film's last word, its
         // window rendered here as --review-cuts renders one.
         if (PolicyReadsSentenceEnd(policy)) {
             const std::filesystem::path projectFile =
@@ -3258,7 +3260,7 @@ static bool MeasureCheckContent(const std::string& projectPath,
         if (!MeasureTimelineShots(document, render, content, error))
             return false;
     }
-    // RT2 -- docs/roadmap/RETOURS-2026-12.md. The caches the cutaways'
+    // RT2 -- the caches the cutaways'
     // steadiness is judged on, as list_stable_windows reads them.
     if (PolicyReadsShotQuality(policy)) {
         const std::filesystem::path cache = package / ".cutmachine";
@@ -3335,7 +3337,7 @@ int CheckTimelineCommand(const std::string& projectPath,
         output = ErrorJson(EditError::ValidationFailed, error);
         return 1;
     }
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without --file, the cartons
+    // RT4 -- without --file, the cartons
     // are measured on the timeline, as the MCP tool measures them.
     if (filePath.empty()) {
         MeasureTimelineCaptions(
@@ -3476,7 +3478,7 @@ int CutSheetCommand(const std::string& projectPath,
                                 output);
 }
 
-// RC1 -- docs/roadmap/RACCORDS-2026-10.md. review_cuts from the command
+// RC1 -- review_cuts from the command
 // line: the same review (CutReview.h), each window rendered here.
 int ReviewCutsCommand(const std::string& projectPath,
                       const std::string& outputPath,
@@ -3502,7 +3504,7 @@ int ReviewCutsCommand(const std::string& projectPath,
     CutReviewRequest request;
     request.frames = frames;
     request.max_bands = maximumBands;
-    // RT1, RT5 -- docs/roadmap/RETOURS-2026-12.md. The words place the
+    // RT1, RT5 -- the words place the
     // film's speech edges; without them the review says why.
     CutReviewWords words;
     std::string wordsError;
@@ -4169,7 +4171,7 @@ int AnalyzeSpeechOnsetCommand(const std::string& projectPath,
     return 0;
 }
 
-// SYNCHRO-2026-10 SY1 -- docs/roadmap/SYNCHRO-2026-10.md. Read only: both
+// SYNCHRO-2026-10 SY1 -- read only: both
 // rushes' sound decoded at 48 kHz, the channel asked of each, lined up by
 // MeasureAudioOffset. Nothing is cached, nothing is written. The drift may
 // reach half a frame of the reference's picture, or of the other's when

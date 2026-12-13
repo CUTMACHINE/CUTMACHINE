@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The cut, the reassembly and the
+// DEC44 -- the cut, the reassembly and the
 // chunk codec of the project archive. The manifest's own codec is in
 // DocumentFormat.cc, beside its table.
 

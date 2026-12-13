@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The menu bar:
+// STRUCTURE-2026-11 ST4 -- the menu bar:
 // its construction, the validation of each item, what each item does, and
 // the keyboard shortcuts a person can rebind (KeyboardShortcuts.h decides
 // the bindings). Moved out of main.mm unchanged.

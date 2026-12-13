@@ -1,6 +1,6 @@
 #pragma once
 
-// DEC15 (GR15) -- docs/roadmap/GRADE-RESOLVE-2026-10.md. A Resolve
+// DEC15 (GR15) -- a Resolve
 // Project.db reduced to the tables and columns ReadResolveDatabaseTimelines
 // reads, with the names and column types Resolve 21 gives them, written by
 // the test that needs it. No row comes from a client's project; the grade

@@ -1,4 +1,4 @@
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The roto (PersonMatte.h):
+// PA15 -- the roto (PersonMatte.h):
 //
 //   - the matte's file: written, read back frame by frame, an index past
 //     the end clamped, a file cut short refused, nothing left half-written;

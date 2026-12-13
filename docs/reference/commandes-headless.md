@@ -222,7 +222,21 @@ captions and the session in full, plus what the `monter-une-itw` procedure
 cites and what a film needs around it; `reel` serves clip settings, pictures,
 sound, generation, motion clips and the session in full, plus what
 `monter-un-reel` cites. Each serves a little more than half of the catalogue:
-the gain is smaller than for `motion`. Relayed to the window, which serves
+the gain is smaller than for `motion`. `slim` (H9,
+HEADLESS-2026-10) serves what edits a
+project prepared elsewhere without reading a picture or a sound: the edit,
+sequence and session domains in full, plus timelines, word cuts on the
+stored transcripts and speech onsets, caption text and styles, clip
+settings, the stored shot and sound analyses, motion compositions as
+documents and the exchange formats (EDL, FCPXML, OTIO, Resolve XML); 153
+tools. It leaves out whatever decodes media, renders, measures text or
+talks to another application. It is the default of the slim engine, a
+build of [`headless/`](../../headless/README.md) without FFmpeg or
+whisper.cpp; there, `--tools` and `--mcp-serve` without `--profile` serve
+it. An executable that lacks something says so at the top of `--help`:
+the slim engine ingests and transcribes nothing, and without a motion
+renderer (the slim engine, the build without a window) the Motion
+commands are marked refused. Relayed to the window, which serves
 the whole catalogue, the stdio server itself answers `initialize`,
 `tools/list` and calls outside the profile. An unknown name, or the option
 with no value, stops startup (`ValidationFailed`, with the possible names).
@@ -316,25 +330,52 @@ in and the out". Interface state, read-only; a server with no window refuses
 it with `UnsupportedOperation` (AX5, D5).
 
 While a call runs, the stdio server keeps reading its standard input (issue
-#423). A `notifications/cancelled` that names the call is applied at once:
-`check_timeline` and `check_caption_legibility` stop, the FFmpeg of their
-render included, and the call is not answered, as the protocol asks; a call
-still waiting its turn that the client cancelled is never run. A tool that
-does not read the cancellation runs to its end, unanswered, and the calls
-behind it wait for it. A queued cancellation is kept until its message is
-handled, however many other calls are cancelled in the meantime. A
-cancellation naming an unknown or completed request leaves no state that
-could cancel a later request with the same ID.
-The relay writes a request before forwarding its cancellation to the app;
-when cancelled before that write, the request is not forwarded.
+#423). A `notifications/cancelled` that names the call is applied at once,
+and the call is not answered, as the protocol asks; a call still waiting its
+turn that the client cancelled is never run. A queued cancellation is kept
+until its message is handled, however many other calls are cancelled in the
+meantime. A cancellation naming an unknown or completed request leaves no
+state that could cancel a later request with the same ID. The relay writes a
+request before forwarding its cancellation to the app; when cancelled before
+that write, the request is not forwarded.
 
-With a `progressToken` in `params._meta`, these two checks send
-`notifications/progress`: `progress` out of a `total` of 1, and
-the measure that runs in `message` (`cartons: frames 28/80 rendered`).
+What the cancellation stops is the media work the call waits on, and a
+`get_task` wait:
+
+- exports (`export_timeline`, `export_timelines`) and motion renders
+  (`render_motion_video`): FFmpeg is stopped and the partial file removed;
+- transcriptions (Whisper stops a few seconds later, as when the task bar
+  cancels it) and word alignments;
+- the analyses that decode rushes (shot quality, isolated frames, speech
+  onsets, beats, speakers, ducking, audio offsets, cut measures, person
+  mattes) and voice-overs;
+- `check_timeline` and `check_caption_legibility`, the FFmpeg of their
+  render included.
+
+Any other work runs to its end, unanswered, and the calls behind it wait for
+it. With a `progressToken` in `params._meta`, the same media work sends
+`notifications/progress`: `progress` out of a `total` of 1, and what runs in
+`message` (`frames 120/250 of <path>`, `cartons: frames 28/80 rendered`).
+Progress only increases, as the protocol requires, and stays below 1, the
+answer's.
+
 Relayed to the window, both go through: the cancellation reaches the call the
-window runs, and the window's progress reaches the client. Over HTTP neither
-applies; a call asked with `async: true` is followed with `get_task` and
-stopped with `cancel_task` on any transport.
+window runs (a transcription it runs on its task manager is cancelled there,
+as from the task bar), and the window's progress reaches the client. Over
+HTTP neither applies. A call asked with `async: true` is followed with
+`get_task` and stopped with `cancel_task` on any transport.
+
+Progress is also what keeps a long call alive. Claude Code sends a
+`progressToken`, and gives up on a call that sends neither its answer nor a
+progress for 30 minutes -- without cancelling it, so the server goes on with
+that call and the calls behind it wait. So a report that does not move the
+fraction (the same frame count again, the next rush of a call that
+transcribes several) is still sent every 10 seconds, a millionth above the
+last; a transcription reports during Whisper's pass. A call whose work
+reports nothing -- a tool that runs no media work, or one that hangs -- is
+still abandoned, and a total timeout set on the client (`MCP_TOOL_TIMEOUT`)
+counts whatever progress arrives: a call expected to last is asked with
+`async: true`.
 
 `capture_editor_window` shows the same window as an image (VQA5): the app
 draws it itself, off screen, with the title bar, the panels, Source, Record

@@ -1,4 +1,4 @@
-// GENERATIF-2026-10 -- docs/roadmap/GENERATIF-2026-10.md. Paid generation
+// GENERATIF-2026-10 -- paid generation
 // against a fake fal.ai: no request leaves the process, and no key is real.
 //
 //   - the extension canvas (GN4): exact aspect, centred, the model's bounds;
@@ -607,7 +607,7 @@ int main() {
                   error == EditError::UnknownMedia,
               "an unknown media is refused");
 
-        // DEC36 -- docs/roadmap/GENERATIF-2026-10.md. A provenance is
+        // DEC36 -- a provenance is
         // erased by undo only: an edit that clears it or replaces it is
         // refused, and leaves the document and the journal as they were.
         const size_t entries = log.AppliedCount();
@@ -884,7 +884,7 @@ int main() {
         fs::remove_all(root, ignored);
     });
 
-    // PA12 -- docs/roadmap/PARITE-2026-11.md. The creative kinds, through
+    // PA12 -- the creative kinds, through
     // the catalog, against the fake fal.ai: what each proposal would send,
     // what needs the filmed person's consent, what enters the library.
     Test("PA12: the creative kinds, proposed then generated", [] {
@@ -1199,7 +1199,7 @@ int main() {
         fs::remove_all(root, ignored);
     });
 
-    // PA14 -- docs/roadmap/PARITE-2026-11.md. A shot edited by words and
+    // PA14 -- a shot edited by words and
     // reference pictures (fal.ai's Kling 4.0 edit), through the catalog,
     // against the fake fal.ai: what the proposal says and will cost, the
     // model's bounds said before anything leaves, the consent, the film.
@@ -1572,7 +1572,7 @@ int main() {
         fs::remove_all(root, ignored);
     });
 
-    // DEC2 -- docs/roadmap/GENERATIF-2026-10.md. What generation never does
+    // DEC2 -- what generation never does
     // is said where an agent reads it before spending: the engine checks
     // none of it, so a rewrite of these descriptions must not lose it.
     Test("DEC2: the descriptions say what generation never does", [] {

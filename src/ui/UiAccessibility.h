@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. What VoiceOver reads of the
+// PRD27 -- what VoiceOver reads of the
 // three views AppKit does not draw. The timeline and the two monitors are
 // Metal surfaces (AGENTS.md, "les quatre faits"): to VoiceOver they were
 // three silent rectangles. Each now says what it is, and the timeline what it

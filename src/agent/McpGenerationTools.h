@@ -1,6 +1,6 @@
 #pragma once
 
-// GENERATIF-2026-10 GN2 -- docs/roadmap/GENERATIF-2026-10.md. The two tools
+// GENERATIF-2026-10 GN2 -- the two tools
 // of paid generation: propose_generation, which spends nothing and says what
 // would be sent, to which model, at what announced cost; generate_media,
 // which spends, and only on a proposal of this session that the person

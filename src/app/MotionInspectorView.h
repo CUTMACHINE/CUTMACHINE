@@ -1,6 +1,6 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM5 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM5.
 // AppKit-only. The Inspector of the node selected on the Record monitor:
 // one row per MotionField (MotionCanvas.h) -- the value at the frame shown,
 // a key toggle at that frame, the curve of a keyed property, a spring's
@@ -62,7 +62,7 @@
 
 @property(nonatomic, weak, nullable) id<CMMotionInspectorViewDelegate> delegate;
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. The composition's layers
+// MA6 -- the composition's layers
 // first, named and opened as MotionOutlineShown says (`shown`, indices into
 // `outline`), the selected one marked; then the selected node's fields.
 - (void)showTitle:(NSString* _Nonnull)title

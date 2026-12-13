@@ -581,13 +581,13 @@ private:
         return value;
     }
 
-    // Transcript cache escapes -- docs/roadmap/DONNEES-2026-10.md (a native
-    // defect noted during OR3). The engine writes words as UTF-8 and escapes
-    // only control characters, but a cache rewritten by another tool may
-    // carry every accent as `\u00e9` (Python's json.dumps does by default)
-    // and a character outside the BMP as a surrogate pair. Keeping the low
-    // seven bits read « Société » as « Sociiti » without an error; a lone
-    // surrogate is refused rather than written as invalid UTF-8.
+    // Transcript cache escapes (a native defect noted during OR3). The engine
+    // writes words as UTF-8 and escapes only control characters, but a cache
+    // rewritten by another tool may carry every accent as `\u00e9` (Python's
+    // json.dumps does by default) and a character outside the BMP as a
+    // surrogate pair. Keeping the low seven bits read « Société » as
+    // « Sociiti » without an error; a lone surrogate is refused rather than
+    // written as invalid UTF-8.
     uint32_t UnicodeEscape() {
         uint32_t codePoint = Hex4();
         if (codePoint >= 0xDC00 && codePoint <= 0xDFFF) {
@@ -695,7 +695,7 @@ namespace {
 // verbatim path's per-window prompt seeding below is unaffected for the same
 // reason -- it was always per call, never per context.
 //
-// ITW9 -- docs/roadmap/ITW-2026-09.md. What did leak is the decoding state.
+// ITW9 -- what did leak is the decoding state.
 // A window that fails its thresholds is decoded again at a higher
 // temperature, by sampling, and whisper.cpp seeds the random generator of
 // its first decoder once per state, not once per call: on one shared state,
@@ -779,6 +779,21 @@ bool TranscribeSamplesWithModel(whisper_context* ctx,
         return static_cast<MediaTaskContext*>(data)->Cancelled();
     };
     params.abort_callback_user_data = &context;
+    // #423 -- the same single call also says how far it went (whisper.cpp
+    // reports every few percent): the task's progress, and the MCP
+    // client's, move during the minutes it takes, rather than standing at
+    // "Transcription" until it returns -- a client hearing nothing for 30
+    // minutes gives up on the call. A verbatim pass reports per window
+    // below.
+    if (!settings.verbatim) {
+        params.progress_callback = [](whisper_context*, whisper_state*,
+                                      int progress, void* data) {
+            static_cast<MediaTaskContext*>(data)->SetProgress(
+                0.5 + 0.5 * static_cast<double>(progress) / 100.0,
+                "Transcription");
+        };
+        params.progress_callback_user_data = &context;
+    }
     if (!ConfigureWhisperDecodingProfile(settings.decoding_profile, ctx, params,
                                          error))
         return false;

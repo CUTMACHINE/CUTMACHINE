@@ -95,6 +95,71 @@ jobs:
           retention-days: 7
 
   # -----------------------------------------------------------------------
+  # Le moteur fin (HEADLESS-2026-10 H9) : sans les bibliothèques de FFmpeg
+  # ni whisper.cpp, lié en statique, il ne sert que le profil « slim ». Ses
+  # en-têtes de FFmpeg viennent des paquets -dev ; OpenColorIO compile ses
+  # propres dépendances (ALL) pour qu'elles soient des archives. L'artefact
+  # est l'exécutable lui-même, à copier tel quel dans un bac à sable.
+  # -----------------------------------------------------------------------
+  slim-linux:
+    name: Moteur fin (Linux, statique)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1G
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup dependencies (apt)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build clang ccache pkg-config \
+            libavformat-dev libavcodec-dev libavutil-dev \
+            libswresample-dev libswscale-dev libsqlite3-dev libssl-dev
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-slim-linux-${{ github.sha }}
+          restore-keys: |
+            ccache-slim-linux-
+
+      - name: Configure CMake
+        run: |
+          cmake -S headless -B build-slim -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCUTMACHINE_SLIM=ON \
+            -DBUILD_TESTING=ON
+
+      - name: Build
+        run: |
+          cmake --build build-slim --target cutmachine --parallel $(nproc)
+          ccache --show-stats
+          strip build-slim/cutmachine
+          ls -l build-slim/cutmachine
+          file build-slim/cutmachine
+
+      - name: Run CTest
+        run: |
+          ctest --test-dir build-slim -L slim --output-on-failure
+
+      - name: Upload the slim engine
+        uses: actions/upload-artifact@v7
+        with:
+          name: cutmachine-slim-linux-x86_64
+          path: build-slim/cutmachine
+          retention-days: 30
+
+  # -----------------------------------------------------------------------
   # Résumé de statut -- ce job est la "required status check" à configurer
   # dans les branch protection rules de GitHub.
   # Avantage : un seul check à surveiller, même si les jobs évoluent.
@@ -105,7 +170,7 @@ jobs:
   # -----------------------------------------------------------------------
   all-tests-passed:
     name: All tests passed
-    needs: [headless-linux]
+    needs: [headless-linux, slim-linux]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -119,6 +184,7 @@ jobs:
             fi
           }
           check headless-linux "${{ needs.headless-linux.result }}"
+          check slim-linux "${{ needs.slim-linux.result }}"
           if [[ "$failed" -ne 0 ]]; then
             exit 1
           fi

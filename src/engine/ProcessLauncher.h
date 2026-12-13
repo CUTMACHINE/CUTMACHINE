@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD1 -- docs/roadmap/PRODUIT-2026-10.md. The one place the engine starts
+// PRD1 -- the one place the engine starts
 // another program.
 //
 // Twelve files each carried their own copy of the same posix_spawnp launch:
@@ -47,7 +47,7 @@ struct Request {
     std::vector<std::string> arguments;
     Stream standard_output = Stream::kInherit;
     Stream standard_error = Stream::kInherit;
-    // FI10 -- docs/roadmap/FIABILITE-2026-10.md. Batch scripts such as
+    // FI10 -- batch scripts such as
     // MFA must not read from the application's terminal.
     bool discard_input = false;
     // The most one read takes from either pipe, so the most `on_output`
@@ -111,7 +111,7 @@ struct Result {
 // waited for. Blocks the calling thread for the whole run.
 Result Run(const Request& request);
 
-// DEC39 -- docs/roadmap/PHASES-2026-08.md. Starts the program and returns
+// DEC39 -- starts the program and returns
 // at once, never waiting for it: for a caller about to exit that leaves a
 // program running after it, the editor reopening on another project. The
 // child leads its own process group, so neither SignalRunningGroups nor a
@@ -124,7 +124,7 @@ Result Run(const Request& request);
 // lives on would leave it a zombie when it ends.
 Result StartDetached(const std::vector<std::string>& arguments);
 
-// FI9 -- docs/roadmap/FIABILITE-2026-10.md. Each child leads its own process
+// FI9 -- each child leads its own process
 // group, so the Ctrl-C a terminal sends to the engine's group no longer
 // reaches it: a stopped command left its encoder running. This passes
 // `signalNumber` to every group a Run() has started and not yet waited for.

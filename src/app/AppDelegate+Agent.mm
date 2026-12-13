@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The agent from
+// STRUCTURE-2026-11 ST4 -- the agent from
 // the window: its floating window and toggle, the endpoint an outside agent
 // reaches the open project through (AX-2026-09 AX1), and the journal of
 // what it did, with its marks (PRD25, AgentJournal.h). Moved out of main.mm
@@ -12,7 +12,7 @@ static ui::agent_window::Rect CMAgentRect(NSRect rect) {
 
 @implementation AppDelegate (Agent)
 
-// ON3 -- docs/roadmap/ONGLETS-2026-10.md. The Agent's own window, floating
+// ON3 -- the Agent's own window, floating
 // over the editor (AgentWindow.h), where it was the right dock's second tab:
 // shown and hidden from any page by the bar's toggle, the Affichage menu or
 // its key, and opened where it was left. A palette: it hides with the
@@ -183,7 +183,7 @@ static ui::agent_window::Rect CMAgentRect(NSRect rect) {
     return YES;
 }
 
-// AX1 -- docs/roadmap/AX-2026-09.md. The MCP server Claude Code starts from
+// AX1 -- the MCP server Claude Code starts from
 // `.mcp.json` relays to this endpoint when it is asked to open this project
 // (McpEndpoint.h): the agent edits the document on screen, through the
 // chat panel's live backend, one journal, one Undo. Announced in the
@@ -201,7 +201,7 @@ static ui::agent_window::Rect CMAgentRect(NSRect rect) {
     }
     self.agentEndpointBackend = new MainThreadBackend(*self.chatBackend);
     McpEndpoint* endpoint = new McpEndpoint(*self.agentEndpointBackend);
-    // DEC10 -- docs/roadmap/AX-2026-09.md (AX7). The relayed agent's tasks
+    // DEC10 (AX7) -- the relayed agent's tasks
     // (exports, analyses asked with `async: true`) run on the editor's
     // manager: the task bar shows them and cancels them, as it does
     // ingest_media. The manager outlives the endpoint, which is abandoned,
@@ -235,7 +235,7 @@ static ui::agent_window::Rect CMAgentRect(NSRect rect) {
             self.infoLabel.stringValue = @"Agent déconnecté";
             break;
         case McpEndpoint::Event::Kind::ToolCall:
-            // D1 -- docs/roadmap/DIALOGUE-2026-10.md. The relay opens its
+            // D1 -- the relay opens its
             // connection with the agent's open_project, answered within the
             // same instant: written « Agent : open_project », it replaced
             // « Agent connecté au projet » before anyone could read it.
@@ -248,7 +248,7 @@ static ui::agent_window::Rect CMAgentRect(NSRect rect) {
                                  event.ok ? @"" : @" (refusé)"];
             break;
     }
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The status line keeps
+    // PRD25 (D3) -- the status line keeps
     // the last call; the journal keeps what the agent did (AgentJournal.h),
     // in the Agent panel whether it is shown or not, and the timeline marks
     // the clips its last call touched.

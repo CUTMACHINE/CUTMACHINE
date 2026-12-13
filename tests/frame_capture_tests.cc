@@ -98,7 +98,7 @@ int main() {
               transformed.size() > 512 && transformed != jpeg,
           "a managed frame goes through the display transform: " + error);
 
-    // R1 -- docs/roadmap/REEL-2026-09.md. read_frame of a framed clip shows
+    // R1 -- read_frame of a framed clip shows
     // what the sequence shows, not the whole rush: the agent that reframed
     // a shot has to look at the composed picture (IA4). Here through the
     // same path the two backends take, ApplyClipFramingToCapture.
@@ -159,7 +159,7 @@ int main() {
                   !untouched.framed,
               "and so is a clip that frames nothing: " + error);
 
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred clip is composed
+        // EF3 -- a blurred clip is composed
         // into the sequence's frame as a framed one is, its blur carried
         // into that frame's pixels and drawn before the frame is laid
         // around the picture.
@@ -185,7 +185,7 @@ int main() {
               "FFmpeg draws the blur, and the frame is not the sharp one: " +
                   error);
 
-        // PA8 -- docs/roadmap/PARITE-2026-11.md. A masked clip is composed as a
+        // PA8 -- a masked clip is composed as a
         // framed one, its mask put on the picture; what it cuts out is black.
         {
             Document masked = document;

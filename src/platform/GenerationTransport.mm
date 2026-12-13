@@ -1,4 +1,4 @@
-// GENERATIF-2026-10 GN1 -- docs/roadmap/GENERATIF-2026-10.md. The macOS
+// GENERATIF-2026-10 GN1 -- the macOS
 // half of paid generation (Generation.h): an HTTPS request through
 // NSURLSession, and the fal.ai key read from the Keychain.
 //

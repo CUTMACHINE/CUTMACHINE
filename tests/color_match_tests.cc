@@ -1,4 +1,4 @@
-// G2 -- docs/roadmap/GRADE-2026-09.md. The match itself: the closed-form
+// G2 -- the match itself: the closed-form
 // guess on grading-space values whose difference is known by hand, the
 // knobs it sets in the clip's own stages, and the refinement on a model of
 // a display whose answer is known.

@@ -75,7 +75,7 @@ struct EditPlan {
     // The members as applied on the copy, in order. Applied as one journal
     // entry, so one Undo reverts the whole plan.
     BatchOperation batch;
-    // MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. Why each step's members were
+    // MOTIF2 -- why each step's members were
     // made, as its step's motif or its rule gave it, placed on the batch's
     // members: the journal entry the plan becomes carries them.
     std::vector<EntryMotif> motifs;

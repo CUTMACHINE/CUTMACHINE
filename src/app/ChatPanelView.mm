@@ -41,7 +41,7 @@ namespace {
 NSString* const kAiModelDefaultsKey = @"AiEngine.Model.v1";
 NSString* const kAiBaseUrlDefaultsKey = @"AiEngine.BaseUrl.v1";
 NSString* const kAiProviderDefaultsKey = @"AiEngine.Provider.v1";
-// ACP3 -- docs/roadmap/ACP-2026-09.md. The provider value that selects an
+// ACP3 -- the provider value that selects an
 // external coding agent, and the command that starts it (an empty one is
 // ai_engine::kDefaultAcpCommand, pinned since PRD22).
 NSString* const kAiProviderAcp = @"acp";
@@ -465,7 +465,7 @@ std::string CMUtf8(NSString* text) { return text.UTF8String ?: ""; }
     return _removeKey.enabled && _removeKey.state == NSControlStateValueOn;
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The window's form panel in
+// PRD26 -- the window's form panel in
 // place of an alert; the panel takes the form out of any earlier one.
 - (CMFormPanel*)makePanel {
     CMFormPanel* panel = [[CMFormPanel alloc]
@@ -650,7 +650,7 @@ std::string CMUtf8(NSString* text) { return text.UTF8String ?: ""; }
     [self cmLayoutForSize:self.bounds.size];
 }
 
-// ACP3 -- docs/roadmap/ACP-2026-09.md. The agent is only described here; its
+// ACP3 -- the agent is only described here; its
 // process starts with the first instruction, so an open panel costs nothing.
 - (void)cmConfigureAcpAgent {
     _session.reset();
@@ -1085,7 +1085,7 @@ std::string CMUtf8(NSString* text) { return text.UTF8String ?: ""; }
                                                 context:context];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. On the window's form panel, a
+// PRD26 -- on the window's form panel, a
 // sheet. The URL's form and the key's way into the Keychain are checked
 // before it closes: refused, the panel stays open on what was typed and
 // says why, where a second alert reopened the form.

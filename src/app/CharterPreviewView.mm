@@ -1,4 +1,4 @@
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. One frame of the Charte panel's
+// CH6 -- one frame of the Charte panel's
 // preview, drawn (CharterPreviewView.h). Every colour is a token of
 // UiTheme.h or a colour the charter names; the outlines are drawn here, in
 // AppKit, over the pictures, as the motion canvas draws REM5's over Record.

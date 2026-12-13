@@ -1,4 +1,4 @@
-// DEC39 -- docs/roadmap/PHASES-2026-08.md. What « Fichier › Ouvrir un
+// DEC39 -- what « Fichier › Ouvrir un
 // projet… » and « Nouveau projet… » decide before the editor reopens on
 // another project: which project file a choice names, whether it is the one
 // open, whether it can be opened -- readable, not held elsewhere -- whether

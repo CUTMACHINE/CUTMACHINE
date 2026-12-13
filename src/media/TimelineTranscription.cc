@@ -317,7 +317,7 @@ bool BuildTimelineAudioPlan(const Document& document,
         arguments.push_back(
             Decimal(input.clip->source_in.sub(input.edges.lead)));
         arguments.push_back("-t");
-        // R3 -- docs/roadmap/REEL-2026-09.md. IA1's rule is that this
+        // R3 -- IA1's rule is that this
         // decode hears what the export writes, so it reads the same source
         // span and stretches it the same way (Export.cc).
         arguments.push_back(Decimal(sourceSpan(input)));

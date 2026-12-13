@@ -1,4 +1,4 @@
-// G1 -- docs/roadmap/GRADE-2026-09.md. The measure itself, on pictures
+// G1 -- the measure itself, on pictures
 // whose numbers are known by hand: no FFmpeg, no file.
 #include "ColorMeasure.h"
 

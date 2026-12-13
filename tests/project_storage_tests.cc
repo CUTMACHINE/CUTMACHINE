@@ -321,7 +321,7 @@ void CheckMotionDefinitionValuesMove(const std::filesystem::path& root) {
           "two props naming the same file share its copy");
 }
 
-// FI12, undo in a collected copy -- docs/roadmap/FIABILITE-2026-10.md. The
+// FI12, undo in a collected copy -- the
 // journals were copied as they were: undoing then redoing a motion edit in
 // the copy brought back the source's path, and so did redoing a rush relink.
 // History here: a clip's logo changed from A to B, an image node's literal
@@ -1000,7 +1000,7 @@ int main() {
                                      error),
           "the pristine fixture is restored for the checks below: " + error);
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. A timeline's look LUT is part of
+    // R6 -- a timeline's look LUT is part of
     // the package, like its media: a collection that left it behind would
     // hand over a project that refuses to render rather than one that
     // renders the film ungraded -- still not the film that was collected.
@@ -1042,7 +1042,7 @@ int main() {
                                 lookedDestination.string(), readBack, error) &&
                 readBack.samples.size == 2,
             "the look reads back from the copy at its new path: " + error);
-        // FI13 -- docs/roadmap/FIABILITE-2026-10.md. Its filename is a
+        // FI13 -- its filename is a
         // promise about its bytes, not proof that they are still there.
         const fs::path storedCube = fs::path(sourceProject).parent_path() /
                                     LookLutPackagePath(laid.digest);

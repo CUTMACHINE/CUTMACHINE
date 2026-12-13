@@ -1,4 +1,4 @@
-// G4 -- docs/roadmap/GRADE-2026-09.md. The CDL, held to OpenColorIO's own
+// G4 -- the CDL, held to OpenColorIO's own
 // processor: the stages a CDL becomes render what OpenColorIO's no-clamp CDL
 // renders, negative values and values above 1 included; a stack folds into
 // a CDL that renders what the stack renders; files go out and come back.
@@ -178,7 +178,7 @@ int main() {
               Gap(bentCdl, Resolved(bent)) < 1e-4,
           "an exposure, a wheel with its gamma, then a saturation fold: " +
               error);
-    // GR2 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The offset wheel keeps
+    // GR2 -- the offset wheel keeps
     // the stage one CDL: slope K - L, offset L + O, power 1/G.
     {
         const std::vector<ClipEffect> printer = {
@@ -243,7 +243,7 @@ int main() {
             "color.wheels", "a per-channel gain after saturation is refused");
     refused({Stage("color.contrast", {{"amount", {-2, 1}}})}, "negative slope",
             "a contrast below -1 is a negative slope");
-    // GR6 -- docs/roadmap/GRADE-RESOLVE-2026-10.md.
+    // GR6 -- a hue rotation, which no CDL can say.
     refused({Stage("color.hue", {{"degrees", {30, 1}}})}, "color.hue",
             "a hue rotation mixes the channels: no CDL form");
     // GR8.

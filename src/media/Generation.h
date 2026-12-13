@@ -1,6 +1,6 @@
 #pragma once
 
-// GENERATIF-2026-10 -- docs/roadmap/GENERATIF-2026-10.md. Media the engine
+// GENERATIF-2026-10 -- media the engine
 // asks a paid service to make: at first one kind, the extension of a picture
 // to another aspect ratio (expand_image, GN4), on fal.ai with the person's
 // own key.
@@ -137,7 +137,7 @@ struct GenerationKind {
     bool acts_on_filmed_person = false;
 };
 
-// PA12 -- docs/roadmap/PARITE-2026-11.md. The creative kinds, beside
+// PA12 -- the creative kinds, beside
 // expand_image: a shot or a picture made from words (stock_video,
 // stock_image), a synthetic presenter speaking a sound (avatar), a filmed
 // person's lips moved to another sound (lipsync), a film's voices put in

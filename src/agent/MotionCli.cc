@@ -183,7 +183,7 @@ bool EvaluateFrame(const MotionComposition& composition,
                    const std::string& variant, const std::string& format,
                    const mcp_json::Value& props, int64_t frame,
                    const std::string& mediaDirectory, const MotionReach& reach,
-                   std::unique_ptr<MotionCoreTextMeasurer>& measurer,
+                   std::unique_ptr<PortableTextMeasurer>& measurer,
                    MotionFrame& output, MotionError& error) {
     MotionComposition resolved;
     mcp_json::Value merged;
@@ -191,7 +191,7 @@ bool EvaluateFrame(const MotionComposition& composition,
                               merged, error)) {
         return false;
     }
-    measurer = std::make_unique<MotionCoreTextMeasurer>(mediaDirectory);
+    measurer = std::make_unique<PortableTextMeasurer>(mediaDirectory);
     measurer->SetMediaPaths(reach.media_paths);
     return EvaluateMotionFrame(resolved, merged, frame, *measurer,
                                reach.Context(), output, error);
@@ -238,7 +238,7 @@ bool LoadComposition(const std::string& path, const std::string& compositionId,
 // M4 -- what a motion clip shows at a frame of its timeline, at the
 // sequence's rate: the frame Timeline resolves and the export renders.
 bool EvaluateClip(const Request& request,
-                  std::unique_ptr<MotionCoreTextMeasurer>& measurer,
+                  std::unique_ptr<PortableTextMeasurer>& measurer,
                   MotionFrame& frame, MotionError& error) {
     // ParseRequest has refused a clip given with a composition or props.
     Project project;
@@ -278,7 +278,7 @@ bool EvaluateClip(const Request& request,
 }
 
 bool Evaluate(const Request& request,
-              std::unique_ptr<MotionCoreTextMeasurer>& measurer,
+              std::unique_ptr<PortableTextMeasurer>& measurer,
               MotionFrame& frame, MotionError& error) {
     if (!request.clip_id.empty()) {
         return RegisterFonts(request.font_directories, error) &&
@@ -319,7 +319,7 @@ bool RenderFrameImage(const MotionFrameRequest& request,
         error = {"InvalidValue", "composition", "no composition to render"};
         return false;
     }
-    std::unique_ptr<MotionCoreTextMeasurer> measurer;
+    std::unique_ptr<PortableTextMeasurer> measurer;
     MotionFrame frame;
     MotionRaster raster;
     if (!RegisterFonts(request.font_directories, error) ||
@@ -352,7 +352,7 @@ int DescribeMotionFrameCommand(const std::vector<std::string>& arguments,
                       false, request, error)) {
         return FailUsage(error, output);
     }
-    std::unique_ptr<MotionCoreTextMeasurer> measurer;
+    std::unique_ptr<PortableTextMeasurer> measurer;
     MotionFrame frame;
     if (!Evaluate(request, measurer, frame, error)) {
         return Fail(error, output);
@@ -369,7 +369,7 @@ int RenderMotionFrameCommand(const std::vector<std::string>& arguments,
                       true, request, error)) {
         return FailUsage(error, output);
     }
-    std::unique_ptr<MotionCoreTextMeasurer> measurer;
+    std::unique_ptr<PortableTextMeasurer> measurer;
     MotionFrame frame;
     MotionRaster raster;
     if (!Evaluate(request, measurer, frame, error) ||
@@ -506,7 +506,7 @@ int DescribeCompositionsCommand(const std::vector<std::string>& arguments,
 namespace {
 
 // MA1 -- the describer the executable installs (MotionAfterExport.h): the
-// fonts registered, text measured by Core Text, images and instances
+// fonts registered, text measured as it is drawn, images and instances
 // reached through the project.
 bool DescribeMotionForAfter(const MotionAfterRequest& request,
                             mcp_json::Value& description,
@@ -519,7 +519,7 @@ bool DescribeMotionForAfter(const MotionAfterRequest& request,
     if (!RegisterFonts(request.font_directories, error)) {
         return false;
     }
-    MotionCoreTextMeasurer measurer(request.options.media_directory);
+    PortableTextMeasurer measurer(request.options.media_directory);
     measurer.SetMediaPaths(request.reach.media_paths);
     // MA11 -- a video or an audio node naming a project media by ULID.
     MotionAfterExportOptions options = request.options;
@@ -529,7 +529,7 @@ bool DescribeMotionForAfter(const MotionAfterRequest& request,
                                report, error);
 }
 
-// FI15 -- docs/roadmap/FIABILITE-2026-10.md. An output naming the file the
+// FI15 -- an output naming the file the
 // command reads: written over it, a composition -- or a whole project --
 // became what was derived from it, and the command answered ok.
 bool RefuseOutputOverSource(const std::string& source,
@@ -658,8 +658,9 @@ int ExportMotionAfterCommand(const std::vector<std::string>& arguments,
     return 0;
 }
 
-// MA6 -- the pass with Core Text, installed for the surfaces of the model.
-bool HumanizeWithCoreText(const MotionHumanizeRequest& request,
+// MA6 -- the pass with the engine's measurer, installed for the surfaces of
+// the model.
+bool HumanizeWithMeasurer(const MotionHumanizeRequest& request,
                           mcp_json::Value& output, MotionHumanizeReport& report,
                           MotionError& error) {
     if (request.definition == nullptr ||
@@ -669,14 +670,14 @@ bool HumanizeWithCoreText(const MotionHumanizeRequest& request,
         }
         return false;
     }
-    MotionCoreTextMeasurer measurer(request.media_directory);
+    PortableTextMeasurer measurer(request.media_directory);
     measurer.SetMediaPaths(request.reach.media_paths);
     return HumanizeMotionDefinition(*request.definition, measurer,
                                     request.reach.Context(), output, report,
                                     error);
 }
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. A composition rewritten at
+// MA6 -- a composition rewritten at
 // a human's level (MotionHumanize.h) and proved before it is written: every
 // frame of both rendered, refused when one differs. From a project the
 // definition keeps its identities; it enters the project as an
@@ -738,7 +739,7 @@ int HumanizeMotionCommand(const std::vector<std::string>& arguments,
     MotionHumanizeReport report;
     MotionComposition before;
     MotionComposition after;
-    if (!HumanizeWithCoreText(request, humanized, report, error) ||
+    if (!HumanizeWithMeasurer(request, humanized, report, error) ||
         !ParseMotionComposition(definition, before, error) ||
         !ParseMotionComposition(humanized, after, error)) {
         return Fail(error, output);
@@ -783,9 +784,9 @@ int HumanizeMotionCommand(const std::vector<std::string>& arguments,
 
 // AX-2026-09 AX6 -- the font lister of the model's surfaces (FontCatalog.h):
 // the directories registered first, as a render registers them.
-bool ListFontsWithCoreText(const std::vector<std::string>& directories,
-                           std::vector<std::string>& families,
-                           MotionError& error) {
+bool ListFontsOfProcess(const std::vector<std::string>& directories,
+                        std::vector<std::string>& families,
+                        MotionError& error) {
     return RegisterFonts(directories, error) &&
            ListMotionFontFamilies(families, error);
 }
@@ -815,7 +816,7 @@ int ListFontsCommand(const std::vector<std::string>& arguments,
     }
     MotionError error;
     std::vector<std::string> families;
-    if (!ListFontsWithCoreText(fonts, families, error)) {
+    if (!ListFontsOfProcess(fonts, families, error)) {
         return Fail(error, output);
     }
     const mcp_json::Value listing = FontCatalogJson(
@@ -829,10 +830,11 @@ int ListFontsCommand(const std::vector<std::string>& arguments,
     return 0;
 }
 
-// MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The importer of
-// import_after_comp and --import-after-comp: Core Text measures each text to
-// set it on its baseline, and resolves After's PostScript names.
-bool ImportAfterWithCoreText(const MotionAfterImportRequest& request,
+// MB7 -- the importer of
+// import_after_comp and --import-after-comp: the measurer measures each text
+// to set it on its baseline, and the font index resolves After's PostScript
+// names.
+bool ImportAfterWithMeasurer(const MotionAfterImportRequest& request,
                              mcp_json::Value& definition,
                              MotionAfterImportReport& report,
                              MotionError& error) {
@@ -843,7 +845,7 @@ bool ImportAfterWithCoreText(const MotionAfterImportRequest& request,
     if (!RegisterFonts(request.font_directories, error)) {
         return false;
     }
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     const MotionAfterFontResolver fonts = [](const std::string& name,
                                              MotionAfterFont& face) {
         return MotionFontForPostScriptName(name, face.family, face.weight,
@@ -904,7 +906,7 @@ int ImportAfterCompCommand(const std::vector<std::string>& arguments,
     mcp_json::Value definition;
     MotionAfterImportReport report;
     MotionError error;
-    if (!ImportAfterWithCoreText(request, definition, report, error)) {
+    if (!ImportAfterWithMeasurer(request, definition, report, error)) {
         return Fail(error, output);
     }
     std::ofstream file(arguments[1], std::ios::binary | std::ios::trunc);
@@ -923,7 +925,7 @@ int ImportAfterCompCommand(const std::vector<std::string>& arguments,
     return 0;
 }
 
-// MM3 -- docs/roadmap/MOTION-MARQUE-2026-10.md. Every frame of a composition
+// MM3 -- every frame of a composition
 // rendered alone, in a version and a format, against a safe zone: what
 // check_motion_safe_area does for a composition_id. As --check-timeline,
 // "ok" is the verdict, and so is the exit status.
@@ -1013,7 +1015,7 @@ int CheckMotionSafeAreaCommand(const std::vector<std::string>& arguments,
     }
     // The check reads each frame itself, never its shutter's instants.
     resolved.motion_blur_samples = 0;
-    MotionCoreTextMeasurer measurer(mediaDirectory);
+    PortableTextMeasurer measurer(mediaDirectory);
     measurer.SetMediaPaths(reach.media_paths);
     MotionSafeAreaReport report;
     report.zone = zone;
@@ -1095,11 +1097,11 @@ void InstallMotionFrameRenderer() {
     // MA1 -- and the describer of export_motion_after.
     SetMotionAfterDescriber(&DescribeMotionForAfter);
     // MB7 -- and the importer of import_after_comp.
-    SetMotionAfterImporter(&ImportAfterWithCoreText);
+    SetMotionAfterImporter(&ImportAfterWithMeasurer);
     // MA6 -- and the humanize pass, which measures as they do.
-    SetMotionHumanizer(&HumanizeWithCoreText);
+    SetMotionHumanizer(&HumanizeWithMeasurer);
     // AX6 -- and the families list_fonts names.
-    SetMotionFontLister(&ListFontsWithCoreText);
+    SetMotionFontLister(&ListFontsOfProcess);
     // LG1 -- and the drawing of a carton, which resolves a family as a
     // composition does.
     InstallCaptionRenderer();

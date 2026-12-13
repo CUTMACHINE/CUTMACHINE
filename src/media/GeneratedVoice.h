@@ -1,6 +1,6 @@
 #pragma once
 
-// GN6b -- docs/roadmap/GENERATIF-2026-10.md. What a voice the engine made
+// GN6b -- what a voice the engine made
 // is, and the one rule about cloning it.
 //
 // design_voice has VoiceDesign say a reference phrase the engine fixes, in

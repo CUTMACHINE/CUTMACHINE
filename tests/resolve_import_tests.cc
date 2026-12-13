@@ -1316,7 +1316,7 @@ int main() {
               "sans base Resolve, la réponse est celle d'avant DEC15");
     }
 
-    // DEC15 (GR15) -- docs/roadmap/GRADE-RESOLVE-2026-10.md. L'étalonnage
+    // DEC15 (GR15) -- l'étalonnage
     // de Resolve, lu dans une copie de sa base, revient avec la relecture.
     {
         std::string etaloPath;
@@ -1423,7 +1423,7 @@ int main() {
                   etaloOutput);
     }
 
-    // GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. Un étalonnage que
+    // GR16 -- un étalonnage que
     // color.resolve_primaries rend entièrement entre dans le document, dans
     // le journal de la relecture.
     {

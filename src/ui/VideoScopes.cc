@@ -149,7 +149,7 @@ bool BuildVideoScopeGuides(const ColorManagementSettings& presentation,
     const double skin = static_cast<double>(kSkinLineDegrees) * M_PI / 180.0;
     guides.skin_direction = {static_cast<float>(std::cos(skin)),
                              static_cast<float>(std::sin(skin))};
-    // JT3 -- docs/roadmap/JETONS-2026-11.md: the bands' colours are
+    // JT3 -- the bands' colours are
     // UiTheme.h's, at the values they had here.
     const auto rgb = [](const ui::theme::Color& color) {
         return std::array<float, 3>{color.r, color.g, color.b};

@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md, step 5. See MenuRules.h.
+// DC3, step 5 -- see MenuRules.h.
 
 #include "MenuRules.h"
 

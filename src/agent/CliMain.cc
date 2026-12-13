@@ -1,4 +1,4 @@
-// HEADLESS-2026-10 H1 -- docs/roadmap/HEADLESS-2026-10.md. The command
+// HEADLESS-2026-10 H1 -- the command
 // line of every cutmachine executable (CliMain.h). Moved out of main.mm as
 // it stood, branch for branch; what came from AppKit or Core Text arrives
 // through CliHost.
@@ -68,8 +68,12 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::error_code error;
         return std::filesystem::exists(path, error) || error;
     };
+    // H9 -- the help says what this executable lacks.
+    CliHelpLimits helpLimits;
+    helpLimits.motion_commands = static_cast<bool>(host.motion_command);
+    helpLimits.reads_media = host.reads_media;
     const CliPreflight preflight =
-        PreflightCommandLine(commandLine, pathExists);
+        PreflightCommandLine(commandLine, pathExists, helpLimits);
     if (preflight.action == CliPreflight::Action::kPrint) {
         std::fwrite(preflight.text.data(), 1, preflight.text.size(), stdout);
         return 0;
@@ -202,8 +206,8 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         return failCli(errorName, message, 1);
     }
     // MOTION-2026-09 M3 -- every surface of the model that renders a motion
-    // frame (the MCP tool, --call-tool, the app's agent) reaches Core Text
-    // and Core Graphics through this renderer (MotionFrameRenderer.h).
+    // frame (the MCP tool, --call-tool, the app's agent) reaches it through
+    // this renderer (MotionFrameRenderer.h), the engine's own since TX7.
     // AGENT-2026-09 A20 -- a grade read on the face needs a face: Vision,
     // installed for every surface of the model as the renderer is. Both
     // come from the executable (CliHost).
@@ -214,15 +218,15 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
     // before any MCP or UI surface exposes it; M3 reads a project's
     // compositions the same way.
     // HEADLESS-2026-10 H1 -- the motion commands are the table's section
-    // (CliCommands.h): an executable without Core Text refuses them by name.
+    // (CliCommands.h): an executable without the renderer refuses them by
+    // name.
     if (cliCommand != nullptr && cliCommand->section == CliSection::kMotion) {
         if (!host.motion_command) {
-            return failCli("UnsupportedOperation",
-                           "'" + std::string(argv[1]) +
-                               "' needs the motion renderer (Core Text and "
-                               "Core Graphics): " +
-                               kMotionRendererHolder,
-                           1);
+            return failCli(
+                "UnsupportedOperation",
+                "'" + std::string(argv[1]) +
+                    "' needs the motion renderer: " + kMotionRendererHolder,
+                1);
         }
         const std::vector<std::string> arguments(argv + 2, argv + argc);
         std::string output;
@@ -258,9 +262,20 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
     // read main.mm and Cli.cc to learn the syntax; one gave up. PRD20 --
     // the list is printed above, from the table every refusal reads too,
     // and `--help <command>` gives one command's arguments.
+    // HEADLESS-2026-10 H9 -- the profile served and listed when no
+    // --profile names one: the executable's own, or the whole catalog.
+    const McpToolProfile* defaultProfile =
+        host.default_profile.empty() ? &FullMcpToolProfile()
+                                     : FindMcpToolProfile(host.default_profile);
+    if (defaultProfile == nullptr) {
+        return failCli("InternalError",
+                       "this build's tool profile '" + host.default_profile +
+                           "' is none of: " + McpToolProfileNames(),
+                       1);
+    }
     if (argc == 2 && std::string(argv[1]) == "--tools") {
         std::string output;
-        const int result = ListToolsCommand(output);
+        const int result = ListToolsCommand(output, *defaultProfile);
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
@@ -281,14 +296,14 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // PRD2 -- docs/roadmap/PRODUIT-2026-10.md.
+    // PRD2 -- which FFmpeg runs, and what it lacks.
     if (argc == 2 && std::string(argv[1]) == "--check-ffmpeg") {
         std::string output;
         const int result = CheckFfmpegCommand(output);
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. Everything this machine
+    // PRD21 -- everything this machine
     // lacks, not only FFmpeg: no project, no window.
     if (argc == 2 && std::string(argv[1]) == "--check-setup") {
         std::string output;
@@ -486,7 +501,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. A rush whole, some ranges of
+    // RT3 -- a rush whole, some ranges of
     // it (--range, repeated), or what a timeline's pictures read, widened
     // by a margin (--timeline, --margin). Times are exact: value/rate.
     if (argc >= 4 && std::string(argv[1]) == "--shot-quality") {
@@ -559,7 +574,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // R8 -- docs/roadmap/REEL-2026-09.md. Without --analyze it reports what
+    // R8 -- without --analyze it reports what
     // the caches hold and names what they do not; with it, it decodes the
     // ranges the timeline reads and caches them first.
     // --media, repeated, scans those rushes whole: the derush of a shoot.
@@ -589,7 +604,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where a
+    // REFERENCE-2026-11 RF3 -- where a
     // rush or a reference film cuts and how; measured once, then cached.
     if (argc == 4 && std::string(argv[1]) == "--measure-cuts") {
         std::string output;
@@ -598,7 +613,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // OR4 -- docs/roadmap/DONNEES-2026-10.md.
+    // OR4 -- the montage against a policy.
     if (argc >= 3 && std::string(argv[1]) == "--check-timeline") {
         std::string timelineId;
         std::string policy;
@@ -640,7 +655,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::string timelineId;
         // PRD39 -- the engine's default, which the tools read too.
         int32_t maximumImages = TimelineSheetSettings{}.maximum_images;
-        // DEC29 -- docs/roadmap/GRADE-2026-09.md. As the tools' graded.
+        // DEC29 -- as the tools' graded.
         bool graded = false;
         for (int index = 4; index < argc; ++index) {
             const std::string option(argv[index]);
@@ -665,7 +680,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // RC1 -- docs/roadmap/RACCORDS-2026-10.md. --frame, repeated, names the
+    // RC1 -- --frame, repeated, names the
     // junctions; none reviews them all.
     if (argc >= 4 && std::string(argv[1]) == "--review-cuts") {
         std::string timelineId;
@@ -712,7 +727,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // G1 -- docs/roadmap/GRADE-2026-09.md. cutmachine --measure-color
+    // G1 -- cutmachine --measure-color
     // <project> <clip_id>[,<clip_id>...] [--timeline <id>] [--position
     // Start|Middle|End] [--region x,y,width,height]
     if (argc >= 4 && std::string(argv[1]) == "--measure-color") {
@@ -749,7 +764,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
     // G2 -- cutmachine --match-color <project> <clip_id> <reference_clip_id>
     // [--timeline <id>] [--position P] [--reference-position P]
     // [--region x,y,w,h] [--reference-region x,y,w,h] [--match a,b]
-    // G4 -- docs/roadmap/GRADE-2026-09.md. cutmachine --export-cdl <project>
+    // G4 -- cutmachine --export-cdl <project>
     // <clip_id>[,<clip_id>...] [--file F.cc|.ccc|.cdl] [--timeline <id>]
     // [--resolve-node N]; cutmachine --apply-cdl <project> <clip_id>[,...]
     // --space S (--file F [--id X] | --slope "r g b" --offset "r g b"
@@ -934,7 +949,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. The same edit with why it is
+    // MOTIF2 -- the same edit with why it is
     // made, the `motif` object an edit tool takes, kept on its journal
     // entry.
     if (argc == 5 && std::string(argv[1]) == "--apply-op") {
@@ -966,7 +981,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. A project edit with why it
+    // MOTIF6 -- a project edit with why it
     // is made, kept on the project journal's entry, as --apply-op does for
     // a timeline's.
     if (argc == 5 && std::string(argv[1]) == "--apply-project-op") {
@@ -1017,9 +1032,10 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         // server a series of agents shares (McpBackend.h); open_project's
         // require_timeline sets it per session too.
         bool requireTimeline = false;
-        // PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. The tools the
-        // server serves (McpToolProfiles.h): the whole catalog by default.
-        const McpToolProfile* profile = &FullMcpToolProfile();
+        // PROFIL-2026-11 PF1 -- the tools the
+        // server serves (McpToolProfiles.h): the whole catalog by default,
+        // or the executable's own profile (H9).
+        const McpToolProfile* profile = defaultProfile;
         for (int index = 2; index < argc; ++index) {
             const std::string option(argv[index]);
             if (option == "--profile") {
@@ -1138,7 +1154,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         const bool requireExplicitTimeline =
             requireTimeline || preferredStrictTimeline();
         McpProjectBackend backend({}, requireExplicitTimeline);
-        // AX1 -- docs/roadmap/AX-2026-09.md. A project the app holds is
+        // AX1 -- a project the app holds is
         // edited in the app: the stdio server relays to its endpoint rather
         // than refusing the lock it holds.
         std::string relayedProject;
@@ -1248,14 +1264,14 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::signal(SIGTERM, [](int) { stopRequested.store(true); });
         while (!stopRequested.load() && server.IsRunning())
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        // FI9 -- docs/roadmap/FIABILITE-2026-10.md. The programs a task
+        // FI9 -- the programs a task
         // started lead their own process groups: stopped with the server.
         process::SignalRunningGroups(SIGTERM);
         server.Stop();
         engine_log::StopProcessLog();
         return 0;
     }
-    // DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. `--bin <id>` files
+    // DEC32 (PRD7) -- `--bin <id>` files
     // what the ingest brings in, as the window's import does ("" is the
     // root); the options in either order, each once.
     if (argc >= 4 && argc <= 7 && std::string(argv[1]) == "--ingest") {
@@ -1437,7 +1453,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // AX2 -- docs/roadmap/AX-2026-09.md. MFA's boundaries, under the writer
+    // AX2 -- MFA's boundaries, under the writer
     // lock taken above; `--texts '<json>'` replaces a rush's Whisper text.
     if (argc >= 3 && std::string(argv[1]) == "--align-words") {
         std::vector<std::string> mediaIds;
@@ -1498,7 +1514,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. The same cues as
+    // FC7 -- the same cues as
     // --export-srt, written as WebVTT.
     if (argc >= 4 && std::string(argv[1]) == "--export-vtt") {
         std::string timelineId;
@@ -1560,7 +1576,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // PA1 -- docs/roadmap/PARITE-2026-11.md. The timeline as an OTIO or a
+    // PA1 -- the timeline as an OTIO or a
     // Final Cut Pro XML file (Interchange.h).
     if (argc >= 4 && argc % 2 == 0 &&
         (std::string(argv[1]) == "--export-otio" ||
@@ -1582,7 +1598,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // PA16 -- docs/roadmap/PARITE-2026-11.md. The descriptor of the one
+    // PA16 -- the descriptor of the one
     // send (ResolveExport.h), and the send itself (ResolveSend.h).
     if (argc >= 3 && (std::string(argv[1]) == "--export-resolve-timeline" ||
                       std::string(argv[1]) == "--send-resolve")) {
@@ -1628,7 +1644,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // R9 -- docs/roadmap/REEL-2026-09.md. The return trip that carries a
+    // R9 -- the return trip that carries a
     // speed and a dissolve, as a file Resolve imports (ResolveXmlExport.h).
     // R9 -- `--resolve-scaling fit|fill` declares how the Resolve project
     // places a picture of another size; a framed clip needs it.
@@ -1667,7 +1683,7 @@ std::optional<int> RunCliCommand(int argc, char* argv[], const CliHost& host) {
         std::fwrite(output.data(), 1, output.size(), stdout);
         return result;
     }
-    // R10 -- docs/roadmap/REEL-2026-09.md. The timeline beside the Media
+    // R10 -- the timeline beside the Media
     // Pool: same manifest-in, same headless shape.
     // DEC15 (GR15) -- `--resolve-database <Project.db>`: the grades of the
     // timeline, read from a copy of the Resolve project's database.

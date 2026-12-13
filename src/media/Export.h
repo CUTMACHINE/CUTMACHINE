@@ -21,7 +21,7 @@ enum class ExportEncoder {
     HevcSoftware,
     H264VideoToolbox,
     H264Software,
-    // IA4 -- docs/roadmap/IA-2026-09.md. Not a delivery: FFV1 and 32-bit
+    // IA4 -- not a delivery: FFV1 and 32-bit
     // float PCM in Matroska, without loss, so that a frame or a sample read
     // back from an inspection render is the export's composite itself and
     // not an encoder's approximation of it.
@@ -56,7 +56,7 @@ struct ExportPresetDescriptor {
     const char* summary;
 };
 
-// VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. How an SDR delivery tells a
+// VQA2 -- how an SDR delivery tells a
 // player to show it. Rec709 is the broadcast tag (1-1-1): Apple's players
 // decode it with the inverse BT.709 camera curve, about 1.96, and show the
 // midtones 12 to 19 codes lighter than a player that reads the values as
@@ -68,7 +68,7 @@ struct ExportPresetDescriptor {
 // Rec709A is refused there rather than delivered as a tag that lies.
 enum class ExportSdrTag { Rec709, Rec709A };
 
-// PA2 -- docs/roadmap/PARITE-2026-11.md. The loudness a delivery is brought
+// PA2 -- the loudness a delivery is brought
 // to. The mix was summed and limited as it stood (audio_mix::
 // AppendMixedOutput), "sans normalisation automatique": a film left at the
 // level its rushes and its music happened to add up to, and every delivery
@@ -144,7 +144,7 @@ struct ExportSettings {
     // Empty: the binary FfmpegBinary.h resolves (PRD1).
     std::string ffmpeg_path;
     ExportSdrTag sdr_tag = ExportSdrTag::Rec709;
-    // IA4 -- docs/roadmap/IA-2026-09.md. A window of the timeline, in
+    // IA4 -- a window of the timeline, in
     // sequence frames at `frame_rate`: [window_first, window_end). A zero
     // `window_end` is the entire timeline, which every delivery exports.
     // The window is rendered by the SAME graph, not by a second description
@@ -192,7 +192,7 @@ struct ExportProgress {
     int64_t pass_total = 0;
 };
 
-// LG3 -- docs/roadmap/LEGENDES-2026-10.md. The cartons of the rendered
+// LG3 -- the cartons of the rendered
 // window, drawn by the caption renderer (CaptionRenderer.h) into one layer
 // before FFmpeg starts: one PNG per distinct picture -- the cartons on
 // screen together, in track order -- and, as for a motion clip, one
@@ -211,7 +211,7 @@ struct ExportCaptionAsset {
     // Each distinct picture, as indices into `cartons` in drawing order;
     // the first is the empty one.
     std::vector<std::vector<size_t>> pictures;
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. Beside each carton of each
+    // PA4 -- beside each carton of each
     // picture, how many of its words have started (CaptionCarton::
     // words_spoken), -1 for a carton drawn whole. A carton whose style
     // animates its words is one picture per word instead of one: the
@@ -258,7 +258,7 @@ struct ExportMotionAsset {
     std::string audio_path;
 };
 
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The matte of one clip cut out
+// PA15 -- the matte of one clip cut out
 // along its people (PersonMatte.h): frames [first_frame, first_frame +
 // count) of the media's matte, written raw to `raw_path` before FFmpeg
 // starts and read by it as one more input. The worker owns the file's
@@ -324,7 +324,7 @@ struct ExportTaskStep {
 // F1.3 -- true for an FFmpeg pixel format name that stores RGB (or a
 // palette): such a picture has no YCbCr matrix or range of its own, so the
 // ones the colour management declares for camera files do not apply to it.
-// G1 -- docs/roadmap/GRADE-2026-09.md: shared with ColorMeasure.cc, which
+// G1 -- shared with ColorMeasure.cc, which
 // decodes a source the way the export does.
 bool IsRgbPixelFormat(const std::string& name);
 
@@ -455,7 +455,10 @@ public:
 
     // PRD16 -- ROADMAP.md. Where a file of an export is encoded, and who
     // follows it. Without a runner, Run on the calling thread, neither
-    // followed nor cancellable, as every synchronous surface has it. With a
+    // followed nor cancellable, as every synchronous surface has it -- but
+    // when that thread is watched (#423, MediaTaskWatch: a direct MCP call
+    // its client can cancel), on a manager of its own, as with a runner,
+    // the watch following the file as a task's would. With a
     // background task's runner (McpSession.h), the file is one piece of the
     // task's media work: get_task reads its frames as the task's progress
     // (ProgressDetail), and cancel_task reaches Run's cancel flag, which

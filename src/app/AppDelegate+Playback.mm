@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Playback and
+// STRUCTURE-2026-11 ST4 -- playback and
 // the monitors: the transport, what each tick asks of the decoders and
 // reads ahead (PERF-2026-09, PERF13 to PERF17), the decoders opened,
 // installed and closed, the frame presented at the display's deadline, the
@@ -971,7 +971,7 @@
     [self refreshDecodedPositions];
 }
 
-// R6 -- docs/roadmap/REEL-2026-09.md. Reads the sequence's look out of the
+// R6 -- reads the sequence's look out of the
 // project package when the document names a digest the app does not hold
 // yet, and drops it when the document names none. The read checks the file
 // against that digest (LoadSequenceLookLut), so a .cube replaced under the
@@ -981,7 +981,7 @@
 // that is not the film's: it is reported, once per digest, because there is
 // nothing else the monitor can draw and silence would be the worse of the
 // two.
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The matte of `frame` of a media
+// PA15 -- the matte of `frame` of a media
 // for Record's slot `slot` (PersonMatte.h): the reader is kept open per
 // media and opened again when its file is rewritten; the frame's bytes
 // stay in matteFrames[slot] until the next render. Empty when the media
@@ -1029,7 +1029,7 @@
     return matte;
 }
 
-// LG5 -- docs/roadmap/LEGENDES-2026-10.md. Record shows the cartons as the
+// LG5 -- Record shows the cartons as the
 // export draws them: the caption renderer's picture of the frame, each
 // carton in its own style, its lines broken where the file breaks them,
 // drawn at the pixels the frame is shown at -- never more than the
@@ -1266,7 +1266,7 @@
         int64_t cachedFrame = -1;
         frames[slot] = self.state->frameCache->GetNearest(
             requested.sourceId, requested.frame, cachedFrame);
-        // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A media declared
+        // DEC31, BH2 -- a media declared
         // a graphic is placed as a motion frame is: in the graphics view,
         // its code values being what it shows (Renderer.mm decodes its
         // YCbCr with its own matrix and range).
@@ -1337,7 +1337,7 @@
                 subtitle->caption_group_id))
             carton.style = *stored;
         carton.opacity = subtitle->opacity;
-        // PA4 -- docs/roadmap/PARITE-2026-11.md. The words started at the
+        // PA4 -- the words started at the
         // playhead, as the export counts them at a frame's start. A carton
         // being typed is drawn whole: its times are those of the text it
         // had.
@@ -1383,32 +1383,32 @@
         // clip's creative grade. Source remains the ungraded rush reference.
         programData.video_color_grades.resize(candidates.size());
         programData.video_display_referred = displayReferred;
-        // G3 -- docs/roadmap/GRADE-2026-09.md. Each frame read with its
+        // G3 -- each frame read with its
         // media's own input, as the export reads it.
         programData.video_color_inputs.resize(candidates.size());
-        // R1 -- docs/roadmap/REEL-2026-09.md. One entry per composited
+        // R1 -- one entry per composited
         // frame, resolved by ClipFraming.h and never here: Record shows the
         // clip at exactly the rectangle the export writes. A clip that
         // frames nothing leaves its entry empty and is fitted as before.
         programData.video_framings.resize(candidates.size());
-        // R5 -- docs/roadmap/REEL-2026-09.md. One entry per composited
+        // R5 -- one entry per composited
         // frame as well: the colour dip over the track that frame came
         // from, at the exact strength TransitionRender.h computes, which
         // is the same number the export hands FFmpeg. A track that dips
         // nowhere leaves its entry at zero and is drawn as before.
         programData.video_veils.resize(candidates.size());
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. One entry per composited
+        // EF3 -- one entry per composited
         // frame as well: its clip's blur, the sigma in sequence pixels the
         // export carries into the delivery's (ClipBlur.h). A sharp clip
         // leaves it at zero and is drawn as before.
         programData.video_blurs.resize(candidates.size(), 0.0f);
-        // PA8 -- docs/roadmap/PARITE-2026-11.md. And its clip's mask.
+        // PA8 -- and its clip's mask.
         programData.video_masks.resize(candidates.size(), MonitorMask{});
         // PA15 -- and, for a clip cut out along its people, the matte of
         // the source frame shown.
         programData.video_mattes.resize(candidates.size(), MonitorMatte{});
         self.state->matteFrames.resize(candidates.size());
-        // R6 -- docs/roadmap/REEL-2026-09.md. The look of the whole
+        // R6 -- the look of the whole
         // sequence, read from the package and checked against its digest
         // by LoadSequenceLookLut: Record shows the film with the look the
         // export writes. Source stays the ungraded rush, as it stays
@@ -1464,7 +1464,7 @@
                         ui::inspector::DisplayedEffects(
                             *clip, self.state->gradePreview),
                         ColorGradeContextFor(self.state->document, *clip));
-                // R2 -- docs/roadmap/REEL-2026-09.md. The values THIS
+                // R2 -- the values THIS
                 // frame shows, sampled by ClipAnimation.h -- the same
                 // function the export, the sheets and verify_export call,
                 // so Record shows the zoom the file will hold. A clip that
@@ -1544,7 +1544,7 @@
         // Building the display list while holding costs a few vectors and is
         // thrown away; what must not happen is the present itself, which is
         // where the hole would reach the screen.
-        // G6 -- docs/roadmap/GRADE-2026-09.md. A grab takes Record as it is
+        // G6 -- a grab takes Record as it is
         // about to be shown, at the sequence's size and without the scopes
         // or the reference; then the reference is laid over its half.
         if (self.state->grabReferenceRequested && !holdProgram.hold) {

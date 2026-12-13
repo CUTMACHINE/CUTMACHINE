@@ -1,6 +1,6 @@
 #pragma once
 
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. The true-peak interpolator of
+// FC5 -- the true-peak interpolator of
 // Loudness.cc (MOTION-MARQUE-2026-10 MM1), moved here so that the meter,
 // the offline limiter of NormalizeLoudness and the streaming limiter of
 // AudioDspDynamics.h read the peaks between samples through the same

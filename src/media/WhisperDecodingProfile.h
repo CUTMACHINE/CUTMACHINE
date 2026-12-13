@@ -10,7 +10,7 @@ class MediaTaskContext;
 struct whisper_context;
 struct whisper_full_params;
 
-// AL4 -- docs/roadmap/ALIGNEMENT-2026-11.md. A decoding policy changes the
+// AL4 -- a decoding policy changes the
 // words without changing the weights, and therefore belongs to cache identity.
 enum class WhisperDecodingProfile { Default, FrenchHesitationsV1 };
 

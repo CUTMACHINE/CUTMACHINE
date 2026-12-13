@@ -32,14 +32,14 @@ class ProjectSessionLock;
 // PROFIL-2026-11 PF1 -- `profile`: what a server started with it lists.
 int ListToolsCommand(std::string& output,
                      const McpToolProfile& profile = FullMcpToolProfile());
-// PRD2 -- docs/roadmap/PRODUIT-2026-10.md. `--check-ffmpeg`: which FFmpeg
+// PRD2 -- `--check-ffmpeg`: which FFmpeg
 // this machine runs and what it lacks of what the engine uses, without a
 // project -- the question a new install asks before it has one. DEC32 --
 // exit status 0 as soon as a binary is found, as for `--check-setup`, with
 // `complete` and, when it is false, `error`, `detail` and `missing` in the
 // answer; 1, FfmpegNotFound, only when there is no binary.
 int CheckFfmpegCommand(std::string& output);
-// PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. `--check-setup`: what this
+// PRD21 -- `--check-setup`: what this
 // machine lacks, item by item (SetupCheck.h) -- FFmpeg, the Whisper model,
 // MFA, the agent's key, the optional connections -- without a project:
 // {"ok":…,"items":[…]}, and the missing required item's `error` and
@@ -60,7 +60,7 @@ int VersionCommand(std::string& output);
 int ProcedureCommand(const std::vector<std::string>& arguments,
                      std::string& output);
 
-// RM3 -- docs/roadmap/REGLES-2026-10.md. `--train-caption-breaks <corpus>...
+// RM3 -- `--train-caption-breaks <corpus>...
 // [--evaluate <corpus>]... [--install] [--folds <n>] [--epochs <n>]
 // [--step <n>]`: the forge of
 // train_caption_breaks (RunCaptionBreakForge), its answer with `ok` in
@@ -69,7 +69,7 @@ int ProcedureCommand(const std::vector<std::string>& arguments,
 int TrainCaptionBreaksCommand(const std::vector<std::string>& arguments,
                               std::string& output);
 
-// DB1 -- docs/roadmap/DONNEES-2026-10.md. The same archive tools as MCP.
+// DB1 -- the same archive tools as MCP.
 int ProjectArchiveCommand(const std::vector<std::string>& arguments, bool query,
                           std::string& output);
 int ProjectArchiveMaintenanceCommand(const std::vector<std::string>& arguments,
@@ -179,7 +179,7 @@ int SrtFromMediaCommand(const std::string& mediaPath,
 // cannot produce one has half a workflow. Mirrors TranscribeMediaCommand.
 // IA5 -- `runner` as for TranscribeMediaCommand, so a background MCP task
 // can cancel the decode; the same holds for the two analyses below.
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. With `ranges`, only those
+// RT3 -- with `ranges`, only those
 // stretches of the rush are decoded (GenerateShotQualityRanges) and the
 // answer adds `complete`, `decoded` and `measured`: grid stretches, each
 // from its first sample to its last, in source time.
@@ -204,7 +204,7 @@ int AnalyzeAudioBeatsCommand(const std::string& projectPath,
                              const std::string& mediaId, std::string& output,
                              const MediaTaskRunner& runner = {},
                              const Project* stored = nullptr);
-// PA3 -- docs/roadmap/PARITE-2026-11.md. Who speaks when in one rush: its
+// PA3 -- who speaks when in one rush: its
 // sound made 16 kHz mono, read by the speaker embedding model through
 // scripts/diarize.py (SpeakerDiarization.h), and the answer cached at
 // `.cutmachine/speakers/<media id>.json`. `speakers` is how many voices the
@@ -217,7 +217,7 @@ int AnalyzeSpeakersCommand(const std::string& projectPath,
                            const Project* stored = nullptr);
 int ShotQualityReportCommand(const std::string& projectPath,
                              std::string& output);
-// R8 -- docs/roadmap/REEL-2026-09.md. The frames a shot holds that its
+// R8 -- the frames a shot holds that its
 // neighbours do not, over the source ranges the active timeline reads,
 // transition handles included. `analyze` decodes and caches the ranges no
 // cache covers yet; without it the command only reports what is already
@@ -236,7 +236,7 @@ int IsolatedFramesCommand(const std::string& projectPath,
                           const MediaTaskRunner& runner = {},
                           const std::vector<Ulid>& mediaIds = {},
                           const Project* stored = nullptr);
-// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where a media
+// REFERENCE-2026-11 RF3 -- where a media
 // cuts and how (CutMeasure.h): its shots and how each one is entered, the
 // cuts per minute, the shot lengths, and the cuts on the beat of its music.
 // Measured once and cached at `.cutmachine/cuts/<media id>.json`; the beats
@@ -253,7 +253,7 @@ int MeasureCutsCommand(const std::string& projectPath,
 // PL3 -- `timelineId` reads another timeline without activating it.
 int TimelineStatsCommand(const std::string& projectPath, std::string& output,
                          const std::string& timelineId = {});
-// OR4 -- docs/roadmap/DONNEES-2026-10.md. check_timeline at the command
+// OR4 -- check_timeline at the command
 // line: the same policy, the same verdict, the same report, with "ok" set to
 // the verdict and the exit status 1 when a check fails. `policyJson` and
 // `filePath` empty: the default policy, no file.
@@ -270,7 +270,7 @@ int MediaSheetCommand(const std::string& projectPath,
 // QC-2026-09 (A6) -- render the same deterministic timeline sampling exposed
 // to MCP. The JPEG is written to outputPath and exact cell metadata is
 // returned in the ordinary CLI envelope.
-// DEC29 -- docs/roadmap/GRADE-2026-09.md. `graded`, --graded: each cell
+// DEC29 -- `graded`, --graded: each cell
 // with its clip's grade and the sequence look (TimelineSheetSettings).
 int ContactSheetCommand(const std::string& projectPath,
                         const std::string& outputPath,
@@ -280,7 +280,7 @@ int CutSheetCommand(const std::string& projectPath,
                     const std::string& outputPath,
                     const std::string& timelineId, int32_t maximumImages,
                     std::string& output, bool graded = false);
-// RC1 -- docs/roadmap/RACCORDS-2026-10.md. review_cuts from the command
+// RC1 -- review_cuts from the command
 // line: every junction of the timeline, or those at `frames`, rendered,
 // measured and judged against the declared thresholds (CutReview.h); the
 // bands written as one JPEG at `outputPath` when there are any.
@@ -289,7 +289,7 @@ int ReviewCutsCommand(const std::string& projectPath,
                       const std::string& timelineId,
                       const std::vector<int64_t>& frames, int32_t maximumBands,
                       std::string& output);
-// G1 -- docs/roadmap/GRADE-2026-09.md. measure_color from the command line:
+// G1 -- measure_color from the command line:
 // the same measure and the same reply (ColorMeasure.h), in the CLI envelope.
 // `region` is "x,y,width,height", each an exact "num/den" or an integer;
 // empty measures the whole picture.
@@ -391,7 +391,7 @@ int SpeechOnsetReportCommand(const std::string& projectPath,
 int AlignTranscriptsCommand(const std::string& projectPath, bool apply,
                             std::string& output,
                             const Project* stored = nullptr);
-// AX2 -- docs/roadmap/AX-2026-09.md. MFA's word boundaries for the rushes
+// AX2 -- MFA's word boundaries for the rushes
 // named, or for every rush Whisper has read when none is: scripts/
 // mfa_align.py in MFA's environment (MfaAlignment.h), as a media task
 // through `runner`, writing the alignment cache every word-level tool reads.
@@ -449,7 +449,7 @@ int ExportSrtCommand(const std::string& projectPath,
                      const std::string& outputPath, std::string& output,
                      const std::string& timelineId = {},
                      bool wordByWord = false);
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. The same cues and report as
+// FC7 -- the same cues and report as
 // WebVTT (WriteVtt), `format: "webvtt"` added to say which was written.
 int ExportVttCommand(const std::string& projectPath,
                      const std::string& outputPath, std::string& output,
@@ -471,7 +471,7 @@ std::string DescribeProject(const Project& project,
 // result carries `cut_words` (CutWords.h): the aligned words it removed or
 // cut into, split between those `targetedWords` names and those carried off.
 //
-// MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. `motifs` ride on the journal
+// MOTIF2 -- `motifs` ride on the journal
 // entry the edit writes (EditLog::Apply).
 int ApplyOperationCommand(const std::string& documentPath,
                           const std::string& operationJson, std::string& output,
@@ -490,7 +490,7 @@ int ApplyOperationToLoadedProject(const std::string& documentPath,
                                   const std::string& timelineId = {},
                                   const TargetedWords& targetedWords = {},
                                   const std::vector<EntryMotif>& motifs = {});
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. `motifs` ride on the project
+// MOTIF6 -- `motifs` ride on the project
 // journal's entry (ProjectEditLog::Apply), a batch's included.
 int ApplyProjectOperationCommand(const std::string& projectPath,
                                  const std::string& operationJson,

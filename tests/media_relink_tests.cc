@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. A relink's probe, folder search
+// DC3 -- a relink's probe, folder search
 // and stale caches (MediaRelink.h), and the automatic proxy rule (Proxy.h):
 // until DC3 they were written in the window's relink handlers, which the
 // window test never runs. The media are generated with FFmpeg's own

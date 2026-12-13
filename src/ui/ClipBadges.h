@@ -40,11 +40,11 @@
 // framing holds still; and in a graded film every shot is graded, so that
 // badge tells the least.
 //
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The agent's mark comes
+// PRD25 (D3) -- the agent's mark comes
 // before all of them: it is what the person is asked to look at now, and it
 // goes as soon as they act in the timeline, giving the row back to the rest.
 //
-// DEC36 -- docs/roadmap/GENERATIF-2026-10.md. A shot whose picture a
+// DEC36 -- a shot whose picture a
 // generation service made comes next, before the speed: it is the one fact
 // about a shot that changes what the film claims to have filmed, so a
 // narrow clip gives up its speed before it gives up this. Derived like the
@@ -57,7 +57,7 @@
 // and nothing else said it on the timeline. Its fades are drawn on the
 // body instead (TimelineView.h, VisibleTimelineAudioFades).
 //
-// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. « FX », as Resolve marks a clip
+// IE7 -- « FX », as Resolve marks a clip
 // that carries an effect: a blur, a mask or a person matte (CarriedEffects.h)
 // -- what the screen pass of 25 November 2026 saw unsaid on the timeline
 // while a graded clip had its badge. Just before the grade, which it says
@@ -137,7 +137,8 @@ ui::theme::Color ClipBadgeTextColor(ClipBadgeKind kind);
 // not its bytes.
 int ClipBadgeGlyphCount(const std::string& label);
 
-// The width of a badge's plate for `label`.
+// The width of a badge's plate for `label`: the label as the atlas measures
+// it (UiGlyphAtlas.h), and a padding on either side.
 double ClipBadgeWidth(const std::string& label);
 
 // One badge as it is drawn: a plate, and the label handed to the atlas. `x`

@@ -1,6 +1,6 @@
 #pragma once
 
-// R2c -- docs/roadmap/REEL-2026-09.md. A clip's keys in the Inspector, where
+// R2c -- a clip's keys in the Inspector, where
 // Resolve puts them: a diamond beside the opacity, the zoom and the two
 // positions, arrows to the key before and after the playhead, and on a
 // keyed parameter a slider that keys the frame it is moved on. Policy only,

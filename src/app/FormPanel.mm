@@ -8,7 +8,7 @@
 #include <cmath>
 #include <vector>
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. See FormPanel.h. What goes
+// PRD26 -- see FormPanel.h. What goes
 // where is FormPanelLayout.h's; this measures what AppKit draws (the texts
 // at their width, the buttons at their title) and applies the frames.
 

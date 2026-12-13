@@ -1,4 +1,4 @@
-// JT2 -- docs/roadmap/JETONS-2026-11.md. The generated UiTokens.h against
+// JT2 -- the generated UiTokens.h against
 // the file it comes from: this test reads design/tokens.json itself, with
 // the engine's JSON reader and its own reading of a colour, and holds every
 // token of the header to it -- each colour in each theme, each alias as the

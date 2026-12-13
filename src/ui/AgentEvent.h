@@ -28,7 +28,7 @@ struct AgentEvent {
     std::string tool;
     bool ok = true;
 
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). What the window's
+    // PRD25 (D3) -- what the window's
     // journal writes a line from (AgentJournal.h). All of it is read
     // from the call and from its answer as the client gets it: no tool
     // reports any of it for the journal.

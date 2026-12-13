@@ -46,7 +46,7 @@ enum class ColorEffectKind : int32_t {
     // `amount`; see the wheels and curves section below.
     Wheels = 8,
     Curves = 9,
-    // GR6 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. One knob, `degrees`,
+    // GR6 -- one knob, `degrees`,
     // resolved into a matrix in ResolvedColorGrade::data.
     Hue = 10,
     // GR8 -- six curves read along the hue, the luma or the saturation.
@@ -123,14 +123,14 @@ struct ResolvedColorGrade {
     int32_t count = 0;
     std::array<float, kMaxColorGradeData> data{};
     int32_t data_count = 0;
-    // GR7 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The index, in the
+    // GR7 -- the index, in the
     // stack resolved, of the first stage the limits above left out, it and
     // every stage after it; -1 when the whole stack is here. Not sent to
     // the GPU: it is what lets a surface say so.
     int32_t dropped_from = -1;
 };
 
-// G7 -- docs/roadmap/GRADE-2026-09.md. Where a clip's grade acts, and the
+// G7 -- where a clip's grade acts, and the
 // white balance its media was shot at: what color.temperature needs to be a
 // colour temperature rather than a warm/cool slider labelled in Kelvin.
 enum class ColorGradeSpace : int32_t {
@@ -210,7 +210,7 @@ ResolvedColorGrade ResolveColorGrade(const std::vector<ClipEffect>& effects,
 // Inspector says it of the clip it shows.
 bool ColorStackFits(const std::vector<ClipEffect>& effects, std::string& error);
 
-// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. Whether a stage changes the
+// IE7 -- whether a stage changes the
 // picture, which is not whether it is there. A grading tool added from the
 // Effets tab is its stage at its neutral value, and a slider brought back to
 // its neutral leaves its stage in place: the clip carries the tool (its
@@ -232,7 +232,7 @@ bool ColorStackChangesPicture(const std::vector<ClipEffect>& effects,
 bool ClipGradeChangesPicture(const Document& document,
                              const DocumentClip& clip);
 
-// --- Canonical order (GR1 -- docs/roadmap/GRADE-RESOLVE-2026-10.md) -------
+// --- Canonical order (GR1) -------
 //
 // A stack is an ordered list and renders in its order, whatever it is: an
 // agent may write any. But a control that adds a stage has to put it
@@ -269,7 +269,7 @@ size_t CanonicalColorStageIndex(const std::vector<ClipEffect>& effects,
 // stages they are not recalibrated per space: a lift of 0.05 adds 0.05 to
 // an ACEScct code value or to a display signal alike.
 //
-// color.temperature -- G7, docs/roadmap/GRADE-2026-09.md (25 September
+// color.temperature -- G7 (25 September
 // 2026). One param, `kelvin`: the colour temperature of the light the scene
 // was lit by, as a raw converter's slider reads. The stage adapts the white
 // of a blackbody at that temperature to the white of one at the clip's
@@ -281,7 +281,7 @@ size_t CanonicalColorStageIndex(const std::vector<ClipEffect>& effects,
 // picture, higher warms it. It replaces a warm/cool offset of log2(K / 6500)
 // * 0.6 that only its name tied to a temperature.
 //
-// color.contrast -- GR6, docs/roadmap/GRADE-RESOLVE-2026-10.md. Two params:
+// color.contrast -- GR6. Two params:
 // `amount`, and since GR6 an optional `pivot` in [0, 1], the value the
 // contrast holds still: y = (x - pivot) * (1 + amount) + pivot. Absent, the
 // pivot is kContrastPivot and the stage resolves exactly as it did before
@@ -318,7 +318,7 @@ size_t CanonicalColorStageIndex(const std::vector<ClipEffect>& effects,
 // -0.0069 and 222.9; black is code 0.0729), as in any application grading
 // in ACEScct.
 //
-// The offset (GR2 -- docs/roadmap/GRADE-RESOLVE-2026-10.md) moves both ends
+// The offset (GR2) moves both ends
 // together: every value of a channel by the same amount, which on log codes
 // is the printer light of a film grade. The stage stays one ASC CDL, slope
 // K - L, offset L + O, power 1/G (ColorCdl.h), and resolves to the same nine
@@ -350,7 +350,7 @@ size_t CanonicalColorStageIndex(const std::vector<ClipEffect>& effects,
 // (ACEScct and linear light have them) keep their order instead of being
 // clipped.
 //
-// color.hue_curves -- GR8, docs/roadmap/GRADE-RESOLVE-2026-10.md. Six
+// color.hue_curves -- GR8. Six
 // curves that change one part of a colour according to another, each a list
 // of points like a color.curves channel: params <curve>_x<i> and
 // <curve>_y<i>, none or 2 to kMaxColorCurvePoints points, x strictly
@@ -381,7 +381,7 @@ size_t CanonicalColorStageIndex(const std::vector<ClipEffect>& effects,
 // last after their last. Between points the interpolation is color.curves's
 // monotone cubic, which never overshoots a point.
 //
-// color.resolve_primaries -- GR16, docs/roadmap/GRADE-RESOLVE-2026-10.md
+// color.resolve_primaries -- GR16
 // (DEC46, 25 October 2026). The primaries of one DaVinci Resolve corrector
 // node, at the values Resolve stores (ResolveGrade.h reads them), rendered
 // as Resolve 21.1 renders them. color.wheels is not that law, and changing

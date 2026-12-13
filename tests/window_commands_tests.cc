@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md, step 4. What three of the
+// DC3, step 4 -- what three of the
 // window's commands decide (WindowCommands.h): the collected package's name
 // and the summary its sheet shows, a SubRip file imported above every track,
 // and the empty tracks removed as one undo step. Until DC3 they were written

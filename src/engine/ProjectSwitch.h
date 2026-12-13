@@ -1,6 +1,6 @@
 #pragma once
 
-// DEC39 -- docs/roadmap/PHASES-2026-08.md. Changing project without going
+// DEC39 -- changing project without going
 // back to the welcome window: « Fichier › Ouvrir un projet… » and
 // « Fichier › Nouveau projet… » in the editor, as Resolve's Project Manager
 // changes project from inside the program.

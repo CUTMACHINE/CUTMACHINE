@@ -206,7 +206,7 @@ int main() {
     Check(RenderTimelineSheet(renderDocument, root, plan, settings, unmanaged,
                               error),
           "unmanaged sheet renders: " + error);
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred clip's cell is the
+    // EF3 -- a blurred clip's cell is the
     // clip blurred, drawn in the cell's pixels, plain and graded.
     {
         Document blurred = renderDocument;
@@ -254,7 +254,7 @@ int main() {
               static_cast<unsigned char>(managed[2]) == 0xff,
           "the managed sheet is a JPEG image");
 
-    // G3 -- docs/roadmap/GRADE-2026-09.md. Two media from one file, one of
+    // G3 -- two media from one file, one of
     // them declared Rec.709, under the S-Log3 project above: each cell is
     // read with its own media's input, as it would be in a sheet where both
     // media shared that input.
@@ -576,7 +576,7 @@ int main() {
                   std::to_string(width) + " x " + std::to_string(height));
     }
 
-    // DEC29 -- docs/roadmap/GRADE-2026-09.md. contact_sheet and cut_sheet
+    // DEC29 -- contact_sheet and cut_sheet
     // with `graded`: each cell is its clip as read_frame graded shows it.
     // Two shots of one flat grey, the second graded two stops up, side by
     // side. Code 104 is 0.4064 of the display signal, 103.6 in 8 bits;

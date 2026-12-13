@@ -88,7 +88,7 @@ int ImportResolveCommand(const std::string& projectPath,
                          const std::string& manifestPath, std::string& output);
 
 // ---------------------------------------------------------------------------
-// R10 -- docs/roadmap/REEL-2026-09.md. Reading a Resolve *timeline* back into
+// R10 -- reading a Resolve *timeline* back into
 // the document, and not only the Media Pool above.
 //
 // Same split, for the same reason: the bridge records what Resolve says
@@ -332,7 +332,7 @@ std::string DescribeResolveTimelineRefusals(
     const std::vector<ResolveTimelineRefusal>& refusals);
 
 // ---------------------------------------------------------------------------
-// DEC15 (GR15) -- docs/roadmap/GRADE-RESOLVE-2026-10.md. What was graded on
+// DEC15 (GR15) -- what was graded on
 // the timeline being imported, read from a copy of the Resolve project's
 // database (ResolveGrade.h), clip by clip, and handed to the agent in the
 // answer of the import, beside the cut. A reading: the document gains
@@ -388,7 +388,7 @@ bool MatchResolveTimelineGrades(
 // The reading as the `grades` object of the import's answer.
 std::string SerializeResolveGradeReading(const ResolveGradeReading& reading);
 
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md (DEC46). One Resolve grade
+// GR16 (DEC46) -- one Resolve grade
 // as the color.resolve_primaries stages that render it, one per enabled node
 // in the order the chain applies them, the stored floats written as exact
 // fractions (their shortest decimal). A grade is rendered whole or not at

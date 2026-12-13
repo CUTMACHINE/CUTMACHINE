@@ -77,6 +77,25 @@ cutmachine_bundle_license(rea-video-LICENSE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rea-video/LICENSE")
 cutmachine_bundle_license(rea-video-NOTICE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rea-video/NOTICE")
+# TEXTE-2026-12 TX6 (DEC72) -- the fonts the engine carries, one folder per
+# family under assets/fonts: Inter, the shipped templates' family. Copied
+# next to the executables (build/fonts) and into the bundle
+# (Resources/fonts); the motion renderer registers them before it looks a
+# family up.
+set(CUTMACHINE_BUNDLED_FONT_DIR "${CMAKE_CURRENT_BINARY_DIR}/fonts")
+file(GLOB CUTMACHINE_BUNDLED_FONTS CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/*/*.otf")
+foreach(_font IN LISTS CUTMACHINE_BUNDLED_FONTS)
+    get_filename_component(_font_folder "${_font}" DIRECTORY)
+    get_filename_component(_font_family "${_font_folder}" NAME)
+    get_filename_component(_font_name "${_font}" NAME)
+    configure_file("${_font}"
+        "${CUTMACHINE_BUNDLED_FONT_DIR}/${_font_family}/${_font_name}" COPYONLY)
+    set_source_files_properties("${_font}" PROPERTIES
+        MACOSX_PACKAGE_LOCATION "Resources/fonts/${_font_family}")
+endforeach()
+cutmachine_bundle_license(Inter-OFL.txt
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/Inter/OFL.txt")
 
 # PRD23 -- each dependency below is the archive of one exact commit, checked
 # against its SHA-256 before CMake reads a file of it. A tag can be moved
@@ -293,6 +312,40 @@ FetchContent_MakeAvailable(zstd)
 cutmachine_bundle_license(zstd-LICENSE "${zstd_SOURCE_DIR}/LICENSE")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CutmachineZstd.cmake")
 
+# TX4 -- the portable text measurer (PortableTextMeasurer.h): HarfBuzz
+# shapes the text, libunibreak finds the UAX #14 line breaks and the
+# grapheme clusters. HarfBuzz is the version the measurement of TX1 was made
+# with; both are compiled from their sources by cmake/CutmachineText.cmake,
+# shared with the headless build, without their own build files. Old MIT and
+# zlib, the licences the notices cite. No parenthesis inside a declaration:
+# the headless build reads it up to the first one.
+FetchContent_Declare(
+    harfbuzz
+    # Tag 12.1.0.
+    URL      https://github.com/harfbuzz/harfbuzz/archive/a790c38b782f9d8e6f0299d2837229e5726fc669.tar.gz
+    URL_HASH SHA256=05fd61718fea22bdfe5c5eaf6f051d377ff6fd483a75a5efc50efd1b5c7c4c78
+    SOURCE_SUBDIR cutmachine-no-subdirectory
+)
+FetchContent_Declare(
+    libunibreak
+    # Tag libunibreak_8_0_1, for Unicode 17.0.
+    URL      https://github.com/adah1972/libunibreak/archive/ff24f284a567a006c183b3507b6c650d6ec68b94.tar.gz
+    URL_HASH SHA256=af0578a41869495401fa65d7071216af969cc40005f8c599ef97ed8c9828b578
+    SOURCE_SUBDIR cutmachine-no-subdirectory
+)
+FetchContent_MakeAvailable(harfbuzz libunibreak)
+cutmachine_bundle_license(HarfBuzz-COPYING "${harfbuzz_SOURCE_DIR}/COPYING")
+# Its USE tables come from Microsoft's data, under their own licence.
+cutmachine_bundle_license(HarfBuzz-ms-use-COPYING
+    "${harfbuzz_SOURCE_DIR}/src/ms-use/COPYING")
+cutmachine_bundle_license(libunibreak-LICENCE
+    "${libunibreak_SOURCE_DIR}/LICENCE")
+# The case tables of src/media/UnicodeCaseData.cc are generated from the
+# Unicode Character Database (tools/unicode-case/generate.py).
+cutmachine_bundle_license(Unicode-LICENSE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/unicode/LICENSE")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CutmachineText.cmake")
+
 # SN9 -- docs/roadmap/SON-2026-10.md. A Strudel pattern written as a partition:
 # tools/cutmachine-sound/strudel.mjs asks Strudel's pattern engine (core and
 # mini) for a pattern's events, under Node. Nothing of it is compiled nor
@@ -372,7 +425,7 @@ endforeach()
 
 # UI-2026-08 -- Lucide stays a build-time input. `sips` is part of macOS and
 # rasterizes each SVG to a high-resolution RGBA mask; Renderer.mm packs these
-# PNG alphas beside the CoreText glyphs in one R8 atlas. No SVG parser ships in
+# PNG alphas beside the text's glyphs in one R8 atlas. No SVG parser ships in
 # the application and the generated files remain build artifacts.
 find_program(SIPS_EXECUTABLE NAMES sips REQUIRED)
 set(CUTMACHINE_ICON_NAMES
@@ -536,6 +589,8 @@ add_library(cutmachine_model
     src/ui/ClipBadges.cc
     # The characters the Metal surfaces draw (MetalUiAtlas.mm).
     src/ui/MetalGlyphs.cc
+    # TEXTE-UI-2026-12 TU1 -- those characters drawn without Core Text.
+    src/ui/UiGlyphAtlas.cc
     # Out of lot -- the author, 29 October 2026. What a disabled clip does to the
     # picture and the sound, the rule every renderer asks.
     src/engine/ClipEnabled.cc
@@ -570,6 +625,31 @@ add_library(cutmachine_model
     src/engine/DocumentFormat.cc
     # AX6 -- the font families motion and captions can name.
     src/media/FontCatalog.cc
+    # TX4 -- the portable text measurer: faces read from their files, the
+    # exact advances of variable fonts, Unicode's case mappings, and the
+    # layout Core Text gives the motion, by HarfBuzz and libunibreak.
+    src/media/FontFaceIndex.cc
+    src/media/HvarAdvances.cc
+    src/media/PortableTextMeasurer.cc
+    src/media/UnicodeCase.cc
+    src/media/UnicodeCaseData.cc
+    # TX5 -- what MotionRender.mm drew with Core Graphics, drawn without
+    # it: a canvas of paths, gradients, pictures, clips and layers, and the
+    # frame painted node by node on it.
+    src/media/VectorCanvas.cc
+    src/motion/MotionRender.cc
+    # TX7 -- the switch: motion and captions rendered by the model, on the
+    # Mac as under Linux; a PNG written by zlib where ImageIO wrote it; the
+    # motion commands, a motion video and the monitor's motion pictures,
+    # which left cutmachine_motion_render (now cutmachine_vision) with Core
+    # Text.
+    src/media/PngEncode.cc
+    # REM6 -- a photo's EXIF orientation, which Core Graphics applied.
+    src/media/ImageOrientation.cc
+    src/media/CaptionRender.cc
+    src/motion/MotionVideoRender.cc
+    src/motion/MotionClipPreviewRender.cc
+    src/agent/MotionCli.cc
     # SYNCHRO-2026-10 SY1 -- the offset between two sounds of one take.
     src/media/AudioOffset.cc
     # MOTION-MARQUE-2026-10 MM1 -- BS.1770 loudness and a true-peak limiter.
@@ -876,6 +956,9 @@ target_compile_definitions(cutmachine_model PRIVATE
     # PA16 -- docs/roadmap/PARITE-2026-11.md. The Resolve bridge the send
     # runs; CUTMACHINE_RESOLVE_BRIDGE and CUTMACHINE_RESOLVE_PYTHON override.
     CUTMACHINE_RESOLVE_BRIDGE_DEFAULT="${CMAKE_SOURCE_DIR}/sidecar/resolve_bridge.py"
+    # TX4 -- the fonts the engine carries, for a binary with none beside it
+    # (FontFaceIndex.h); CUTMACHINE_FONTS overrides.
+    CUTMACHINE_BUNDLED_FONTS="${CUTMACHINE_BUNDLED_FONT_DIR}"
 )
 target_link_libraries(cutmachine_model PUBLIC
     PkgConfig::FFMPEG
@@ -887,25 +970,23 @@ target_link_libraries(cutmachine_model PUBLIC
 )
 # Yoga stays an implementation detail of MotionEvaluate.cc: no header of this
 # project includes it.
+# TX7 -- zlib for the PNG of a motion frame and a carton (PngEncode.cc): the
+# one OpenColorIO builds and links already (PRD23).
+if(NOT TARGET ZLIB::ZLIB)
+    find_package(ZLIB REQUIRED)
+endif()
 target_link_libraries(cutmachine_model PRIVATE yogacore cutmachine_sqlite
-                      cutmachine_zstd)
+                      cutmachine_zstd cutmachine_harfbuzz cutmachine_unibreak
+                      ZLIB::ZLIB)
 
 include(cmake/CutmachineModelModules.cmake)
 cutmachine_partition_model(cutmachine_model "${CMAKE_CURRENT_SOURCE_DIR}")
 
-# MOTION-2026-09 M2 -- ROADMAP.md. The macOS half of motion: Core Text
-# measures and Core Graphics draws what MotionEvaluate (portable, in the model)
-# already laid out. Kept out of cutmachine_model so layout policy never
-# depends on a framework.
-add_library(cutmachine_motion_render STATIC
-    # LG1 -- docs/roadmap/LEGENDES-2026-10.md. A carton measured and drawn
-    # by Core Text, with the fonts motion resolves.
-    src/platform/CaptionRender.mm
-    src/platform/MotionCli.cc
-    src/platform/MotionClipPreviewRender.cc
-    src/platform/MotionRender.mm
-    # MOTION-2026-09 M6 -- frames of a motion video, drawn for FFmpeg.
-    src/platform/MotionVideoRender.cc
+# The engine's use of Vision, kept out of cutmachine_model so that no
+# analysis policy depends on a framework. It held the macOS half of motion
+# too (Core Text and Core Graphics), until TEXTE-2026-12 TX7 moved motion
+# and captions into the model.
+add_library(cutmachine_vision STATIC
     # AGENT-2026-09 A20 -- Vision's face rectangles, the engine's face
     # finder for a grade read on the skin (FaceFinder.h).
     src/platform/FaceFinderVision.mm
@@ -916,13 +997,12 @@ add_library(cutmachine_motion_render STATIC
     # print, the engine's shot printer for repeated shots (ShotPrint.h).
     src/platform/ShotPrintVision.mm
 )
-target_include_directories(cutmachine_motion_render PUBLIC
+target_include_directories(cutmachine_vision PUBLIC
     ${CUTMACHINE_SOURCE_DIRS})
-target_link_libraries(cutmachine_motion_render PUBLIC
+target_link_libraries(cutmachine_vision PUBLIC
     cutmachine_model
     "-framework CoreFoundation"
     "-framework CoreGraphics"
-    "-framework CoreText"
     "-framework ImageIO"
     "-framework Vision"
     "-framework CoreVideo"
@@ -1042,7 +1122,7 @@ target_compile_definitions(cutmachine_app_objects PRIVATE
 )
 target_link_libraries(cutmachine_app_objects PUBLIC
     cutmachine_model
-    cutmachine_motion_render
+    cutmachine_vision
     PkgConfig::FFMPEG
     "-framework AppKit"
     "-framework AVFAudio"
@@ -1072,6 +1152,8 @@ add_executable(cutmachine_app MACOSX_BUNDLE
     assets/app-icon/CUTMACHINE.icns
     # PRD23 -- every third-party licence, and THIRD_PARTY_NOTICES.md.
     ${CUTMACHINE_LICENSE_RESOURCES}
+    # TX6 -- the fonts the engine carries (Resources/fonts).
+    ${CUTMACHINE_BUNDLED_FONTS}
 )
 set_source_files_properties(src/app/shader.metal PROPERTIES
     MACOSX_PACKAGE_LOCATION Resources
@@ -1370,7 +1452,7 @@ if(BUILD_TESTING)
     cutmachine_add_test(cutmachine_person_matte_tests
         SOURCES tests/person_matte_tests.cc
         DEFINITIONS FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
-        LIBS cutmachine_model cutmachine_motion_render)
+        LIBS cutmachine_model cutmachine_vision)
 
     # PA3 -- docs/roadmap/PARITE-2026-11.md. Who speaks when: the script's
     # report, the cache, the voice of a word, where the files are looked
@@ -1399,6 +1481,34 @@ if(BUILD_TESTING)
 
     cutmachine_add_test(cutmachine_caption_layout_tests
         SOURCES tests/caption_layout_tests.cc
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # TX4 -- the portable text measurer held to what Core Text gives for the
+    # repository's fonts, so that a Linux build breaks and places text as
+    # the Mac does. Portable.
+    cutmachine_add_test(cutmachine_portable_text_tests
+        SOURCES tests/portable_text_tests.cc
+        DEFINITIONS
+            FONT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/fonts"
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # TEXTE-UI-2026-12 TU1 -- the interface's glyph atlas drawn without Core
+    # Text: a cell's layout, the cascade, a face's named instance, on the
+    # repository's fonts. Portable.
+    cutmachine_add_test(cutmachine_ui_glyph_atlas_tests
+        SOURCES tests/ui_glyph_atlas_tests.cc
+        DEFINITIONS
+            FONT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/fonts"
+        LIBS cutmachine_model
+        LABELS portable)
+
+    # TX5 -- the portable canvas and the painter on it, held to values
+    # worked out by hand and to what Core Graphics was measured to give.
+    # Portable.
+    cutmachine_add_test(cutmachine_vector_canvas_tests
+        SOURCES tests/vector_canvas_tests.cc
         LIBS cutmachine_model
         LABELS portable)
 
@@ -1686,7 +1796,7 @@ if(BUILD_TESTING)
     # LG2 -- generate_captions, called in this process, measures with the
     # caption renderer (Core Text).
     target_link_libraries(cutmachine_cli_tests PRIVATE
-                          cutmachine_motion_render)
+                          cutmachine_vision)
     target_compile_definitions(cutmachine_cli_tests PRIVATE
         FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
         CUTMACHINE_EXECUTABLE="$<TARGET_FILE:cutmachine>")
@@ -1706,7 +1816,8 @@ if(BUILD_TESTING)
     # behind. No socket, renderer or project is needed for this lifetime.
     cutmachine_add_test(cutmachine_mcp_request_tests
         SOURCES tests/mcp_request_tests.cc src/agent/McpRequest.cc
-                src/engine/Json.cc
+                src/engine/Json.cc src/engine/MediaTaskManager.cc
+                src/engine/Ulid.cc
         INCLUDES ${CUTMACHINE_SOURCE_DIRS}
         LIBS Threads::Threads
         LABELS portable)
@@ -1719,7 +1830,7 @@ if(BUILD_TESTING)
     # links cutmachine_model publicly: naming the model here as well put the
     # archive twice on the link line.
     target_link_libraries(cutmachine_mcp_tests PRIVATE
-                          cutmachine_motion_render)
+                          cutmachine_vision)
     # F2.4 (R10) -- the Resolve database the test writes
     # (resolve_database_fixture.h): SQLite's header only, the library comes
     # with the model, and naming it again put it twice on the link line.
@@ -1997,7 +2108,7 @@ if(BUILD_TESTING)
     add_executable(cutmachine_motion_clip_export_tests
                    tests/motion_clip_export_tests.cc)
     target_link_libraries(cutmachine_motion_clip_export_tests PRIVATE
-                          cutmachine_motion_render)
+                          cutmachine_model)
     target_compile_definitions(cutmachine_motion_clip_export_tests PRIVATE
         FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
         CUTMACHINE_EXECUTABLE="$<TARGET_FILE:cutmachine>"
@@ -2007,22 +2118,21 @@ if(BUILD_TESTING)
     add_test(NAME cutmachine_motion_clip_export_tests
              COMMAND cutmachine_motion_clip_export_tests)
 
-    # MOTION-2026-09 M2 -- ROADMAP.md. Core Text and Core Graphics: macOS only.
-    # Fonts come from tests/fixtures/fonts (OFL), registered for the process,
-    # so the result never depends on what is installed on the machine.
-    # LG1 -- a carton drawn by Core Text: fill, outline, shadow, box and
+    # MOTION-2026-09 M2 -- ROADMAP.md. Fonts come from tests/fixtures/fonts
+    # (OFL), registered for the process, so the result never depends on what
+    # is installed on the machine.
+    # LG1 -- a carton drawn by the engine: fill, outline, shadow, box and
     # opacity where the layout says, and the fallback for a missing family.
-    add_executable(cutmachine_caption_render_tests
-                   tests/caption_render_tests.cc)
-    target_link_libraries(cutmachine_caption_render_tests PRIVATE
-                          cutmachine_motion_render)
     # MOTION-WEB-2026-10 MW7 -- a variable font from google/fonts (Outfit,
     # OFL), in a directory of its own: only the suites that test the weight
     # of a variable font register it.
-    target_compile_definitions(cutmachine_caption_render_tests PRIVATE
-        MOTION_VARIABLE_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/fonts/outfit")
-    add_test(NAME cutmachine_caption_render_tests
-             COMMAND cutmachine_caption_render_tests)
+    # TX7 -- drawn by the model since, so portable, as the two below.
+    cutmachine_add_test(cutmachine_caption_render_tests
+        SOURCES tests/caption_render_tests.cc
+        DEFINITIONS
+            MOTION_VARIABLE_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/fonts/outfit"
+        LIBS cutmachine_model
+        LABELS portable)
 
     cutmachine_add_test(cutmachine_motion_render_tests
         SOURCES tests/motion_render_tests.cc
@@ -2032,7 +2142,8 @@ if(BUILD_TESTING)
             MOTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/motion"
             # M6 -- rendered videos are read back and probed.
             FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
-        LIBS cutmachine_motion_render)
+        LIBS cutmachine_model
+        LABELS portable)
 
     # REMOTION-PARITY-2026-09 REM2 -- media and precompositions with real
     # files made by FFmpeg and the real painter (C12, C13, C14).
@@ -2042,7 +2153,8 @@ if(BUILD_TESTING)
             MOTION_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/fonts"
             MOTION_PARITY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/motion/parity"
             FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
-        LIBS cutmachine_motion_render)
+        LIBS cutmachine_model
+        LABELS portable)
 
     # REM3 -- paint, masks, effects and transitions drawn by the real
     # painter (C15-C18), and the italic face.
@@ -2063,8 +2175,13 @@ if(BUILD_TESTING)
         VERBATIM)
     add_custom_target(cutmachine_upright_test_font DEPENDS "${_upright_font}")
     add_dependencies(cutmachine_motion_paint_tests cutmachine_upright_test_font)
+    # REM6 -- the suite writes its turned photo with ImageIO, as a phone's
+    # camera writes one.
     target_link_libraries(cutmachine_motion_paint_tests PRIVATE
-                          cutmachine_motion_render)
+                          cutmachine_model
+                          "-framework CoreFoundation"
+                          "-framework CoreGraphics"
+                          "-framework ImageIO")
     target_compile_definitions(cutmachine_motion_paint_tests PRIVATE
         MOTION_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/fonts"
         MOTION_UPRIGHT_FONT_DIR="${_upright_font_dir}"
@@ -2139,7 +2256,7 @@ if(BUILD_TESTING)
     add_executable(cutmachine_export_tests tests/export_tests.cc)
     # LG3 -- captions are drawn by the caption renderer (Core Text).
     target_link_libraries(cutmachine_export_tests PRIVATE
-                          cutmachine_motion_render)
+                          cutmachine_vision)
     target_compile_definitions(cutmachine_export_tests PRIVATE
         FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
     )
@@ -2236,7 +2353,7 @@ if(BUILD_TESTING)
         tests/caption_generation_tests.cc)
     # LG2 -- cartons are measured by the caption renderer (Core Text).
     target_link_libraries(cutmachine_caption_generation_tests
-        PRIVATE cutmachine_motion_render)
+        PRIVATE cutmachine_vision)
     target_compile_definitions(cutmachine_caption_generation_tests PRIVATE
         FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
     add_test(NAME cutmachine_caption_generation_tests
@@ -2496,7 +2613,7 @@ if(BUILD_TESTING)
     # The beat anchor of place_motion_clip checks the title's layout with
     # the motion renderer, as mcp_tests does; the renderer links the model.
     target_link_libraries(cutmachine_beat_detection_tests
-                          PRIVATE cutmachine_motion_render)
+                          PRIVATE cutmachine_vision)
     target_compile_definitions(cutmachine_beat_detection_tests PRIVATE
         FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}")
     add_test(NAME cutmachine_beat_detection_tests
@@ -2807,6 +2924,29 @@ if(BUILD_TESTING)
         LIBS cutmachine_model
         DEPENDS cutmachine)
 
+    # TEXTE-UI-2026-12 TU1 -- the interface's glyph atlas drawn without Core
+    # Text (UiGlyphAtlas.h) against the cells Core Text draws for it, in the
+    # eight faces of the timeline and the monitor. Mac only: the reference
+    # is Core Text, and the faces are the system's.
+    cutmachine_add_test(cutmachine_ui_glyph_atlas_parity_tests
+        SOURCES tests/ui_glyph_atlas_parity_tests.mm
+        OPTIONS $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>
+        LIBS cutmachine_model "-framework AppKit" "-framework CoreText")
+
+    # TEXTE-UI-2026-12 TU2 -- the Metal atlas built on the shared glyph set
+    # and asked for labels, as the app asks it. Needs a Metal device, not a
+    # window; skipped (77) without one.
+    cutmachine_add_test(cutmachine_metal_ui_atlas_tests
+        SOURCES tests/metal_ui_atlas_tests.mm src/app/MetalUiAtlas.mm
+        INCLUDES ${CUTMACHINE_SOURCE_DIRS}
+        OPTIONS $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>
+        DEFINITIONS
+            CUTMACHINE_ICON_DIR="${CUTMACHINE_ICON_OUTPUT_DIR}"
+        LIBS cutmachine_model "-framework AppKit" "-framework Metal"
+        DEPENDS cutmachine_ui_icons)
+    set_tests_properties(cutmachine_metal_ui_atlas_tests PROPERTIES
+                         SKIP_RETURN_CODE 77)
+
     # F1.3 -- wheels and curves (ROADMAP.md). Compiles src/app/shader.metal as
     # Renderer.mm does and compares its applyColorGrade, on the GPU, with
     # ColorEffects.cc's. Needs a Metal device, not a window; skipped (77)
@@ -2854,7 +2994,7 @@ if(BUILD_TESTING)
             CUTMACHINE_ICON_DIR="${CUTMACHINE_ICON_OUTPUT_DIR}"
             FFMPEG_EXECUTABLE="${FFMPEG_EXECUTABLE}"
         LIBS
-            cutmachine_motion_render
+            cutmachine_vision
             PkgConfig::FFMPEG
             "-framework AppKit"
             "-framework Foundation"
@@ -3177,13 +3317,9 @@ if(BUILD_TESTING)
     # vector annotated by one copy and grown by another reads as a container
     # overflow, the false positive the ASan documentation names. These
     # suites run without that one check; every other one stays on.
-    # cutmachine_motion_media_tests joined them on 11 November 2026: it
-    # links CaptionRender.mm and MotionRender.mm, and its binary holds an
-    # empty std::vector<unsigned char>::__annotate_new (20 bytes) beside an
-    # instrumented __annotate_increase, so the bytes ReadFfmpegRawFrames
-    # appends to a vector read as an overflow.
+    # cutmachine_motion_media_tests was one from 11 November 2026, when it
+    # linked CaptionRender.mm and MotionRender.mm; TX7 took them away.
     foreach(_cutmachine_test IN ITEMS
-            cutmachine_motion_media_tests
             cutmachine_color_grade_shader_tests
             cutmachine_display_referred_shader_tests
             cutmachine_monitor_export_parity_tests

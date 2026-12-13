@@ -1,6 +1,6 @@
 #pragma once
 
-// GR4 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. AppKit-only. The colour
+// GR4 -- AppKit-only. The colour
 // wheels of the Inspector: lift, gamma, gain and offset, each a ring with
 // its puck, four fields and a master bar. Every position and every gesture
 // is decided by GradeWheelModel.h (portable, tested); these views draw what

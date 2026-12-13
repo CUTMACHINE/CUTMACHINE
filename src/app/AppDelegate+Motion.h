@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The visual
+// STRUCTURE-2026-11 ST4 -- the visual
 // editor of motion (REMOTION-PARITY-2026-09 REM5): the selection drawn over
 // Record, its gestures, its context menu and the Inspector of a node.
 // MotionCanvas.h decides; these methods relay. Moved out of main.mm

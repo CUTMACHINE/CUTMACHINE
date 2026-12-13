@@ -1,6 +1,6 @@
 #pragma once
 
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md (DEC46). The contrast of a
+// GR16 (DEC46) -- the contrast of a
 // DaVinci Resolve 21.1 node, as color.resolve_primaries renders it.
 //
 // Above 1, with Resolve's default "Use S-curve for contrast", the contrast

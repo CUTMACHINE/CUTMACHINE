@@ -45,7 +45,7 @@ struct FrameCaptureSettings {
     // cut_sheet: read_frame used to hand back the raw signal, so one rush
     // looked two different ways depending on the tool that showed it.
     ColorManagementSettings color_management;
-    // R1 -- docs/roadmap/REEL-2026-09.md. When the frame asked for belongs
+    // R1 -- when the frame asked for belongs
     // to a framed clip, what comes back is what the sequence shows there,
     // not the whole rush: the source rectangle ClipFraming.h named, drawn
     // where it named it in a frame of `frame_width` x `frame_height`. An
@@ -59,7 +59,7 @@ struct FrameCaptureSettings {
     int64_t source_height = 0;
     int64_t frame_width = 0;
     int64_t frame_height = 0;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred clip is composed as
+    // EF3 -- a blurred clip is composed as
     // a framed one (`framed` is set, with the default fit when it frames
     // nothing), and its blur is drawn on the picture before it is laid in
     // the frame: `gblur` in this frame's pixels (ClipBlur.h), empty for a
@@ -67,12 +67,12 @@ struct FrameCaptureSettings {
     // RGB rather than through a matrix the picture does not have.
     std::string blur_filter;
     bool blur_rgb = false;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. A masked clip is composed as
+    // PA8 -- a masked clip is composed as
     // a framed one too, and its mask is put on the picture after the blur
     // (ClipMaskFilter); what it cuts out is shown black, the frame's own
     // colour here, since a read shows one clip alone.
     std::string mask_filter;
-    // PA15 -- docs/roadmap/PARITE-2026-11.md. A clip cut out along its
+    // PA15 -- a clip cut out along its
     // people takes the matte of the frame read (PersonMatte.h) in place of
     // a shape's filter. The caller says where the package is;
     // ApplyClipFramingToCapture finds the matte there and names the frame.
@@ -102,7 +102,7 @@ bool CaptureSourceFrame(const std::string& inputPath, const RationalTime& time,
                         const FrameCaptureSettings& settings,
                         std::string& jpegBytes, std::string& error);
 
-// R1 -- docs/roadmap/REEL-2026-09.md. Fills the framing part of
+// R1 -- fills the framing part of
 // `settings` for the clip `clipId` names, so that read_frame answers with
 // the picture the sequence shows rather than the whole rush. An empty id,
 // an id the document does not hold, or a clip that frames nothing leaves
@@ -126,14 +126,14 @@ bool ApplyClipFramingToCapture(const Document& document, const Ulid& clipId,
 // sample interval so it lands inside the clip rather than on the cut after
 // it. R3 -- the place is in the clip's own span, so the source time goes
 // through the speed rule (ClipSpeed.h) and names the frame the monitor and
-// the export show there. G1 -- docs/roadmap/GRADE-2026-09.md: read_frame
+// the export show there. G1 -- read_frame
 // and measure_color share it, so a measurement is of the frame an agent
 // looked at. False only for a name outside the three; the caller words the
 // refusal.
 bool ClipFramePositionTime(const DocumentClip& clip,
                            const std::string& position, RationalTime& time);
 
-// G1b -- docs/roadmap/GRADE-2026-09.md. A picture the engine computed --
+// G1b -- a picture the engine computed --
 // display RGB in 0..1, row by row, `width` x `height` -- as the JPEG every
 // other picture here becomes: laid into the sequence frame when
 // `settings.framed` (the rectangle `settings.framing` names, black around

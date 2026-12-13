@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD18 -- ROADMAP.md (ACP4, docs/roadmap/ACP-2026-09.md). The editing
+// PRD18 -- ROADMAP.md (ACP4). The editing
 // procedures the engine carries: the repository's skills
 // (.claude/skills/<name>/), embedded in the binary when it is built
 // (cmake/EmbedProcedures.cmake).

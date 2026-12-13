@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // captions: styles, generation, the break model, legibility and SRT import.
 // Moved out of McpTools.cc as they were; what they share with the other files
 // of the catalog is in McpToolsInternal.h.
@@ -64,7 +64,7 @@ bool ReadCaptionStyleSettings(const Value& args, const std::string& tool,
         !ReadInt32(args, "background_padding", tool, false,
                    style.background_padding, style.background_padding,
                    message) ||
-        // PA4 -- docs/roadmap/PARITE-2026-11.md. "none" is how a tool says
+        // PA4 -- "none" is how a tool says
         // the empty animation the document holds.
         !ReadString(args, "word_animation", tool, false, style.word_animation,
                     style.word_animation, message) ||
@@ -107,7 +107,7 @@ bool DispatchAddCaptionStyle(McpBackend& backend, const IdResolver&,
     if (!ReadString(args, "kit", "add_caption_style", false, "", kitName,
                     message))
         return Fail(errorName, message, message);
-    // DEC6 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The brand's
+    // DEC6 -- the brand's
     // charter first, at the timeline's size; the settings given beside it
     // win, and are said, since a value the charter does not allow will
     // fail check_timeline's `charter`. The style keeps values, not the
@@ -212,7 +212,7 @@ bool DispatchGenerateCaptions(McpBackend& backend, const IdResolver& resolver,
     if (!CheckKnownKeys(args, kAllowed, tool, message))
         return Fail(errorName, message, message);
     Ulid styleId;
-    // DEC4 -- docs/roadmap/REGLES-2026-10.md. One line of about 20
+    // DEC4 -- one line of about 20
     // characters by default, 32 on a landscape timeline, which is only known
     // once the document is read below; --export-srt keeps 42. Zero stands
     // for "not given".
@@ -289,7 +289,7 @@ bool DispatchGenerateCaptions(McpBackend& backend, const IdResolver& resolver,
     settings.maximum_characters = static_cast<size_t>(maximumCharacters);
     settings.maximum_line_width = maximumLineWidth;
     settings.snap_frames = snapFrames;
-    // RM3 -- docs/roadmap/REGLES-2026-10.md. The installed model ranks where
+    // RM3 -- the installed model ranks where
     // a carton ends, inside the rule's bounds; without one the rule decides.
     // An installed file that does not read is said, never silently skipped.
     CaptionBreakModel learned;
@@ -426,7 +426,7 @@ bool DispatchGenerateCaptions(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// PA5 -- docs/roadmap/PARITE-2026-11.md. A caption track in another
+// PA5 -- a caption track in another
 // language (CaptionGeneration.h): the caller's texts, the source track's
 // times and styles, one AddTrack. The language is the caller's word; it is
 // kept in the journal with the edit (the rule's parameters), not in the
@@ -551,7 +551,7 @@ bool DispatchTranslateCaptions(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// RM3 -- docs/roadmap/REGLES-2026-10.md. The forge: a caption break model
+// RM3 -- the forge: a caption break model
 // trained on delivered tracks, measured against the rule on groups held
 // out of its training, and installed only when asked and when it wins.
 bool DispatchTrainCaptionBreaks(McpBackend&, const IdResolver&,
@@ -627,7 +627,7 @@ bool DispatchCheckCaptionLegibility(McpBackend& backend, const IdResolver&,
         return Fail(errorName, message, message);
     std::string timelineId;
     std::string path;
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. `path` is optional: without
+    // RT4 -- `path` is optional: without
     // it the cartons are measured on the timeline, before any export.
     if (!ReadString(args, "timeline_id", tool, true, "", timelineId, message) ||
         !ReadString(args, "path", tool, false, "", path, message)) {
@@ -686,9 +686,10 @@ bool DispatchCheckCaptionLegibility(McpBackend& backend, const IdResolver&,
     }
     resultJson = SerializeCaptionLegibility(results, minimumContrast);
     // AX-2026-09 AX6 -- a carton whose family the caption renderer does not
-    // have was drawn in Helvetica Neue: say so beside the contrast, since no
-    // ratio shows it (FontCatalog.h). DEC19 -- since LEGENDES-2026-10 that
-    // renderer is Core Text, no longer FFmpeg's fontconfig.
+    // have was drawn in the fallback (Inter since TX7, DEC74): say so beside
+    // the contrast, since no ratio shows it (FontCatalog.h). DEC19 -- since
+    // LEGENDES-2026-10 that renderer is the engine's, no longer FFmpeg's
+    // fontconfig.
     Value result;
     std::string parseError;
     if (Value::Parse(resultJson, result, parseError) && result.IsObject()) {
@@ -956,7 +957,7 @@ void RegisterCaptionTools(const McpToolAdder& add) {
         "under \"highlight\", `highlight_contrast_median` and `_low` measure "
         "the lit word's colour against the same ring, and count toward "
         "`below_minimum`. `fonts.missing` names families the export draws "
-        "without (in Helvetica Neue instead, which no ratio shows): pick one "
+        "without (in Inter instead, which no ratio shows): pick one "
         "list_fonts accepts; `fonts.checked` false gives the reason it could "
         "not tell. Read-only. Without path it renders a frame per carton, "
         "minutes for a long film: pass async (get_task, cancel_task).",
@@ -983,7 +984,7 @@ void RegisterCaptionTools(const McpToolAdder& add) {
             .Build("update_caption_style arguments"),
         DispatchUpdateCaptionStyle);
 
-    // PA5 -- docs/roadmap/PARITE-2026-11.md.
+    // PA5 -- a caption track in another language.
     add("translate_captions",
         "Lay a caption track in another language beside an existing one: "
         "you give one text per carton of `track_id`, and the engine puts "

@@ -109,7 +109,7 @@ bool Rewrite(const std::string& kind, const std::string& text,
         output = SerializeProjectDelta(delta);
         return true;
     }
-    // DEC44 -- docs/roadmap/DONNEES-2026-10.md.
+    // DEC44 -- the manifest of the archive's copy.
     if (kind == "archive_manifest") {
         ArchiveManifest manifest;
         if (!ParseArchiveManifest(text, manifest, error)) return false;
@@ -1044,7 +1044,7 @@ int main(int argc, char** argv) {
         Check(document.SaveToString() == expected,
               "the document was written as\n" + document.SaveToString());
 
-        // R3 -- docs/roadmap/REEL-2026-09.md. The same clip slowed to 1/2:
+        // R3 -- the same clip slowed to 1/2:
         // one key more, at the end of the clip, and the version it needs.
         // Everything else is byte for byte what it was.
         document.sequence.tracks[0].clips[0].speed = {1, 2};

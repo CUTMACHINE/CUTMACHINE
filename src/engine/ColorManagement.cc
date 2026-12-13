@@ -444,7 +444,7 @@ OCIO::MatrixTransformRcPtr MatrixTransformOf(const ColorMatrix3& matrix) {
     return transform;
 }
 
-// BH3 -- docs/roadmap/BLANC-HLG-2026-10.md. The HLG delivery, from `source`
+// BH3 -- the HLG delivery, from `source`
 // to the delivered signal: HlgDeliverySignalOf (HlgDelivery.h) step for step,
 // in place of the studio config's ACES 1.1 HDR view.
 OCIO::GroupTransformRcPtr HlgDeliveryTransform(const char* source) {
@@ -698,7 +698,7 @@ DisplayPath MakeDisplayPath(const ColorManagementSettings& settings) {
 // Same as displaySignal in shader.metal: ACEScct when grading in ACEScct,
 // coordinates clamped to the LUT's 0..1 domain, then the display transform.
 // Split in two because a look declared on the working log values is laid
-// between the halves (G1 -- docs/roadmap/GRADE-2026-09.md).
+// between the halves (G1).
 std::array<float, 3> ToDisplayCoordinates(const DisplayPath& path,
                                           const std::array<float, 3>& working) {
     std::array<float, 3> coordinates{};

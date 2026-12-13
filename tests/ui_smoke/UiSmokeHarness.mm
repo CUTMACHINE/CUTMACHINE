@@ -1,4 +1,4 @@
-// PRD8 -- docs/roadmap/PRODUIT-2026-10.md. The window test harness of
+// PRD8 -- the window test harness of
 // cutmachine_ui_smoke_tests, moved out of main.mm as it was: its
 // fixtures and checks, the input it sends through the window, the QA
 // captures and the play probe. Only that target compiles this file.
@@ -9,6 +9,7 @@
 #include "MainThreadBackend.h"
 #include "MetalGlyphs.h"
 #include "MetalUiAtlas.h"
+#include "UiGlyphAtlas.h"
 
 // CH6 -- the Charte panel's preview, driven as a hand drags on it.
 #import "CharterPreviewView.h"
@@ -31,7 +32,7 @@ NSUInteger gUiSmokeMediaDragCount = 0;
 int gUiSmokeDecodeReloads = 0;
 int gUiSmokeDecodeOpens = 0;
 size_t gUiSmokeWorkersAtWindowShow = 0;
-// PERF10 -- docs/roadmap/PERF-2026-09.md. `--play-probe <project> [seconds]`
+// PERF10 -- `--play-probe <project> [seconds]`
 // opens a real project, plays its active timeline through without sound and
 // reports on stdout what the editor held on the way: the measurement that a
 // Mac frozen by playback cannot give. Test builds only.
@@ -81,7 +82,7 @@ bool gUiPlayProbeNextPiece = true;
 // the timeline through: see -runPlayProbePerf7Phases.
 double gUiPlayProbePerf7Seconds = 0.0;
 Ulid gUiSmokeStoredMetadataMediaId;
-// VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. A second timeline the main
+// VQA2 -- a second timeline the main
 // run never opens: a 16:9 test pattern in a 1080x1920 sequence, which is
 // what R1's checklist cases frame, compared on screen with the export.
 Ulid gUiSmokeFramingTimelineId;
@@ -105,7 +106,7 @@ Ulid gUiSmokeResolveTimelineId;
 Ulid gUiSmokeMotionCompositionId;
 Ulid gUiSmokeMotionTimelineId;
 Ulid gUiSmokeMotionTrackId;
-// REM1 -- docs/roadmap/REMOTION-PARITY-2026-09.md. The three embedded M5
+// REM1 -- the three embedded M5
 // templates, instantiated at their three declared sizes and shown in Record.
 // The 16:9 timeline has four overlay tracks for the logo's four corners.
 std::array<Ulid, 3> gUiSmokeTemplateTimelineIds;
@@ -158,7 +159,7 @@ Ulid gUiSmokeSignageHiddenAngleClipId;
 // Set while the run builds the display list a second time without the
 // badges and the veil, to compare the two.
 bool gUiSmokeClipSignageOff = false;
-// FC-fenêtre -- docs/roadmap/FILMCRAFT-2026-10.md. Three shots of the
+// FC-fenêtre -- three shots of the
 // pattern end to end, with handles on every side, for the magnet, the trim
 // mode, the Trim Monitor, the slide and the rate stretch.
 Ulid gUiSmokeTrimTimelineId;
@@ -224,14 +225,14 @@ bool WaitForUiQaCapture(dispatch_semaphore_t semaphore,
     return true;
 }
 
-// PRD28 -- docs/roadmap/PRODUIT-2026-10b.md. What the run knows of the
+// PRD28 -- what the run knows of the
 // editor window it drives (SmokeReport.h): whether it became key after the
 // run's activation attempt (-runUiSmokeTests), whether WindowServer
 // composites it. A window once found hidden -- at the start, or by a capture
 // -- counts as hidden for the rest of the run: the run can no longer vouch
 // for what it showed, and does not wait for it again.
 ui_smoke::Screen gUiSmokeScreen;
-// LG5 -- docs/roadmap/LEGENDES-2026-10.md. Set while a scenario measures
+// LG5 -- set while a scenario measures
 // what the monitor itself draws (the cartons, ITW4): a covered window is
 // then drawn off screen rather than left unmeasured. The glass of macOS 26
 // that the drawing lacks (VQA5) is nowhere on the monitor.
@@ -295,7 +296,7 @@ std::string UiQaWindowLabel(NSWindow* window) {
     return "the window #" + std::to_string(window.windowNumber);
 }
 
-// VQA1 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The smoke test already owns
+// VQA1 -- the smoke test already owns
 // and drives the real editor window. Capturing that one window here observes
 // AppKit and Metal after WindowServer composition without asking for global
 // Accessibility input. CUTMACHINE_UI_QA_DIR is deliberately opt-in: normal
@@ -678,7 +679,7 @@ bool WriteUiQaManifest(NSWindow* window, const Document& document,
     return true;
 }
 
-// VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. A picture reduced to a grid
+// VQA2 -- a picture reduced to a grid
 // of mean sRGB colours, top row first: coarse enough that a scaler, a codec
 // and a display profile agree on it, fine enough that a picture moved by a
 // quarter of its frame does not. The grid has the 9:16 shape of the framing
@@ -1790,7 +1791,7 @@ static NSButton* FindButtonWithTitle(NSView* root, NSString* title) {
     return nil;
 }
 
-// PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. The visible buttons under
+// PRD27 -- the visible buttons under
 // `root` that say in no word what they do: neither their title nor their
 // accessibility label holds a letter -- an empty title, a glyph such as
 // « ↺ », a value such as « 100 % ». VoiceOver can read them only as their
@@ -1838,7 +1839,7 @@ static void CollectSliders(NSView* root, NSMutableArray<NSSlider*>* result) {
     for (NSView* child in root.subviews) CollectSliders(child, result);
 }
 
-// R2c -- docs/roadmap/REEL-2026-09.md. The button under `root` whose
+// R2c -- the button under `root` whose
 // VoiceOver label starts with `prefix`: the Inspector names each diamond and
 // arrow after its row (« Opacité : clé précédente »).
 static NSButton* FindButtonLabelled(NSView* root, NSString* prefix) {
@@ -1852,7 +1853,7 @@ static NSButton* FindButtonLabelled(NSView* root, NSString* prefix) {
     return nil;
 }
 
-// GR4, GR5 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The first view of a
+// GR4, GR5 -- the first view of a
 // class under `root`.
 static NSView* FindSubviewOfClass(NSView* root, Class kind) {
     if ([root isKindOfClass:kind]) return root;
@@ -2194,7 +2195,7 @@ private:
     std::string buffer_;
 };
 
-// D1 -- docs/roadmap/DIALOGUE-2026-10.md. The server Claude Code spawns
+// D1 -- the server Claude Code spawns
 // from `.mcp.json` (`cutmachine --mcp-serve --stdio`), the executable built
 // next to this test: one JSON-RPC message a line on its standard input and
 // output. It serves on its own until open_project names a project whose
@@ -3115,7 +3116,7 @@ static bool UiSmokeAnswerSavePanel(NSWindow* window,
     [NSApp terminate:nil];
 }
 
-// VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. Pixels decide what they
+// VQA2 -- pixels decide what they
 // can: each state has to match its own export, and a control has to show
 // that the same measure tells two different states apart before it is
 // trusted to call two pictures equal. Measured on 23 September 2026: equal
@@ -3742,7 +3743,7 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
             .c_str());
 }
 
-// FC-fenêtre -- docs/roadmap/FILMCRAFT-2026-10.md. What the engine learned
+// FC-fenêtre -- what the engine learned
 // in lot FILMCRAFT-2026-10, wired in the window: every gesture is sent to
 // the timeline's Metal view, every key to the window with the view first
 // responder, so nothing here needs the window to be key or visible
@@ -3976,7 +3977,7 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
     }
     while (edits() > 0) [self menuUndo:nil];
 
-    // ON8 -- docs/roadmap/ONGLETS-2026-10.md. The same cut, by the trim
+    // ON8 -- the same cut, by the trim
     // bar's buttons, pressed without the keyboard or the focus.
     {
         [self setTimelineTool:TimelineTool::Select];
@@ -4025,7 +4026,7 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
                      "ON8: back to Selection, the bar goes");
     }
 
-    // ON9 -- docs/roadmap/ONGLETS-2026-10.md. Resolve's trim gestures on the
+    // ON9 -- Resolve's trim gestures on the
     // same cut, at frame 30: its centre rolls with the Selection tool, the
     // Trim Monitor trims under the hand, the slash plays around it.
     {
@@ -4233,7 +4234,7 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
     self.state->overlayDirty = true;
 }
 
-// SYNCHRO-2026-10 SY2 -- docs/roadmap/SYNCHRO-2026-10.md. Resolve's Auto
+// SYNCHRO-2026-10 SY2 -- Resolve's Auto
 // Align Clips, Based on Waveform, wired in the window: the picture and the
 // recording dropped on a third track are selected on the timeline, the
 // entry of their own menu measures the two sounds in the background and
@@ -4715,7 +4716,7 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
     self.state->overlayDirty = true;
 }
 
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel, wired, on a
+// CH6 -- the Charte panel, wired, on a
 // library of its own (a fresh folder named by CUTMACHINE_MOTION_LIBRARY for
 // the scenario, never the user's) seeded with a neutral charter `marque`:
 // a colour chosen in a well writes a version and rewrites the file; the
@@ -5213,7 +5214,7 @@ bool UiQaWriteLookCube(const std::filesystem::path& path, const double gains[3],
     self.state->overlayDirty = true;
 }
 
-// VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The editor window drawn off
+// VQA5 -- the editor window drawn off
 // screen (WindowCapture.h): the whole window at its backing scale, and each
 // Metal surface in it, in place and upright, as its renderer presents it.
 // None of that needs the screen -- it is the point. With the window
@@ -6580,7 +6581,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                                   ungraded:halfShown];
 }
 
-// REM1 -- docs/roadmap/REMOTION-PARITY-2026-09.md, scene C11. The box at
+// REM1, scene C11 -- the box at
 // 50 % over the pattern graded four stops down: Record against the file,
 // and inside the box, halfway between the white box and the graded pattern
 // Record shows alone. monitor_export_parity_tests holds the same scene to
@@ -6740,7 +6741,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                  "VQA C11: every edit of the scene is undone");
 }
 
-// REM1 -- docs/roadmap/REMOTION-PARITY-2026-09.md. M5's three embedded
+// REM1 -- M5's three embedded
 // templates in every declared format, then the logo's four corner values.
 // Record is captured and measured against one export of each timeline.
 - (void)runUiQaMotionTemplateScenario {
@@ -7199,7 +7200,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                      second->duration == RationalTime{30, 25},
                  "VQA roll: one undo gives both cartons back as they were");
 
-    // D7 -- docs/roadmap/DIALOGUE-2026-10.md. The Inspector walks from
+    // D7 -- the Inspector walks from
     // carton to carton: its two buttons, and Tab in its field, select the
     // neighbour and send the playhead to it, and what was typed is one edit
     // made on the way.
@@ -7752,7 +7753,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                      .c_str());
 }
 
-// REM1 -- docs/roadmap/REMOTION-PARITY-2026-09.md, scene C20. The words of
+// REM1, scene C20 -- the words of
 // a rush on disk, a montage whose jump cut drops two of them, then
 // generate_captions called as the chat calls it. The pages land on one
 // caption track, as caption_generation_tests freezes them, and Record shows
@@ -7937,7 +7938,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
 }
 
 // ITW4: three cartons, each measured in Record and in the exported file.
-// Since LG5 (docs/roadmap/LEGENDES-2026-10.md) both are the caption
+// Since LG5 both are the caption
 // renderer's picture, at two sizes: position, size and line breaks must
 // agree, the outline must not thin the letters, and the shadow and the box
 // must be where the style puts them.
@@ -8990,7 +8991,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     [popup sendAction:popup.action to:popup.target];
 }
 
-// G6 -- docs/roadmap/GRADE-2026-09.md; VISUAL_QA_CHECKLIST.md, 5
+// G6 -- VISUAL_QA_CHECKLIST.md, 5
 // quattuordecies. The comparison played as a colourist plays it, keys typed
 // into the timeline, on R6's shot graded four stops down under the warm
 // look: Shift+D, Cmd+Alt+G, the sequence resized, the grade changed, Record
@@ -9869,6 +9870,12 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
         [@"0000000000" sizeWithAttributes:@{NSFontAttributeName : atlasFace}]
             .width /
         20.0;
+    // TEXTE-UI-2026-12 TU3 -- a badge's label measured by the atlas that
+    // draws it.
+    const auto measured = [](const std::string& label) {
+        return ui::glyph_atlas::LabelWidth(label, MetalFontFace::Mono, true,
+                                           ui::theme::kFontSizeCaption);
+    };
     const double cellHeight =
         (std::ceil(atlasFace.ascender - atlasFace.descender +
                    atlasFace.leading) +
@@ -9879,11 +9886,10 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     char advanceText[32];
     std::snprintf(advanceText, sizeof advanceText, "%.3f", advance);
     UiSmokeCheck(
-        ui::theme::kTimelineClipBadgeGlyphAdvance >= advance &&
-            ui::theme::kTimelineClipBadgeGlyphAdvance - advance <= 0.05,
-        (std::string("PRD24: the advance a badge is laid out with is the "
-                     "caption face's (") +
-         advanceText + " points measured)")
+        std::abs(measured("0000000000") - 10.0 * advance) <= 0.001,
+        (std::string("PRD24: the atlas measures a badge as the caption face "
+                     "is (") +
+         advanceText + " points a glyph by AppKit)")
             .c_str());
 
     // The glyphs a clip's name is drawn with (MetalGlyphs.h), in the real
@@ -10020,19 +10026,18 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                         plate.y + plate.height <= nameTop;
             apart = apart && plate.x > previousRight;
             previousRight = plate.x + plate.width;
-            const double glyphs = ClipBadgeGlyphCount(label.text);
+            const double labelWidth = measured(label.text);
             // The pen starts one point inside the label's quad.
             const double penStart = label.x + 1.0;
-            const double penEnd = penStart + (glyphs * advance);
-            typeset = typeset && label.face == MetalFontFace::Mono &&
-                      label.bold &&
-                      label.point_size == ui::theme::kFontSizeCaption &&
-                      sameColor(label.color, ui::theme::kClipBadgeText) &&
-                      label.max_width >= glyphs * advance &&
-                      penStart - plate.x >= 1.0 &&
-                      plate.x + plate.width - penEnd >= 1.0 &&
-                      std::abs((penStart - plate.x) -
-                               (plate.x + plate.width - penEnd)) <= 1.0;
+            const double penEnd = penStart + labelWidth;
+            typeset =
+                typeset && label.face == MetalFontFace::Mono && label.bold &&
+                label.point_size == ui::theme::kFontSizeCaption &&
+                sameColor(label.color, ui::theme::kClipBadgeText) &&
+                label.max_width >= labelWidth && penStart - plate.x >= 1.0 &&
+                plate.x + plate.width - penEnd >= 1.0 &&
+                std::abs((penStart - plate.x) -
+                         (plate.x + plate.width - penEnd)) <= 1.0;
             const double over = label.y + capitalsTop - plate.y;
             const double under = plate.y + plate.height - (label.y + baseline);
             centred = centred && over >= 1.0 && under >= 1.0 &&
@@ -10109,8 +10114,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
             const double under =
                 drift->y + drift->height - (driftLabel->y + baseline);
             const double penStart = driftLabel->x + 1.0;
-            const double penEnd =
-                penStart + (ClipBadgeGlyphCount(driftLabel->text) * advance);
+            const double penEnd = penStart + measured(driftLabel->text);
             const double before = penStart - drift->x;
             const double after = drift->x + drift->width - penEnd;
             std::snprintf(driftText, sizeof driftText,
@@ -10119,8 +10123,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
             driftCentred = over >= 1.0 && under >= 1.0 &&
                            std::abs(over - under) <= 1.0 && before >= 1.0 &&
                            after >= 1.0 && std::abs(before - after) <= 1.0 &&
-                           driftLabel->max_width >=
-                               ClipBadgeGlyphCount(driftLabel->text) * advance;
+                           driftLabel->max_width >= measured(driftLabel->text);
         }
         UiSmokeCheck(driftCentred,
                      (std::string("PRD25: the sync badge's label sits in the "
@@ -10242,7 +10245,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     self.state->overlayDirty = true;
 }
 
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). An agent relayed to the
+// PRD25 (D3) -- an agent relayed to the
 // window, as Claude Code is: through the window's real endpoint, on its
 // socket, from another thread, one call at a time -- an edit, an
 // intervention of three steps with a label, a refusal, a read. The Agent
@@ -10488,7 +10491,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
          std::string(self.infoLabel.stringValue.UTF8String ?: ""))
             .c_str());
 
-    // VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The window's picture,
+    // VQA5 -- the window's picture,
     // as an agent asks it: an MCP image the size the text says, the window
     // at a pixel per point, Record cut out at two.
     const auto picture = [&](const std::string& arguments, int64_t& width,
@@ -10610,7 +10613,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
                   counts + ")")
                      .c_str());
 
-    // ON3 -- docs/roadmap/ONGLETS-2026-10.md. Written while the Agent's
+    // ON3 -- written while the Agent's
     // window was hidden, the entries put a dot on its toggle; shown, the
     // window takes it off.
     NSButton* agentToggle = self.workspaceBar.agentToggle;
@@ -11004,7 +11007,7 @@ static NSView* UiQaFindView(NSView* root, BOOL (^match)(NSView*)) {
     }
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. What is wrong with a form
+// PRD26 -- what is wrong with a form
 // panel as laid out, or nothing: every part inside it, no two overlapping,
 // every text and every button title shown whole.
 static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
@@ -11049,7 +11052,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     return problems;
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The window's forms on their
+// PRD26 -- the window's forms on their
 // panel (FormPanel.h), opened by the actions the menus send: each comes as a
 // sheet on the editor window -- which needs neither the focus nor the
 // screen, and runs no modal loop that would hold the run -- with its fields
@@ -11691,7 +11694,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         keep(collect, "prd26-progression-collecte");
     }
 
-    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. « Coller les
+    // IE8, issue #384 -- « Coller les
     // attributs… »: in Édition on ⌥V and in a clip's own menu, a box per
     // attribute under its identifier, the speed unchecked the first time,
     // nothing checked refused on the error line, « Annuler » changing
@@ -11933,7 +11936,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                  "PRD26: no sheet is left on the window");
 }
 
-// DEC39 -- docs/roadmap/PHASES-2026-08.md. « Fichier › Nouveau projet… » and
+// DEC39 -- « Fichier › Nouveau projet… » and
 // « Ouvrir un projet… »: the two items, and what a choice leads to up to
 // the reopening, which the window test never does -- in its build,
 // -switchToProjectAtPath: leaves the path in pendingProjectSwitchPath and
@@ -12011,7 +12014,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                  "DEC39: no sheet is left, and nothing to reopen");
 }
 
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. The welcome screen,
+// PRD21 (window) -- the welcome screen,
 // built as -showStartupWindow builds it, its modal session not run. Without
 // FFmpeg -- CUTMACHINE_FFMPEG naming nothing, which the resolver reads again
 // as soon as the variable changes (FfmpegBinary.h) -- it carries the line
@@ -12239,7 +12242,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     self.startupSetupNoticeLabel = nil;
 }
 
-// PRD7 -- docs/roadmap/PRODUIT-2026-10.md. The window's own import, run for
+// PRD7 -- the window's own import, run for
 // real: the background probe task, the engine's ingest (Ingest.h), and what
 // the window then says. Every other check drops a rush the library already
 // holds, so this path was compiled and never executed.
@@ -12684,7 +12687,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     UiSmokeCheck(self.window != nil && self.state != nullptr,
                  "application launches a real editor window");
 
-    // ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. Each page opens its
+    // ON1, ON2 -- each page opens its
     // panes, and the panes it opens are wide; then the run's own layout,
     // every panel open, comes back. Nothing is written into the editor's
     // preferences (rememberWorkspace is NO for the whole run).
@@ -12852,7 +12855,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         [self.mediaTabStrip selectIndex:shownTab];
     }
 
-    // ON3 -- docs/roadmap/ONGLETS-2026-10.md. The Agent in a window of its
+    // ON3 -- the Agent in a window of its
     // own, out of the right dock: hidden at first, shown and hidden from
     // every page by the bar's toggle, from the Affichage menu and its key,
     // floating over the editor and opened where it was left. Nothing is
@@ -13050,7 +13053,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     // Waiting is the fix rather than retrying a click: a click that arrives
     // before the window is key is a different gesture, not a lost one.
     //
-    // PRD28 -- docs/roadmap/PRODUIT-2026-10b.md. CUTMACHINE_UI_SMOKE_SIMULATE
+    // PRD28 -- CUTMACHINE_UI_SMOKE_SIMULATE
     // plays the run on a screen it does not have: "no-focus", the activation
     // is not attempted and the window counts as not key, whatever AppKit
     // says; "hidden", it counts as not visible either, and no capture of it
@@ -13246,7 +13249,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                                             " failed: " + captureError;
         UiSmokeCheck(captured, label.c_str(), ui_smoke::Needs::kVisibleWindow);
     };
-    // PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. The guard against drift:
+    // PRD27 -- the guard against drift:
     // a visible button of the editor window with no word on it and no
     // accessibility label fails the run. Swept as the editor opens, with a
     // picture's grade in the Inspector and with a motion layer in it.
@@ -13476,7 +13479,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     [scopePopup selectItemWithTag:static_cast<NSInteger>(initialScope)];
     [scopePopup sendAction:scopePopup.action to:scopePopup.target];
 
-    // G6 -- docs/roadmap/GRADE-2026-09.md. The comparison's wiring: the
+    // G6 -- the comparison's wiring: the
     // gesture flips and keeps the bypass, a grab keeps a still of the
     // sequence's size and splits Record, forgetting it unsplits. What the
     // eye sees there is VISUAL_QA_CHECKLIST.md's.
@@ -13555,7 +13558,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         UiSmokeCheck(self.state->requestedPosition == RationalTime(37, 25),
                      "Timeline click moves the playhead through AppKit");
 
-        // PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. What VoiceOver reads of
+        // PRD27 -- what VoiceOver reads of
         // the three Metal views: a name each, and for the timeline where the
         // playhead stands and what is selected, current whenever it is read.
         {
@@ -13775,7 +13778,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
                              .c_str());
         }
 
-        // D2 -- docs/roadmap/DIALOGUE-2026-10.md. A marker dropped by its
+        // D2 -- a marker dropped by its
         // key, drawn where the pointer hits it, reached by navigation and by
         // a click on its flag, then removed.
         self.shortcutBindings[@"marker.add"] = @"M";
@@ -14001,7 +14004,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         UiSmokeCheck(clipCommand < rangeCommand &&
                          rangeCommand < rangeData.overlays.size(),
                      "In/Out overlay is drawn above timeline clips");
-        // D5 -- docs/roadmap/DIALOGUE-2026-10.md. The same two marks are
+        // D5 -- the same two marks are
         // what an agent reads with get_editor_view.
         {
             EditorView marked;
@@ -14088,7 +14091,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
             UiSmokeCheck(composited && composited->opacity.num == 420 &&
                              composited->opacity.den == 1000,
                          "Inspector opacity commits through EditLog");
-            // R2c -- docs/roadmap/REEL-2026-09.md. The opacity's diamond, as
+            // R2c -- the opacity's diamond, as
             // in Resolve: a first key, a second where the slider is let go,
             // the arrow back to the first, and both removed -- the last one
             // holding 0.42, the clip is left as it was found.
@@ -14258,7 +14261,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
             UiSmokeCheck(false, "Inspector exposes its exposure slider");
         }
 
-        // GR4, GR5 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The wheels and
+        // GR4, GR5 -- the wheels and
         // the curve editor of the Inspector, by the events AppKit sends
         // them: every gesture is one edit, and all of them undo to the
         // document they started from.
@@ -15738,7 +15741,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
             [self menuUndo:nil];
             [self menuUndo:nil];
         }
-        // D7 -- docs/roadmap/DIALOGUE-2026-10.md. The words of a carton,
+        // D7 -- the words of a carton,
         // corrected in the Inspector: Return on the selected carton and a
         // double click on it put the keyboard in its field; there Return
         // breaks the line, Record shows what is typed, and leaving the field
@@ -16428,7 +16431,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     // which the test build never does.
     [self runUiSmokeProjectSwitchScenario];
 
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The rest of the run goes
+    // PRD25 (D3) -- the rest of the run goes
     // on from the main run loop, out of this main-queue block: the agent
     // journal's scenario calls the window's real endpoint, whose backend
     // hands each call to the main queue with dispatch_sync
@@ -16451,7 +16454,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     CFRunLoopWakeUp(mainLoop);
 }
 
-// D1 -- docs/roadmap/DIALOGUE-2026-10.md, section 5 quindecies of the
+// D1 -- section 5 quindecies of the
 // checklist. An agent at work in the open window, reached as Claude Code
 // reaches it: the real server it spawns from `.mcp.json`, asked to open the
 // window's project, relays to the window's endpoint (McpEndpoint.h); between
@@ -17255,7 +17258,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
         ui_smoke::Needs::kVisibleWindow);
 }
 
-// D2, D6, D4 -- docs/roadmap/DIALOGUE-2026-10.md: the markers of the
+// D2, D6, D4 -- the markers of the
 // window, by the keys and the mouse, as section 5 septdecies and 5
 // sexvicies of the checklist play them.
 - (void)runUiSmokeScreenMarkerScenario {
@@ -18053,7 +18056,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     [self activateTimelineIdentifier:CMStringFromUtf8(previousTimeline)];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md, and the decision of 8 October
+// PRD26, and the decision of 8 October
 // 2026 on caption fonts (AX6, section 5 quinvicies). The forms the main run
 // builds and closes, played to their end: a real export through its save
 // panel, the font alert before it, its progress and its « Annuler »; the
@@ -18681,7 +18684,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     [self activateTimelineIdentifier:CMStringFromUtf8(previousTimeline)];
 }
 
-// D7 -- docs/roadmap/DIALOGUE-2026-10.md, section 5 octodecies: the text of
+// D7 -- section 5 octodecies of the checklist: the text of
 // a carton typed in the Inspector, with the keys a person presses --
 // posted as the keyboard posts them, so these checks need the window that
 // has the keys.
@@ -19725,7 +19728,7 @@ static std::string UiSmokeFormPanelProblems(CMFormPanel* panel) {
     [self activateTimelineIdentifier:CMStringFromUtf8(previousTimeline)];
 }
 
-// IE3, IE4, IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The Inspector shows
+// IE3, IE4, IE5 -- the Inspector shows
 // what a shot carries and nothing more: a section per effect, its ×, the
 // fixed order; the tab's new rows, by a double click and dropped on the
 // panel; the two that read the rush first, in the background.

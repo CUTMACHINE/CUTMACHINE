@@ -1,6 +1,6 @@
 #pragma once
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The window's book of the media
+// DC3 -- the window's book of the media
 // tasks it runs in the background (MediaTaskManager.h), each keyed by its
 // task's ULID, and what a relink does to it: a task derived from a rush's
 // old file is forgotten and cancelled before it lands on the new one. This
@@ -47,7 +47,7 @@ struct PendingTranscription {
     bool hesitations = false;
 };
 
-// IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. An effect of the Effets tab
+// IE5 -- an effect of the Effets tab
 // whose analysis runs in the background (EffectsLibrary.h, DropAnalysis):
 // the effect, the timeline and clip it was dropped on, and, for the
 // stabilisation, the motion the task reads into. The edit is built when the

@@ -42,14 +42,14 @@ std::string LocalEnvFilePath();
 // Loads the file if needed, then reads one variable. Empty when unset.
 std::string Value(const char* name);
 
-// PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. What the file itself sets `name`
+// PRD21 -- what the file itself sets `name`
 // to, read without touching the environment; empty when it does not set it.
 // Once the file is loaded, a value it supplied cannot be told from one that
 // was exported: this is how the setup report (SetupCheck.h) says where a
 // setting comes from. The engine reads Value(), never this.
 std::string FileValue(const char* name);
 
-// DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. The window's menu writes the
+// DEC23 -- the window's menu writes the
 // Whisper model where the engine reads it, so the settings file is no longer
 // only read. What a write did to this process.
 struct WriteOutcome {

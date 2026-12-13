@@ -239,7 +239,7 @@ int main() {
               "invalid project candidate must not claim a format");
     });
 
-    // FI11 -- docs/roadmap/FIABILITE-2026-10.md. A damaged primary file
+    // FI11 -- a damaged primary file
     // cannot disqualify the only valid recovery just by being newer.
     Test("a valid older autosave remains available for a damaged project", [] {
         TemporaryDirectory directory;

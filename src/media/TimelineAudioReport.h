@@ -83,7 +83,7 @@ bool AnalyzeTimelineAudio(const Document& document,
 std::string SerializeTimelineAudioReport(const TimelineAudioReport& report,
                                          MediaRate rate);
 
-// PA2 -- docs/roadmap/PARITE-2026-11.md. The loudness of a file's first
+// PA2 -- the loudness of a file's first
 // audio stream as a broadcast meter reads it (FFmpeg's ebur128, the meter
 // AnalyzeTimelineAudio reads the mix with): what a delivery is brought to,
 // and what a delivered file is judged on.

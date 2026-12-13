@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The editor's
+// STRUCTURE-2026-11 ST4 -- the editor's
 // life: the application's and the window's delegate, the launch that builds
 // the window and loads the project under its lock, the files opened from
 // the Finder, full screen, the window drawn off screen, and the end, which
@@ -8,6 +8,7 @@
 #include "AppDelegatePrivate.h"
 #include "ProjectEditAnswer.h"
 #include "ProjectSwitch.h"
+#include "UiGlyphAtlas.h"
 
 constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
 
@@ -115,7 +116,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     if (recovery.state == ProjectRecoveryState::Available) {
         NSAlert* alert = [NSAlert new];
         alert.messageText = @"Récupération disponible";
-        // FI11 -- docs/roadmap/FIABILITE-2026-10.md. Beside an unreadable
+        // FI11 -- beside an unreadable
         // project file the autosave is all that is left: declining keeps it
         // for the next opening instead of discarding it.
         alert.informativeText =
@@ -200,7 +201,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                              integrity.missing_media.size() == 1 ? @"" : @"s",
                              (unsigned long)integrity.modified_media.size(),
                              integrity.modified_media.size() == 1 ? @"" : @"s"];
-        // FI13 -- docs/roadmap/FIABILITE-2026-10.md. A damaged look opens
+        // FI13 -- a damaged look opens
         // with the project; its timeline's renders refuse until the .cube
         // is imported again, which repairs the package's copy.
         if (!integrity.damaged_looks.empty()) {
@@ -523,6 +524,13 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
     (void)notification;
+    // TEXTE-UI-2026-12 TU2 -- the interface's glyphs are drawn by the
+    // portable engine once a process, in about 0.2 s: while the project is
+    // chosen and opened, on a queue of their own, so that the renderers find
+    // them done (SharedGlyphSet waits for them otherwise).
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      ui::glyph_atlas::SharedGlyphSet();
+    });
     if (TestHooks() == nullptr) {
         // PRD35 -- ROADMAP.md. The app keeps the engine log; the window
         // test, which runs these objects, is a test binary and keeps none.
@@ -602,7 +610,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     self.workspaceSplitView.delegate = self;
     self.workspaceSplitView.autoresizingMask =
         NSViewWidthSizable | NSViewHeightSizable;
-    // ON1 -- docs/roadmap/ONGLETS-2026-10.md. No autosaved geometry: the
+    // ON1 -- no autosaved geometry: the
     // panes a page shows, and how wide, come from the page and the widths
     // the hand gave it (UiPreferences.h), and the number of panes changes
     // from one page to the next. Autosaved geometry is positional, and a
@@ -892,7 +900,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                                   action:@selector(batchRelinkOfflineMedia:)
                                      key:@""]];
     [mediaContext addItem:NSMenuItem.separatorItem];
-    // G3 -- docs/roadmap/GRADE-2026-09.md. The colour input the selected
+    // G3 -- the colour input the selected
     // media are read as: the choices MediaPanelModel.h lists, checked in
     // -validateMenuItem:, and the file read again as ingest reads it.
     NSMenu* colorInputMenu =
@@ -988,7 +996,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                                     height:mediaContentHeight];
     self.mediaTabContentAudio.hidden = YES;
     self.mediaTabContentCaptions.hidden = YES;
-    // EF1 -- docs/roadmap/EFFETS-2026-10.md. The effects library.
+    // EF1 -- the effects library.
     self.effectsPanelView = [[CMEffectsPanelView alloc]
         initWithFrame:NSMakeRect(0.0, 0.0, mediaPanelWidth,
                                  mediaContentHeight)];
@@ -1039,7 +1047,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     self.metalView.eventTarget = self;
     self.metalView.resizeTarget = self;
     self.metalView.acceptsEffects = YES;
-    // ON8 -- docs/roadmap/ONGLETS-2026-10.md. The trim bar, in the tool row.
+    // ON8 -- the trim bar, in the tool row.
     self.trimBarView = [[CMTrimBarView alloc] initWithFrame:NSZeroRect];
     self.trimBarView.delegate = self;
     [self.metalView addSubview:self.trimBarView];
@@ -1078,7 +1086,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     self.programMonitorView.eventTarget = self;
     self.programMonitorView.resizeTarget = self;
     [self.programMonitorPanel addSubview:self.programMonitorView];
-    // PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. The three Metal surfaces
+    // PRD27 -- the three Metal surfaces
     // were silent to VoiceOver. Each is a group named as the window names it
     // -- a group, so that the controls laid over a monitor stay inside it,
     // within reach -- and the timeline has a value, asked each time VoiceOver
@@ -1218,7 +1226,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                 project_edit_answer::TimelineIds(candidate);
             const bool asked =
                 project_edit_answer::AsksToShowActiveTimeline(operation);
-            // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The agent's motif
+            // MOTIF6 -- the agent's motif
             // rides on the project journal's entry.
             if (!projectLog.Apply(candidate, std::move(operation), editError,
                                   message, std::move(motifs))) {
@@ -1239,7 +1247,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
             strongSelf.state->project = std::move(candidate);
             strongSelf.state->projectEditLog = std::move(projectLog);
             strongSelf.state->lastHistoryDomain = HistoryDomain::Project;
-            // AX1 -- docs/roadmap/AX-2026-09.md. A project edit may change
+            // AX1 -- a project edit may change
             // the timeline on screen (rename_timeline on the active one):
             // the window's document is rebuilt from the project, as the
             // Bin panel's own rename does. It was not, and the next
@@ -1552,7 +1560,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
             return RunStepMatchesState(receipt, observed, log,
                                        editor.state->projectEditLog);
         });
-    // AX5 -- docs/roadmap/AX-2026-09.md. What this window shows, for an
+    // AX5 -- what this window shows, for an
     // agent asked about "this clip" or "here" (get_editor_view).
     self.chatBackend->SetEditorViewCallback(
         [weakSelf](EditorView& view, std::string& message) {
@@ -1566,7 +1574,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
             if (strongSelf.state->interaction)
                 view.selected_clip_ids =
                     strongSelf.state->interaction->SelectedClipIds();
-            // D5 -- docs/roadmap/DIALOGUE-2026-10.md.
+            // D5 -- the In and Out the editor set.
             view.mark_in = strongSelf.state->timelineIn;
             view.mark_out = strongSelf.state->timelineOut;
             return true;
@@ -1586,7 +1594,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
                                                      errorName:errorName
                                                        message:message]);
         });
-    // VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. And the window itself,
+    // VQA5 -- and the window itself,
     // as pixels (capture_editor_window).
     self.chatBackend->SetEditorCaptureCallback(
         [weakSelf](const EditorCaptureRequest& request, EditorCapture& capture,
@@ -1944,7 +1952,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     self.timelineTimecodeLabel.font =
         [NSFont monospacedDigitSystemFontOfSize:14.0
                                          weight:NSFontWeightSemibold];
-    // JT3 -- docs/roadmap/JETONS-2026-11.md: UiTheme.h's colour, through the
+    // JT3 -- UiTheme.h's colour, through the
     // same colorWithRed: as the literal it replaces, not UiThemeAppKit.h's
     // sRGB, so that the label keeps its colour.
     const ui::theme::Color timecodeText = ui::theme::kTimelineTimecodeText;
@@ -2116,7 +2124,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
         [self agentWindowDidChangeFrame];
 }
 
-// CH6 -- docs/roadmap/CHARTE-2026-11.md (DEC63). The Charte panel, built
+// CH6 (DEC63) -- the Charte panel, built
 // the first time it is asked for (CharterPanel.h): shown and hidden by
 // Affichage > Charte... and its key, from any page.
 - (void)toggleCharterPanel:(id)sender {
@@ -2171,7 +2179,7 @@ constexpr size_t kGlobalCacheBudget = 2000000000ULL;  // 2.0 GB, all sources.
     }
 }
 
-// VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The editor window as it
+// VQA5 -- the editor window as it
 // stands, drawn without the screen (WindowCapture.h): each Metal surface on
 // show presents once more and its renderer keeps a copy. Record keeps its
 // previous picture, and has none to give, while a layer waits on its decoder

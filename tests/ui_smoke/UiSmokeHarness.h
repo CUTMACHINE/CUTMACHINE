@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST1 -- docs/roadmap/STRUCTURE-2026-11.md. What only the
+// STRUCTURE-2026-11 ST1 -- what only the
 // window test needs, apart from what it shares with the editor
 // (AppDelegatePrivate.h): ScreenCaptureKit, the sockets it speaks to the
 // window's endpoint through, the run's state shared by the harness and its

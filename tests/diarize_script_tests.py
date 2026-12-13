@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PA3 -- docs/roadmap/PARITE-2026-11.md. scripts/diarize.py without its
+"""PA3 -- scripts/diarize.py without its
 model: what it refuses before loading anything (a count out of range, a
 sound in another format, a model that is not there), how it reads the
 stretches of speech the engine hands it, and -- where numpy is installed --

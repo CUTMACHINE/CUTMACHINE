@@ -1,6 +1,6 @@
 #pragma once
 
-// MOTION-MARQUE-2026-10 MM1 -- docs/roadmap/MOTION-MARQUE-2026-10.md. A
+// MOTION-MARQUE-2026-10 MM1 -- a
 // sound delivered at a loudness, measured and limited as a broadcast meter
 // does it: ITU-R BS.1770-4 for the loudness (K-weighting, 400 ms blocks
 // every 100 ms, gated at -70 LUFS then 10 LU under the ungated mean) and

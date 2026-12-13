@@ -1,4 +1,4 @@
-// SN7 -- docs/roadmap/SON-2026-10.md. cutmachine-sound-host: the sound runtime
+// SN7 -- cutmachine-sound-host: the sound runtime
 // of tools/cutmachine-sound in a JavaScriptCore context, without Node.
 //
 // A process of its own, which the engine launches (SoundRender.h), for three

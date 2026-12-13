@@ -334,7 +334,7 @@ int main() {
               "one Redo replays it");
     });
 
-    // AX1 -- docs/roadmap/AX-2026-09.md. An agent relayed to the app reads
+    // AX1 -- an agent relayed to the app reads
     // what an undo or a redo put back from its delta, as over the server.
     Test("the live backend's undo and redo answer with their delta", [] {
         Document document = Fixture();
@@ -1051,7 +1051,7 @@ int main() {
         Check(!called, "no tool call is shown, none ran");
     });
 
-    // FI8 -- docs/roadmap/FIABILITE-2026-10.md. Complete tool JSON can
+    // FI8 -- complete tool JSON can
     // arrive with a truncated reply: neither provider may run that subset.
     Test("length-truncated tool replies apply nothing", [] {
         for (const auto provider : {chat::ChatLlmProvider::OpenAiCompatible,

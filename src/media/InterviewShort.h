@@ -130,7 +130,7 @@ std::string SerializeTimelineWordCheck(const TimelineWordCheck& check);
 // left out ("unheard"), or a word heard although aligned into a cut whose
 // clip edge falls in the gap ("aligned_in_removed_range"). A word the
 // cartons were made from is never in a gap: generate_captions no longer
-// moves a carton edge past one (DEC18, docs/roadmap/BENCH-2026-09.md), and
+// moves a carton edge past one (DEC18), and
 // the reason that named such a word, "carton_edge_on_cut", went with it.
 struct CaptionGapWord {
     std::string text;

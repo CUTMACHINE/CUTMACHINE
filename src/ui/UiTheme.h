@@ -12,7 +12,7 @@
 // Cocoa-facing code converts these into NSColor/NSFont through
 // UiThemeAppKit.h rather than re-deriving literals.
 //
-// JT3 -- docs/roadmap/JETONS-2026-11.md. The design system's tokens are
+// JT3 -- the design system's tokens are
 // generated into UiTokens.h (ui::tokens) from design/tokens.json; this file
 // stays written by hand. A constant here that has a token's value is defined
 // as that token (the spacing scale, kCornerRadius), so that it changes where
@@ -65,12 +65,12 @@ inline constexpr Color kMarkOut = kTextPrimary;
 inline constexpr Color kRenderCached{0.180f, 0.431f, 0.322f, 1.0f};
 inline constexpr Color kRenderStale{0.541f, 0.353f, 0.133f, 1.0f};
 inline constexpr Color kError{0.769f, 0.212f, 0.165f, 1.0f};
-// D2 -- docs/roadmap/DIALOGUE-2026-10.md. A marker carries its own colour in
+// D2 -- a marker carries its own colour in
 // the document; this is the one it gets when that colour cannot be read, and
 // it is the document's default (#f5c542) so both look the same.
 inline constexpr Color kMarker{0.961f, 0.773f, 0.259f, 1.0f};
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. A selected edit point, as
+// FC4 -- a selected edit point, as
 // Resolve marks one: green while media is left beyond it, red once the
 // media is used up (Resolve 21.1 manual, p. 1089). The In mark's green and
 // the error red: no new hue.
@@ -107,7 +107,7 @@ inline constexpr double kFontSizeSection = 13.0;
 inline constexpr double kFontSizeTitle = 15.0;
 inline constexpr double kFontSizeMonitorTimecode = 32.0;
 
-// ACP8 -- docs/roadmap/ACP-2026-09.md. Conversation text needs room to
+// ACP8 -- conversation text needs room to
 // read as prose, while the optional machine report stays monospaced.
 inline constexpr double kChatBodyFontSize = kFontSizeSection;
 inline constexpr double kChatAccentWidth = 3.0;
@@ -129,7 +129,7 @@ inline constexpr double kTimelineZoomBarHeight = 14.0;
 inline constexpr double kTimelinePlayheadWidth = 1.0;
 inline constexpr double kTimelineClipNameMinWidth = 40.0;
 
-// GR4, GR5 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The colour wheels and
+// GR4, GR5 -- the colour wheels and
 // the curve editor of the Inspector. The channel colours name a channel
 // wherever one is drawn (a curve, a field's underline); the hue ring of a
 // wheel is not here: it is computed, a measurement and not a palette
@@ -153,7 +153,7 @@ inline constexpr double kGradeWorkspaceColumnMinWidth = 320.0;
 // range; six colour patches under the bar.
 inline constexpr double kGradeHueCurveGraphHeight = 130.0;
 inline constexpr double kGradeHuePatchSize = 14.0;
-// JT3 -- docs/roadmap/JETONS-2026-11.md. The false-colour view of the video
+// JT3 -- the false-colour view of the video
 // scopes (VideoScopes.cc, drawn by the renderer): one colour per exposure
 // band, darkest to brightest. Literals in VideoScopes.cc until JT3.
 inline constexpr Color kFalseColorCrushed{0.550f, 0.180f, 0.750f, 1.0f};
@@ -191,7 +191,7 @@ inline constexpr Color kClipDisabledText = kTextSecondary;
 inline constexpr double kTimelineClipBodyTop = 2.0;
 inline constexpr double kTimelineClipBodyHeight = 40.0;
 inline constexpr double kTimelineClipNameBandTop = 28.0;
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. The Retime controls a clip
+// FC3 -- the Retime controls a clip
 // shows (Command-R): a band along the top of its body with its speed, whose
 // two ends stretch it (Resolve 21.1 manual, p. 1218-1219). The badge's
 // black, the interaction accent for the ends: no new hue.
@@ -222,7 +222,7 @@ inline constexpr double kTimelineGainLineBottom =
 inline constexpr double kTimelineGainLineHitHalfHeight = 3.0;
 inline constexpr Color kTimelineGainLine = kTimelineFadeLine;
 inline constexpr Color kTimelineGainLineDragged = kAccent;
-// JT3 -- docs/roadmap/JETONS-2026-11.md. The colours TimelineDrawing.cc
+// JT3 -- the colours TimelineDrawing.cc
 // wrote as literals since it left main.mm, named here at the same values:
 // the monitor's ground when the shown media is offline, the bars of a
 // clip's waveform, the dark strip its name is written on and the shade
@@ -255,17 +255,16 @@ inline constexpr double kTimelineClipBadgeEndInset = 2.0;
 inline constexpr double kTimelineClipBadgeGap = 3.0;
 inline constexpr double kTimelineClipBadgePadding = 2.0;
 // The label is drawn in the atlas's monospaced bold face at
-// kFontSizeCaption. Its advance is 6.18 points a glyph (measured with Core
-// Text on macOS 26; the smoke test holds this constant to the real font).
+// kFontSizeCaption, and measured by the atlas (ClipBadgeWidth,
+// TEXTE-UI-2026-12 TU3).
 // The atlas pads a glyph cell by one point on the left and puts that face's
 // capitals 3.8 points under the cell's top, 7 points tall: the label's quad
 // therefore starts one point right of the plate's edge and two points above
 // it, which leaves the capitals in the middle of the plate both ways.
-inline constexpr double kTimelineClipBadgeGlyphAdvance = 6.2;
 inline constexpr double kTimelineClipBadgeTextInset = 1.0;
 inline constexpr double kTimelineClipBadgeTextRise = 2.0;
 
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The agent's mark: the
+// PRD25 (D3) -- the agent's mark: the
 // plate of the badge a clip carries while it is one the agent's last call
 // created or changed, its label in kTextOnAccent, and the strip of the
 // agent's lines in the Agent panel -- one colour for one agent, wherever it

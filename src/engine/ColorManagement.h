@@ -52,8 +52,8 @@ YuvCodeParameters BuildYuvCodeParameters(int bitDepth, bool fullRange);
 YuvMatrixParameters BuildYuvMatrixParameters(bool bt2020NonConstant);
 
 // How the monitor reads a decoded picture's YCbCr range and matrix
-// (Renderer.mm), written once so the colour measure (G1 --
-// docs/roadmap/GRADE-2026-09.md) decodes the same code values the same way.
+// (Renderer.mm), written once so the colour measure (G1) decodes the same
+// code values the same way.
 // Under "auto", a picture is full range when tagged so, or when untagged
 // with an S-Log3 input; it takes the BT.2020 matrix when tagged BT.2020
 // non-constant luminance, BT.709 otherwise. An RGB picture has no range of
@@ -67,7 +67,7 @@ bool ResolveYuvBt2020Matrix(const ColorManagementSettings& settings,
 double DecodeSonySLog3(double signal);
 double EncodeAcesCct(double linearAp1);
 double DecodeAcesCct(double acesCct);
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. DaVinci Intermediate, the
+// GR16 -- DaVinci Intermediate, the
 // log encoding a Resolve timeline in DaVinci Wide Gamut grades on, from
 // Blackmagic's published formula: linear below 0.00262409, log2 above.
 double EncodeDaVinciIntermediate(double linear);
@@ -104,7 +104,7 @@ ColorManagementSettings ColorManagementForSdrPreview(
 // used by Metal; the combined .cube is consumed by FFmpeg during export.
 bool BuildOpenColorIoLuts(const ColorManagementSettings& settings,
                           OpenColorIoLutPair& output, std::string& error);
-// G3 -- docs/roadmap/GRADE-2026-09.md. The pair's input half alone: what a
+// G3 -- the pair's input half alone: what a
 // frame whose media declares its own input needs beside the project's pair.
 bool BuildOpenColorIoInputLut(const ColorManagementSettings& settings,
                               OpenColorIoLut3D& output, std::string& error);
@@ -135,7 +135,7 @@ bool OpenColorIoDisplayColor(const ColorManagementSettings& settings,
                              RgbColor working, RgbColor& display,
                              std::string& error);
 
-// G1 -- docs/roadmap/GRADE-2026-09.md. The two functions above, held open
+// G1 -- the two functions above, held open
 // for a caller that transforms a whole picture: each of them builds its OCIO
 // processors on every call, which a test oracle can afford and a measured
 // picture of a hundred thousand pixels cannot. The same per-colour paths run
@@ -179,7 +179,7 @@ bool BuildOpenColorIoWorkingCube(const ColorManagementSettings& settings,
 // through the tone curve of the view and dim a white title (0.82 measured
 // for code value 1.0).
 //
-// BH1 -- docs/roadmap/BLANC-HLG-2026-10.md. Through the SDR view, an HLG
+// BH1 -- through the SDR view, an HLG
 // export put a title's white below the peak (0.93 of the signal, some 640
 // of 1000 nits, measured on PRJH on 15 October 2026), where DaVinci
 // Resolve puts it at the peak. For an HLG delivery a graphic is now placed

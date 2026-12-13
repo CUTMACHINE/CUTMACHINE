@@ -22,7 +22,7 @@
       "bas": { "type": "text", "default": "ET SE CALE SUR LE TEMPS" },
       "accent": { "type": "color", "default": "#FFD23F" },
       "texte": { "type": "color", "default": "#000000" },
-      "police": { "type": "text", "default": "Helvetica Neue" },
+      "police": { "type": "text", "default": "Inter" },
       "corps_haut": { "type": "number", "min": 30, "max": 300, "default": 124 },
       "corps_bas": { "type": "number", "min": 30, "max": 300, "default": 80 },
       "mesure": { "type": "number", "min": 100, "max": 4000, "default": 800 }

@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD28 -- docs/roadmap/PRODUIT-2026-10b.md. How the window test
+// PRD28 -- how the window test
 // (cutmachine_ui_smoke_tests, its harness in main.mm) tells an editor that is
 // broken from a screen it could not use.
 //

@@ -1,6 +1,6 @@
 #pragma once
 
-// DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. One Whisper model setting:
+// DEC23 -- one Whisper model setting:
 // the engine's.
 //
 // The window's transcription menus kept a model of their own, in a
@@ -84,7 +84,7 @@ Migration MigrateWindowPreference(const std::string& preference);
 // "nothing", "migrated", "engine_setting_kept", "failed".
 const char* MigrationOutcomeName(MigrationOutcome outcome);
 
-// AL4 -- docs/roadmap/ALIGNEMENT-2026-11.md. « Transcrire les hésitations
+// AL4 -- « Transcrire les hésitations
 // (français)… » asks for the euh: it names fr-hesitations-v1 and runs on the
 // hesitations weights (CUTMACHINE_WHISPER_HESITATIONS_MODEL), never on a
 // silent `default`. Without them it refuses, and says why and what to set.

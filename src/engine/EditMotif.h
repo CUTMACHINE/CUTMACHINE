@@ -1,6 +1,6 @@
 #pragma once
 
-// MOTIF1 -- docs/roadmap/MOTIF-2026-10.md. Why an edit was made, kept in the
+// MOTIF1 -- why an edit was made, kept in the
 // journal beside what it did.
 //
 // The document keeps what was done and never why: a cut made because a
@@ -17,7 +17,7 @@
 // it with its entry.
 //
 // The reason is a closed vocabulary, drawn from the rules the engine runs
-// (docs/roadmap/REGLES-2026-10.md, RM0) and from what decides a cut in the
+// (RM0) and from what decides a cut in the
 // skills: a reader filters on it, which free text would not allow. What the
 // vocabulary does not say goes in a short note.
 //
@@ -165,7 +165,7 @@ std::string ListMotifsJson(const Ulid& timelineId, const EditLog& log,
                            const std::optional<MotifReason>& reason,
                            const std::string& rule);
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. What the project's journal
+// MOTIF6 -- what the project's journal
 // records for one entry about to be applied: the call's motif over its one
 // member, or nothing.
 std::vector<EntryMotif> ProjectEntryMotifsFor(

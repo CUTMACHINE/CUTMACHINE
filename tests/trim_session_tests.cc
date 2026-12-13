@@ -1,4 +1,4 @@
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The trim mode (TrimSession.h):
+// FC4 -- the trim mode (TrimSession.h):
 // which edit point is selected and on which side, the plans each gesture
 // makes -- compared to the exact operation of Operations.h it must be --
 // what EditLog::Apply then does with them, the J/K/L dynamic trim on a
@@ -234,7 +234,7 @@ int main() {
         Check(session.Points()[0].side == TrimSide::A, "B -> A");
     });
 
-    // ON8 -- docs/roadmap/ONGLETS-2026-10.md. A side chosen outright, and
+    // ON8 -- a side chosen outright, and
     // the bar that shows the trim mode with its keys.
     Test("a side is chosen outright, or refused for every point", [] {
         const Document document = Fixture();

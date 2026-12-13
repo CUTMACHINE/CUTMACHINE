@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md, step 5. What the window's menus
+// DC3, step 5 -- what the window's menus
 // decide (MenuRules.h): which of the two histories Cmd+Z and Cmd+Shift+Z
 // take, the shot a cut splits, the shot a grade is copied from, and the
 // colour input the selected media read as. Until DC3 they were written in

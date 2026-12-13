@@ -3,6 +3,7 @@
 #include "CanonicalHash.h"
 #include "Export.h"
 #include "IdResolver.h"
+#include "McpRequest.h"
 #include "MotionDocument.h"
 #include "Project.h"
 #include "TimelineTranscription.h"
@@ -685,7 +686,7 @@ bool ResolveTaskInputs(McpBackend& backend, const McpTool& tool,
         }
         workerArguments.Set("media_ids", full);
     }
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. An analysis of parts reads the
+    // RT3 -- an analysis of parts reads the
     // rushes its ranges name, passed on as full IDs, and those the named
     // timeline's pictures read when it is asked for.
     const auto note = [&](const Ulid& id) {
@@ -945,7 +946,7 @@ bool McpSession::StartTask(const McpToolRegistry& registry, McpBackend& backend,
             result.error = "media work ran outside its task";
             return result;
         }
-        // RT3 -- docs/roadmap/RETOURS-2026-12.md. A picture analysis of N
+        // RT3 -- a picture analysis of N
         // media calls this runner once per medium, after the previous one's
         // cache is installed: the speech tasks asked for meanwhile run here,
         // before the next medium, instead of after the N.
@@ -1133,11 +1134,30 @@ McpToolCallOutcome McpSession::CallTaskTool(const std::string& toolName,
         cancelRequested = TaskManager().Cancel(task->id);
         waitMilliseconds = kCancelWaitMilliseconds;
     }
+    // #423 -- a client that gives up on a get_task stops its wait: the
+    // calls it sends next were waiting behind it, up to wait_seconds. Its
+    // flag is an atomic nothing signals, so the wait reads it in slices.
+    const McpRequest* request = CurrentMcpRequest();
     const auto wait = [&] {
+        const auto over = [&] {
+            return task->finished || waits_interrupted_ ||
+                   (request != nullptr && request->Cancelled());
+        };
+        const auto deadline = std::chrono::steady_clock::now() +
+                              std::chrono::milliseconds(waitMilliseconds);
         std::unique_lock<std::mutex> lock(mutex_);
-        finished_.wait_for(
-            lock, std::chrono::milliseconds(waitMilliseconds),
-            [&] { return task->finished || waits_interrupted_; });
+        while (!over()) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= deadline) {
+                break;
+            }
+            finished_.wait_until(
+                lock,
+                request == nullptr
+                    ? deadline
+                    : std::min(deadline, now + kCancelledWaitInterval),
+                over);
+        }
     };
     if (waiter && waitMilliseconds > 0) {
         waiter(wait);
@@ -1547,10 +1567,10 @@ const std::vector<McpCallerPathArgument>& McpCallerPathArguments() {
         {"export_timelines", "output_path", "outputs"},
         {"render_motion_video", "output", nullptr},
         {"verify_export", "path", nullptr},
-        // OR4 -- docs/roadmap/DONNEES-2026-10.md. Like verify_export, the
+        // OR4 -- like verify_export, the
         // file an export wrote, named as export_timeline was given it.
         {"check_timeline", "path", nullptr},
-        // DEC19 -- docs/roadmap/PRODUIT-2026-10b.md. The same exported file
+        // DEC19 -- the same exported file
         // again, whose cartons it measures: three tools that read what an
         // export wrote, one reading of the path.
         {"check_caption_legibility", "path", nullptr},
@@ -1560,7 +1580,7 @@ const std::vector<McpCallerPathArgument>& McpCallerPathArguments() {
         // the after_* tools, create_project); the other tools that read a
         // file (import_srt, apply_cdl, set_sequence_lut...) are not added.
         {"export_cdl", "path", nullptr},
-        // SN7 -- docs/roadmap/SON-2026-10.md. The stem render_sound writes.
+        // SN7 -- the stem render_sound writes.
         {"render_sound", "out", nullptr},
     };
     return kArguments;

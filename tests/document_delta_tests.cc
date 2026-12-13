@@ -178,15 +178,15 @@ int main() {
             c.motion_props = mcp_json::Value::MakeObject();
             c.motion_props.Set("titre", mcp_json::Value::MakeString("Bonjour"));
         });
-        // R3 -- docs/roadmap/REEL-2026-09.md.
+        // R3 -- a clip's speed.
         with("speed",
              [](DocumentClip& c) { c.speed = EffectParamValue{1, 2}; });
-        // R1 -- docs/roadmap/REEL-2026-09.md.
+        // R1 -- a clip's framing.
         with("framing", [](DocumentClip& c) {
             c.framing.mode = FramingMode::Fill;
             c.framing.scale = EffectParamValue{11, 10};
         });
-        // R2 -- docs/roadmap/REEL-2026-09.md.
+        // R2 -- a clip's animation.
         with("animation", [](DocumentClip& c) {
             ClipParameterAnimation track;
             track.parameter = ClipAnimatedParameter::FramingScale;
@@ -215,12 +215,12 @@ int main() {
         });
         // Hors lot -- l'auteur, 29 octobre 2026 : un plan désactivé a changé.
         with("enabled", [](DocumentClip& c) { c.enabled = false; });
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md.
+        // EF3 -- a clip's blur.
         with("blur", [](DocumentClip& c) { c.blur = EffectParamValue{10, 1}; });
-        // PA4 -- docs/roadmap/PARITE-2026-11.md.
+        // PA4 -- a carton's word times.
         with("caption_word_times",
              [](DocumentClip& c) { c.caption_word_times = {{1, 2}}; });
-        // PA8 -- docs/roadmap/PARITE-2026-11.md.
+        // PA8 -- a clip's mask.
         with("mask", [](DocumentClip& c) { c.mask.shape = "ellipse"; });
         for (const Case& item : cases)
             Check(!ClipsEqual(base, item.mutated),

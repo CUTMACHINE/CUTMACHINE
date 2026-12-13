@@ -528,7 +528,7 @@ bool AcpProcessTransport::ReadLine(std::string& line) {
         }
         return false;
     }
-    // FI7 -- docs/roadmap/FIABILITE-2026-10.md. Closed (Stop while starting,
+    // FI7 -- closed (Stop while starting,
     // an undeliverable session/cancel, a broken pipe): nothing more is waited
     // for, but what the agent already wrote is still the turn's. Its final
     // answer may be in the buffer or still in the pipe. The pipe is emptied

@@ -1,6 +1,6 @@
 #pragma once
 
-// R9 -- docs/roadmap/REEL-2026-09.md. The other return trip to DaVinci
+// R9 -- the other return trip to DaVinci
 // Resolve: a timeline written as an FCP7 XML (xmeml v5) file, because the
 // AppendToTimeline descriptor of ResolveExport.h carries neither a speed nor
 // a transition.
@@ -174,10 +174,10 @@ struct ResolveXmlTimeline {
     int32_t multicam_angles_not_sent = 0;
     // R9 -- clips whose colour.* grade stays behind (see the header).
     int32_t grades_not_sent = 0;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. Clips whose blur stays
+    // EF3 -- clips whose blur stays
     // behind, counted as a grade is.
     int32_t blurs_not_sent = 0;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. Clips whose mask stays
+    // PA8 -- clips whose mask stays
     // behind, counted the same way.
     int32_t masks_not_sent = 0;
     std::vector<ResolveXmlMedia> media;
@@ -242,10 +242,10 @@ std::string WriteResolveXml(const ResolveXmlTimeline& timeline);
 // command and by the app's chat backend, which holds the live document
 // instead of reading the package: what an agent asks for and what the CLI
 // writes cannot differ. `errorName` is "InvalidExport" for a refused montage
-// and "IoError" for an I/O failure. FI6 -- docs/roadmap/FIABILITE-2026-10.md:
-// an existing destination (also a symlink) is refused as "OutputExists";
-// publication installs a complete file atomically, without replacement.
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. The same publication for the
+// and "IoError" for an I/O failure. FI6 -- an existing destination (also a
+// symlink) is refused as "OutputExists"; publication installs a complete file
+// atomically, without replacement.
+// FC7 -- the same publication for the
 // other interchange files a montage is sent out as (Edl.h): the complete
 // bytes staged beside `path` and installed without replacement, an existing
 // destination refused as "OutputExists".

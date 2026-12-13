@@ -1,4 +1,4 @@
-// IA4 -- docs/roadmap/IA-2026-09.md. The portable half of an inspection:
+// IA4 -- the portable half of an inspection:
 // which window and which frames, the level arithmetic and the comparison of
 // the words expected with the words heard. No FFmpeg, no disk, no model.
 

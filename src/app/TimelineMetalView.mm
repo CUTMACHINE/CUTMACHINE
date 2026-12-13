@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The Metal view of the timeline
+// DC3 -- the Metal view of the timeline
 // and of both monitors: it relays mouse, keys and drops to its event target
 // (the editor, AppDelegate) and draws nothing itself. Moved out of main.mm
 // unchanged.

@@ -12,10 +12,16 @@ the same journal and pass the same validations. A project is a set of
 readable JSON files, every change is a named, reversible operation, and
 positions and durations are exact rationals, never floats.
 
-> The reference under [`docs/reference/`](docs/reference/README.md) is in
-> English. [`LISEZMOI.md`](LISEZMOI.md) (building and testing in detail), the
-> specifications in [`docs/`](docs/) and the editing procedures are still in
-> French; they are being translated.
+> **Language.** The application's interface is in French: menus, panels and
+> messages. The command line, the MCP server's tools, this page, the
+> reference under [`docs/reference/`](docs/reference/README.md) and the
+> [build without a window](headless/README.md) are in English.
+> [`LISEZMOI.md`](LISEZMOI.md) (building and testing in detail), the
+> specifications in [`docs/`](docs/) and the editing procedures under
+> [`.claude/skills/`](.claude/skills/) are still in French; a model reads
+> them as they are. The speech tools were built on French-language
+> interviews: the discourse markers they know are French, and other
+> languages are less tested.
 
 ## What it does
 
@@ -33,8 +39,9 @@ positions and durations are exact rationals, never floats.
 - **Colour**: managed colour through OpenColorIO, input transforms per rush,
   CDL, grades measured, proposed and matched, HLG delivery, and DaVinci
   Resolve grades read from a project database.
-- **Captions**: word-timed captions in caption styles, rendered by the engine
-  (Core Text), with legibility checks and word-by-word animation.
+- **Captions**: word-timed captions in caption styles, drawn by the engine's
+  own text renderer (HarfBuzz shaping, Inter built in), with legibility
+  checks and word-by-word animation.
 - **Motion design**: compositions and templates rendered by the engine, laid
   out with Yoga, placed on the timeline, exported to and imported from After
   Effects through a local bridge.
@@ -57,9 +64,9 @@ work and published as it is. It has no binary release.
 - The application runs on macOS only. It is developed on Apple Silicon with
   a recent macOS; other setups are untested.
 - The engine, its command line and its MCP server also build on Linux, without
-  a window: see [`headless/README.md`](headless/README.md). Captions, motion
-  design and hardware encoding need Apple frameworks and are refused there,
-  by name.
+  a window: see [`headless/README.md`](headless/README.md). Captions and
+  motion design are drawn there as on the Mac; face detection (Vision) and
+  hardware encoding need Apple frameworks and are refused there, by name.
 - About two hundred test suites cover the engine. The continuous integration
   builds and tests the Linux build; the macOS suite, window included, is run
   locally.
@@ -73,15 +80,16 @@ work and published as it is. It has no binary release.
 Building and running this code executes it on your machine. What it does,
 so you can check it before you trust it:
 
-- **What the build downloads.** Seven source archives, each at a pinned
+- **What the build downloads.** Nine source archives, each at a pinned
   commit and checked against its SHA-256 before use (`FetchContent_Declare`
-  in [`CMakeLists.txt`](CMakeLists.txt)): whisper.cpp, OpenColorIO, Yoga,
-  SQLite and zstd from GitHub, Strudel from Codeberg, Fraction.js from
-  GitHub. One exception: while it builds, OpenColorIO clones six small
-  libraries of its own with git, at tags, without a checksum. Every
-  third-party component is listed in
-  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The build downloads no
-  model and no binary.
+  in [`CMakeLists.txt`](CMakeLists.txt)), all from GitHub: whisper.cpp,
+  OpenColorIO, Yoga, SQLite, zstd, HarfBuzz, libunibreak, Strudel (from its
+  GitHub mirror) and Fraction.js. One exception: while it builds,
+  OpenColorIO clones six small libraries of its own with git, at tags,
+  without a checksum. Every third-party component is listed in
+  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The build downloads
+  no model and no binary; the Inter font it draws with is in the
+  repository.
 - **What the tests run.** The engine's own test binaries, plus Python and
   Node scripts from [`tests/`](tests/) and [`scripts/`](scripts/), on
   throwaway files. They need no network and no account.
@@ -116,10 +124,9 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The first configuration needs the network: CMake downloads whisper.cpp,
-OpenColorIO, Yoga, SQLite and zstd as archives of pinned commits and checks
-their SHA-256 before using them. The first build compiles them too, which
-takes a while.
+The first configuration needs the network: CMake downloads the nine
+archives listed above and checks their SHA-256 before using them. The first
+build compiles them too, which takes a while.
 
 Once built, `./build/cutmachine --check-setup` lists what this machine lacks,
 item by item (FFmpeg, a Whisper model, the aligner, the agent's key, the
@@ -177,8 +184,16 @@ call to it, so the agent and the person edit the same document.
   project in detail.
 - [`docs/MOTION_FORMAT.md`](docs/MOTION_FORMAT.md), in French: the motion
   design format.
-- [`headless/README.md`](headless/README.md), in French: the build without a
-  window.
+- [`headless/README.md`](headless/README.md): the build without a window,
+  in a Linux container.
+
+## Contributing
+
+Issues are welcome: a bug, a build that fails on your machine, a question.
+This repository is published from the author's working copy, one update at
+a time, so a pull request cannot be merged as it is. When one is accepted,
+the change is made there and arrives here with the next update, and the
+update's description credits it. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 

@@ -1,4 +1,4 @@
-// ACP1, ACP2 -- docs/roadmap/ACP-2026-09.md. The whole chain, with real
+// ACP1, ACP2 -- the whole chain, with real
 // processes: the panel's ACP client starts an agent (tests/fake_acp_agent.py,
 // which does what Claude Code or Codex do with a session and nothing more),
 // hands it the engine's MCP server exactly as the app does (this binary in

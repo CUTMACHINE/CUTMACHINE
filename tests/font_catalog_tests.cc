@@ -1,7 +1,7 @@
-// AX-2026-09 AX6 -- docs/roadmap/AX-2026-09.md. What FontCatalog.h decides
+// AX-2026-09 AX6 -- what FontCatalog.h decides
 // without Core Text: which families are listed, and which a caption would
 // export in another font. Portable: the Core Text side -- the font lister
-// and, since LG3 (docs/roadmap/LEGENDES-2026-10.md), the caption renderer's
+// and, since LG3, the caption renderer's
 // family check -- is a seam this suite fills itself.
 
 #include "FontCatalog.h"
@@ -95,7 +95,7 @@ int main() {
           "checked, the families captions miss: " + allJson);
 
     // check_caption_legibility's fonts: the families the visible caption
-    // tracks ask for, "system" as Helvetica Neue, each once; and those the
+    // tracks ask for, "system" as Inter (DEC74), each once; and those the
     // caption renderer does not have.
     Document document;
     CaptionStyle poppins;
@@ -119,12 +119,12 @@ int main() {
     hidden.clips = {hiddenClip};
     document.sequence.tracks = {captions, hidden};
     const std::vector<std::string> used = CaptionFontFamilies(document);
-    Check(Joined(used) == "Poppins|Helvetica Neue",
+    Check(Joined(used) == "Poppins|Inter",
           "the visible cartons' families, each once: " + Joined(used));
     const std::string fontsJson =
-        CaptionFontsJson(used, Knowing({"Helvetica Neue"})).Dump();
+        CaptionFontsJson(used, Knowing({"Inter"})).Dump();
     Check(fontsJson ==
-              "{\"families\":[\"Poppins\",\"Helvetica Neue\"],"
+              "{\"families\":[\"Poppins\",\"Inter\"],"
               "\"checked\":true,\"missing\":[\"Poppins\"]}",
           "the family the caption renderer lacks: " + fontsJson);
     const std::string blindFonts = CaptionFontsJson(used, unchecked).Dump();
@@ -156,40 +156,37 @@ int main() {
     SetMotionFontLister(nullptr);
 
     // Decided on 8 October 2026: a caption family that is missing is
-    // exported in another, and said. Since LG3 the other is always
-    // Helvetica Neue, the renderer's fallback. Each family once, without
+    // exported in another, and said. Since LG3 the other is always the
+    // renderer's fallback, Inter since DEC74. Each family once, without
     // case; nothing when unchecked.
     const std::vector<CaptionFontSubstitution> substituted =
-        FindCaptionFontSubstitutions(
-            {"Poppins", "Helvetica Neue", "poppins", "Roboto"},
-            Knowing({"Helvetica Neue"}));
+        FindCaptionFontSubstitutions({"Poppins", "Inter", "poppins", "Roboto"},
+                                     Knowing({"Inter"}));
     Check(substituted ==
-              std::vector<CaptionFontSubstitution>{
-                  {"Poppins", "Helvetica Neue"}, {"Roboto", "Helvetica Neue"}},
-          "the families the renderer lacks, once each, in Helvetica Neue: " +
+              std::vector<CaptionFontSubstitution>{{"Poppins", "Inter"},
+                                                   {"Roboto", "Inter"}},
+          "the families the renderer lacks, once each, in Inter: " +
               CaptionFontSubstitutionsJson(substituted).Dump());
     Check(
         FindCaptionFontSubstitutions({"Poppins"}, CaptionFontFinder{}).empty(),
         "renderer unchecked: nothing said");
     Check(CaptionFontSubstitutionsJson(substituted).Dump() ==
-              R"([{"family":"Poppins","exported_as":"Helvetica Neue"},)"
-              R"({"family":"Roboto","exported_as":"Helvetica Neue"}])",
+              R"([{"family":"Poppins","exported_as":"Inter"},)"
+              R"({"family":"Roboto","exported_as":"Inter"}])",
           "the answer's list: " +
               CaptionFontSubstitutionsJson(substituted).Dump());
     Check(CheckCaptionFonts({}).empty(), "no caption family: nothing asked");
 
     // The window's warning names each family and what replaces it.
-    const CaptionFontNotice one =
-        CaptionFontWarning({{"Poppins", "Helvetica Neue"}});
+    const CaptionFontNotice one = CaptionFontWarning({{"Poppins", "Inter"}});
     Check(one.title == "Une police de sous-titres manque à l’export" &&
-              one.text.rfind("« Poppins » sortira en « Helvetica Neue ».\n",
-                             0) == 0 &&
+              one.text.rfind("« Poppins » sortira en « Inter ».\n", 0) == 0 &&
               one.text.find("Adobe Fonts") != std::string::npos,
           "one family: " + one.title + " / " + one.text);
-    const CaptionFontNotice two = CaptionFontWarning(
-        {{"Poppins", "Helvetica Neue"}, {"Roboto", "Helvetica Neue"}});
+    const CaptionFontNotice two =
+        CaptionFontWarning({{"Poppins", "Inter"}, {"Roboto", "Inter"}});
     Check(two.title == "Des polices de sous-titres manquent à l’export" &&
-              two.text.find("« Roboto » sortira en « Helvetica Neue ».") !=
+              two.text.find("« Roboto » sortira en « Inter ».") !=
                   std::string::npos,
           "two families: " + two.text);
 

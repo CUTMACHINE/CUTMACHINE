@@ -36,7 +36,7 @@ int64_t IntAt(const Value* value) {
     return number;
 }
 
-// GN2 -- docs/roadmap/GENERATIF-2026-10.md. The engine calls the panel puts
+// GN2 -- the engine calls the panel puts
 // to the person rather than approving them on their behalf: one that spends
 // money on their account. The after_* calls stay approved, like every other
 // engine tool. Each is put to them once: "allow_always" would approve every
@@ -526,7 +526,7 @@ Value AcpChatSession::DecidePermission(const Value& params) {
         request.title =
             DisplayToolName(tool->title, config_.engine_server_name);
         request.raw_input_json = tool->raw_input_json;
-        // GENERATIF-2026-10 GN2 -- docs/roadmap/GENERATIF-2026-10.md. The
+        // GENERATIF-2026-10 GN2 -- the
         // engine's tools are approved on the person's behalf, save the ones
         // EngineCallGoesToPerson names: those go to the person, and only
         // once ("allow_always" would approve every later one, so it is not
@@ -750,7 +750,7 @@ bool AcpChatSession::SubmitUserMessage(const std::string& text,
         EmitError(error);
         return false;
     }
-    // FI7 -- docs/roadmap/FIABILITE-2026-10.md. The answer may have been read
+    // FI7 -- the answer may have been read
     // after the transport closed itself (an undeliverable session/cancel, a
     // broken pipe): the turn keeps it, but the agent is gone. The person is
     // told now that the next instruction opens a new conversation, instead

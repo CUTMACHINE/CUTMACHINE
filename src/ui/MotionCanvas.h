@@ -1,6 +1,6 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM5 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM5.
 // The visual editing of a composition, as policy: what a click selects,
 // where a selection is drawn, and the operation a gesture commits.
 //
@@ -180,13 +180,12 @@ bool MotionDefinitionWithNodeField(const mcp_json::Value& definition,
 
 // The value typed or chosen in the Inspector row `field` of node `uid`, as
 // the definition the operation carries: a field of the node itself
-// (MotionDefinitionWithNodeField), a setting of a text's cascade -- MA6,
-// docs/roadmap/MOTION-AFTER-2026-09.md: "units", "stagger.each",
-// "stagger.order", "stagger.seed", and "animate.easing", the curve every
-// animation of its units then shares -- or a style, keyed at
-// `compositionFrame` when the property is animated by keys. An empty text
-// asks for the default. Refused, with a message for the status line, when
-// the text is not what the row takes.
+// (MotionDefinitionWithNodeField), a setting of a text's cascade -- MA6:
+// "units", "stagger.each", "stagger.order", "stagger.seed", and
+// "animate.easing", the curve every animation of its units then shares -- or a
+// style, keyed at `compositionFrame` when the property is animated by keys. An
+// empty text asks for the default. Refused, with a message for the status line,
+// when the text is not what the row takes.
 bool MotionDefinitionWithTypedField(
     const mcp_json::Value& definition, const std::string& uid,
     const MotionField& field, const std::string& text, int64_t compositionFrame,

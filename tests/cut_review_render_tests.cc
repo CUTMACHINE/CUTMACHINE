@@ -1,4 +1,4 @@
-// RC1, RC2 -- docs/roadmap/RACCORDS-2026-10.md. A review rendered for real:
+// RC1, RC2 -- a review rendered for real:
 // rushes made by FFmpeg's lavfi sources (pictures, noise, a tone), cut on a
 // timeline so that each junction holds one thing to find, each window
 // rendered through the export's graph by RenderCutInspection, measured and

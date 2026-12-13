@@ -1,4 +1,4 @@
-// MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md (DEC43). After Effects
+// MB7 (DEC43) -- After Effects
 // composition -> composition of the format. See MotionAfterImport.h for the
 // contract; the rules below are the equivalences, each with its reason.
 //
@@ -979,18 +979,20 @@ bool Importer::TextNode(const Layer& layer, Value& node, double& boxLeft,
     if (Flag(Field(text, "apply_stroke"))) {
         Note(layer.name, "contour du texte : non traduit");
     }
-    // After kerns by the font's pairs unless told not to; the engine does
-    // not kern (MOTION-AFTER-2026-09): a pair moves every letter after it.
-    // A reading without the field comes from After before 24, which
-    // kerned by metrics too.
-    if (Text(Field(text, "auto_kern")) != "NO_AUTO_KERN") {
+    // TX2 -- the engine kerns by the font's pairs, as After's metrics
+    // kerning does: its default, and the only one before After 24, whose
+    // reading has no field. Another kerning, or none, is not translated: a
+    // pair then moves every letter after it.
+    const std::string kerning = Text(Field(text, "auto_kern"));
+    if (kerning == "NO_AUTO_KERN") {
         Note(layer.name,
-             "crénage d'After (" +
-                 (Text(Field(text, "auto_kern")).empty()
-                      ? std::string("métrique")
-                      : Text(Field(text, "auto_kern"))) +
-                 ") : le moteur ne crène pas, les lettres qui suivent une "
-                 "paire crénée se décalent");
+             "sans crénage dans After : le moteur crène par les paires de "
+             "la police, les lettres qui suivent une paire se décalent");
+    } else if (!kerning.empty() && kerning != "METRIC_KERN") {
+        Note(layer.name, "crénage d'After (" + kerning +
+                             ") : le moteur crène par les paires de la "
+                             "police, les lettres qui suivent une paire se "
+                             "décalent");
     }
 
     std::vector<double> colour = Numbers(Field(text, "fill_color"));

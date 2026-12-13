@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. What the window says of
+// PRD21 (window) -- what the window says of
 // the setup report (SetupCheck.h): one line on the welcome screen when
 // something required is missing, and the whole diagnosis, in French, behind
 // « CUTMACHINE ▸ Diagnostic de l'installation… ».

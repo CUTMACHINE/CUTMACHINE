@@ -1,6 +1,6 @@
 #pragma once
 
-// HEADLESS-2026-10 H4 -- docs/roadmap/HEADLESS-2026-10.md. Where the engine
+// HEADLESS-2026-10 H4 -- where the engine
 // keeps what belongs to this user rather than to a project: the archive of
 // projects (ProjectArchive.h), the motion library's base
 // (MotionLibraryBase.h), the engine log (EngineLog.h).

@@ -1,6 +1,6 @@
 #pragma once
 
-// RM3 -- docs/roadmap/REGLES-2026-10.md. Where a carton ends, learned from
+// RM3 -- where a carton ends, learned from
 // delivered captions, inside the rule's bounds.
 //
 // The segmentation stays SegmentSubtitleWords: the same limits, the same

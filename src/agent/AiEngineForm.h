@@ -32,7 +32,7 @@ namespace ai_engine {
 // whatever was published last, at every launch of the agent. Both were the
 // latest release on 3 October 2026 (`npm view`); the handshake was last
 // played against claude-agent-acp 0.81.2 and codex-acp 1.13.1
-// (docs/roadmap/ACP-2026-09.md), not against these. To move one: `npm view
+// (ACP-2026-09), not against these. To move one: `npm view
 // @agentclientprotocol/claude-agent-acp version` (or codex-acp) gives the
 // latest, its release notes say what changed; play the "Agent de code (ACP)"
 // section of VISUAL_QA_CHECKLIST.md with the new command, then change it

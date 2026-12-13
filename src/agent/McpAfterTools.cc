@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // the After Effects bridge. Moved out of McpTools.cc as they were; what they
 // share with the other files of the catalog is in McpToolsInternal.h.
 

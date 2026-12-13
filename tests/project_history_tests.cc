@@ -157,7 +157,7 @@ int main() {
               AddProjectTimelineOperation{"Vertical", 1080, 1920, {25, 1}},
               "timeline added", 4096);
 
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. A choice between timelines,
+    // MOTIF6 -- a choice between timelines,
     // with the reason on its entry: activating the one kept is the whole of
     // what it changes, and undoing it restores the bytes and keeps the
     // motif on the undone entry.

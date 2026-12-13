@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The media
+// STRUCTURE-2026-11 ST4 -- the media
 // panel's « Audio » and « Légendes » (captions) tabs (F2.3): the tab switch,
 // the audio list and its search, and the caption styles' list, controls and
 // buttons. Moved out of main.mm unchanged.
@@ -319,8 +319,8 @@
         NSViewMinYMargin | NSViewWidthSizable;
     self.captionFontPopup.controlSize = NSControlSizeSmall;
     self.captionFontPopup.font = [NSFont systemFontOfSize:11.0];
-    // "system" is what the monitor and the export both draw in Helvetica
-    // Neue (CaptionFontName); every other entry is an installed family.
+    // "system" is what the monitor and the export both draw in Inter
+    // (CaptionFontName, DEC74); every other entry is an installed family.
     CMFillCaptionFontPopup(self.captionFontPopup);
     self.captionFontPopup.target = self;
     self.captionFontPopup.action = @selector(captionLookChanged:);

@@ -278,6 +278,12 @@ ExportPlan MotionVideoExportPlan(const MotionVideoItem& item,
         const ExportSettings h264 = Exporter::H264Preset(item.output_path);
         settings.encoder = h264.encoder;
         settings.video_bitrate = h264.video_bitrate;
+#if !defined(__APPLE__)
+        // TX7 -- motion renders under Linux now, where there is no
+        // VideoToolbox to choose: libx264, as the timeline export's
+        // --software.
+        Exporter::UseSoftwareEncoder(settings);
+#endif
     }
     plan.duration = {composition.duration * composition.fps_denominator,
                      composition.fps_numerator};
@@ -290,7 +296,7 @@ ExportPlan MotionVideoExportPlan(const MotionVideoItem& item,
             .string();
     // Frame counts, not timestamps: the sequence is read at the exact
     // cadence and exactly `duration` frames are written, as the timeline
-    // export does since ITW1. Core Graphics draws sRGB; the conversion to
+    // export does since ITW1. The painter draws sRGB; the conversion to
     // video names BT.709 both ways, since swscale would otherwise pick
     // BT.601 for an RGB input.
     plan.arguments = {"-hide_banner",  "-nostdin", "-y",         "-progress",

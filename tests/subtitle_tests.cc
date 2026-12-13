@@ -50,7 +50,7 @@ int main() {
               cues[1].duration == RationalTime{1125, 1000},
           "SRT timestamps and multiline text stay exact");
 
-    // RM2 -- docs/roadmap/REGLES-2026-10.md.
+    // RM2 -- what ends a sentence in a carton.
     Check(SubtitleEndsSentence("coup.") && SubtitleEndsSentence("vrai ?") &&
               SubtitleEndsSentence("non!") && !SubtitleEndsSentence("donc,") &&
               !SubtitleEndsSentence(""),
@@ -317,7 +317,7 @@ int main() {
           "le refus ne touche pas au fichier déjà là");
     std::filesystem::remove(film, ignored);
 
-    // FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. WebVTT : les mêmes cues, la
+    // FC7 -- WebVTT : les mêmes cues, la
     // même milliseconde, le même compte des bornes arrondies que le SRT.
     {
         std::string vtt;
@@ -362,7 +362,7 @@ int main() {
               (SubtitleWordFamilies("Aux") & kSubtitleDeterminer) != 0,
           "a carton never ends on a contracted article");
 
-    // RM3 -- docs/roadmap/REGLES-2026-10.md. Cartons grouped by the caller:
+    // RM3 -- cartons grouped by the caller:
     // the montage's words in order, timed by the segmentation's own rule,
     // the hard bounds refused by name.
     {

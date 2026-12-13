@@ -1,6 +1,6 @@
 #pragma once
 
-// CA1 -- docs/roadmap/CADRAGE-2026-10.md. A framing that follows its
+// CA1 -- a framing that follows its
 // subject, computed the way a camera operator would move, from the places a
 // face was found in the clip.
 //
@@ -192,7 +192,7 @@ struct SubjectTrackingResult {
     ColorMeasureRegion first_subject;
 };
 
-// PA7 -- docs/roadmap/PARITE-2026-11.md. What a framing that moves inside a
+// PA7 -- what a framing that moves inside a
 // filled picture is made of, shared with the stabilisation
 // (Stabilization.h), which moves the same position for another reason.
 //

@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The visual
+// STRUCTURE-2026-11 ST4 -- the visual
 // editor of motion (REMOTION-PARITY-2026-09 REM5): the selection drawn over
 // Record, its gestures, its context menu and the Inspector of a node.
 // MotionCanvas.h decides; these methods relay. Moved out of main.mm
@@ -48,7 +48,7 @@
         !ResolveMotionVariant(instant.parsed, std::string(), std::string(),
                               clip->motion_props, resolved, props, error))
         return NO;
-    MotionCoreTextMeasurer measurer([self motionMediaDirectory]);
+    PortableTextMeasurer measurer([self motionMediaDirectory]);
     measurer.SetMediaPaths(reach.media_paths);
     MotionFrame frame;
     if (!EvaluateMotionFrame(resolved, props, instant.frame, measurer,

@@ -1,6 +1,6 @@
 #pragma once
 
-// RT5 -- docs/roadmap/RETOURS-2026-12.md. Whether the sentence ends where
+// RT5 -- whether the sentence ends where
 // the montage stops a voice: on the last word kept before a cut of the
 // sound, and on the last word the film lets the listener hear.
 //

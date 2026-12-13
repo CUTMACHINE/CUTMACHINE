@@ -1,4 +1,4 @@
-// IA4 -- docs/roadmap/IA-2026-09.md. An inspection rendered for real: the
+// IA4 -- an inspection rendered for real: the
 // window goes through the export's graph, the strip and the levels come back
 // from it. The frames themselves are held to the film's, byte for byte, by
 // export_tests (CheckWindowRender); this suite checks what the inspection

@@ -1,4 +1,4 @@
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel (CharterPanel.h):
+// CH6 -- the Charte panel (CharterPanel.h):
 // the window, its three columns, the reads and writes of the library on a
 // queue of their own, the previews rendered off the main thread, the
 // gestures and the fields relayed to the pure policies of Charter*.h, and
@@ -782,7 +782,7 @@ bool IsFontPath(const std::string& path) {
                     CMFont(ui::theme::kFontSizeSmall, NSFontWeightRegular);
                 CMFillCaptionFontPopup(_popup);
                 if (_field.path.rfind("captions", 0) != 0) {
-                    // "system" is a caption's word for Helvetica Neue; the
+                    // "system" is a caption's word for Inter (DEC74); the
                     // motion format names a family, never it.
                     [_popup removeItemAtIndex:0];
                     [_popup removeItemAtIndex:0];

@@ -1,4 +1,4 @@
-// G5 -- docs/roadmap/GRADE-2026-09.md. The scope graticule and false colour,
+// G5 -- the scope graticule and false colour,
 // read back from the monitor's own passes (Renderer::RenderFramesToPixels):
 // each level of a flat picture is painted the band VideoScopes.h gives it,
 // and the vectorscope's targets, its skin tone line and the waveform's

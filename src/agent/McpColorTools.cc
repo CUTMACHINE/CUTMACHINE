@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // colour: measures, white balance, CDL, the input of a media, matching,
 // exposure and grade proposals, conforming and the sequence look. Moved out of
 // McpTools.cc as they were; what they share with the other files of the catalog
@@ -10,7 +10,7 @@ using namespace mcp_tools;
 
 namespace {
 
-// R6 -- docs/roadmap/REEL-2026-09.md. One look for the whole timeline.
+// R6 -- one look for the whole timeline.
 // With a path, the .cube is copied into the project package under its
 // digest and laid on the sequence; without one, the sequence's look is
 // cleared -- the complete replacement state every other "set" of this lot
@@ -38,7 +38,7 @@ bool DispatchSetSequenceLut(McpBackend& backend, const IdResolver&,
                                      message);
 }
 
-// G1 -- docs/roadmap/GRADE-2026-09.md. The scopes, measured (see
+// G1 -- the scopes, measured (see
 // ColorMeasure.h). The clips are checked here first, so an unknown or a
 // motion clip answers with the error names every other clip tool uses.
 bool DispatchMeasureColor(McpBackend& backend, const IdResolver& resolver,
@@ -99,7 +99,7 @@ bool DispatchMeasureColor(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// G7 -- docs/roadmap/GRADE-2026-09.md. The as-shot white balance of one
+// G7 -- the as-shot white balance of one
 // or more media: a value, or what each file's camera wrote. One undo step.
 bool DispatchSetMediaWhiteBalance(McpBackend& backend,
                                   const IdResolver& resolver, const Value& args,
@@ -179,7 +179,7 @@ bool DispatchSetMediaWhiteBalance(McpBackend& backend,
     return true;
 }
 
-// G4 -- docs/roadmap/GRADE-2026-09.md.
+// G4 -- an effect stack as set_clip_effects takes it, fractions exact.
 Value EffectStackValue(const std::vector<ClipEffect>& effects) {
     Value list = Value::MakeArray();
     for (const ClipEffect& effect : effects) {
@@ -409,7 +409,7 @@ Value ColorInputValue(const MediaColorInput& input) {
     return value;
 }
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. The colour input one or more media
+// G3 -- the colour input one or more media
 // are read as: a declared one, the one each file declares, or the
 // project's. One undo step.
 bool DispatchSetMediaColorInput(McpBackend& backend, const IdResolver& resolver,
@@ -430,7 +430,7 @@ bool DispatchSetMediaColorInput(McpBackend& backend, const IdResolver& resolver,
                         std::to_string(kMaxBatchOperations) + " media");
     bool fromFile = false;
     bool followProject = false;
-    // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A logo or a still,
+    // DEC31, BH2 -- a logo or a still,
     // placed as authored: declared here, never guessed at ingest.
     bool graphics = false;
     MediaColorInput input;
@@ -533,7 +533,7 @@ bool DispatchSetMediaColorInput(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// G2 -- docs/roadmap/GRADE-2026-09.md. A clip matched to a reference clip
+// G2 -- a clip matched to a reference clip
 // (ColorMatch.h). Read-only: the reply carries the step that would apply it.
 bool DispatchMatchColor(McpBackend& backend, const IdResolver& resolver,
                         const Value& args, std::string& resultJson,
@@ -850,7 +850,7 @@ bool DispatchProposeGrade(McpBackend& backend, const IdResolver& resolver,
                   "conform_color_management for what the rushes declare)";
         return false;
     }
-    // GR15 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. On 6 November 2026,
+    // GR15 -- on 6 November 2026,
     // on an HDR screen, the author chose an interview's face at +1.5 stops (60
     // % of the HLG signal, the median of 17 interviews he delivered in HLG from
     // Resolve) over +0.7 (48 %). In SDR the face stays at +0.7.
@@ -1041,7 +1041,7 @@ bool DispatchConformColorManagement(McpBackend& backend, const IdResolver&,
 }  // namespace
 
 void RegisterColorTools(const McpToolAdder& add) {
-    // G1 -- docs/roadmap/GRADE-2026-09.md.
+    // G1 -- the scopes, measured.
     add("measure_color",
         "Measure what a colourist reads on the scopes, on one frame of each "
         "clip, as the export delivers that clip on its own: decoded, graded, "
@@ -1070,7 +1070,7 @@ void RegisterColorTools(const McpToolAdder& add) {
             .Build("measure_color arguments"),
         DispatchMeasureColor);
 
-    // G7 -- docs/roadmap/GRADE-2026-09.md.
+    // G7 -- the white balance a media was shot at.
     add("set_media_white_balance",
         "Set the white balance each media was shot at, in Kelvin: what "
         "color.temperature is neutral at for every clip of it. Ingest reads "
@@ -1089,7 +1089,7 @@ void RegisterColorTools(const McpToolAdder& add) {
             .Build("set_media_white_balance arguments"),
         DispatchSetMediaWhiteBalance);
 
-    // G4 -- docs/roadmap/GRADE-2026-09.md.
+    // G4 -- primary grades written as ASC CDLs.
     add("export_cdl",
         "Write clips' primary grades as ASC CDLs -- slope, offset and power "
         "per channel, then a saturation -- the format corrections travel in "
@@ -1163,7 +1163,7 @@ void RegisterColorTools(const McpToolAdder& add) {
             .Build("apply_cdl arguments"),
         DispatchApplyCdl);
 
-    // G3 -- docs/roadmap/GRADE-2026-09.md.
+    // G3 -- the colour input a media is read as.
     add("set_media_color_input",
         "Set the colour input each media is read as, in place of the project's "
         "(set_color_management): a Rec.709 or HLG phone clip in an S-Log3 "
@@ -1206,7 +1206,7 @@ void RegisterColorTools(const McpToolAdder& add) {
             .Build("set_media_color_input arguments"),
         DispatchSetMediaColorInput);
 
-    // G2 -- docs/roadmap/GRADE-2026-09.md.
+    // G2 -- a clip matched to a reference clip.
     add("match_color",
         "Match a clip to a reference clip the way a colourist matches a scene "
         "to its hero shot: exposure, then balance, then saturation, and "
@@ -1377,7 +1377,7 @@ void RegisterColorTools(const McpToolAdder& add) {
             .Build("conform_color_management arguments"),
         DispatchConformColorManagement);
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. The look of the whole timeline,
+    // R6 -- the look of the whole timeline,
     // in one place instead of on every clip.
     add("set_sequence_lut",
         "Give the selected timeline its look: a .cube LUT applied once for the "

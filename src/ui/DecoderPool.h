@@ -1,6 +1,6 @@
 #pragma once
 
-// PERF10 -- docs/roadmap/PERF-2026-09.md. Which media decoders the editor
+// PERF10 -- which media decoders the editor
 // keeps open.
 //
 // Opening a project used to open a decoder for every video source of the

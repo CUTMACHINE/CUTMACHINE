@@ -377,7 +377,7 @@ int main() {
               "nothing to change, or no carton, gives nothing");
     });
 
-    // D7 -- docs/roadmap/DIALOGUE-2026-10.md.
+    // D7 -- a carton's text, typed in the window.
     Test("a typed carton text is one every reader of a carton takes", [] {
         Check(CartonTextFromTyped("Bonjour") == "Bonjour",
               "a plain text is kept as typed");
@@ -747,7 +747,7 @@ int main() {
                   "a box's colour keeps its opacity byte");
         });
 
-    // G3 -- docs/roadmap/GRADE-2026-09.md.
+    // G3 -- the colour inputs of the media menu.
     Test(
         "the media menu's colour inputs are readable, and apply as one step",
         [] {
@@ -914,7 +914,7 @@ int main() {
         Check(ShownMediaTask({}) == nullptr, "none: none");
     });
 
-    // DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md, cases 123 and 134.
+    // DEC42 -- cases 123 and 134 of the checklist.
     Test(
         "DEC42, IE7: the Inspector says a clip's transitions and the "
         "sequence's look",
@@ -1032,7 +1032,7 @@ int main() {
               "no picture, nothing drawn");
     });
 
-    // GL2 -- docs/roadmap/GLISSER-2026-11.md. A caption style's four pixel
+    // GL2 -- a caption style's four pixel
     // numbers dragged across: by whole pixels, from the stored value, and
     // never past what the policy takes.
     Test("a caption style's numbers drag inside what the policy takes", [] {

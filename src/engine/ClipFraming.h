@@ -1,6 +1,6 @@
 #pragma once
 
-// R1 -- docs/roadmap/REEL-2026-09.md. Where a clip's picture lands in the
+// R1 -- where a clip's picture lands in the
 // sequence frame, and which part of the source is read to fill it.
 //
 // A 16:9 rush in a 1080x1920 sequence used to come out with black bars,
@@ -120,7 +120,7 @@ struct ClipFramingGeometry {
     int64_t full_y = 0;
     int64_t full_width = 0;
     int64_t full_height = 0;
-    // R2 -- docs/roadmap/REEL-2026-09.md. The crop alone, in displayed
+    // R2 -- the crop alone, in displayed
     // source pixels: what the crop fractions keep of the source, before
     // the frame clipped anything. `source_*` above is the preimage of what
     // is *drawn* and therefore moves with an animated scale or position;

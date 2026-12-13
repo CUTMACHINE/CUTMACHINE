@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Delivery from
+// STRUCTURE-2026-11 ST4 -- delivery from
 // the window: the final export and its presets, its progress sheet and its
 // errors, the portable collect, the subtitles file, and the send to
 // Resolve. Export.h, ResolveSend.h and Subtitles.h do the work; these

@@ -1,4 +1,4 @@
-// SN2 -- docs/roadmap/SON-2026-10.md. The edit a ditty reads, taken from projects the engine
+// SN2 -- the edit a ditty reads, taken from projects the engine
 // writes, against the EDL the engine exports from the same timeline: at 25 and at 23.976 frames
 // per second, with a centred dissolve of an odd number of frames, one starting at its cut, a gap,
 // a fade from and to black and a hidden video track. Both paths must give the same cuts, and a

@@ -1,4 +1,4 @@
-// PL1 to PL4 -- docs/roadmap/PLANS-2026-10.md. Described shots: their
+// PLANS-2026-10 PL1 to PL4 -- described shots: their
 // validation, the operation that writes them (apply, undo, journal), the
 // document version that carries them, the merge describe_shots makes, the
 // search, and what tells described from undescribed. Portable: no FFmpeg,

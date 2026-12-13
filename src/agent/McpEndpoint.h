@@ -1,6 +1,6 @@
 #pragma once
 
-// AX1 -- docs/roadmap/AX-2026-09.md. An agent edits the project the app has
+// AX1 -- an agent edits the project the app has
 // open, in the app, while the editor watches.
 //
 // Until this existed, the MCP server Claude Code starts from `.mcp.json`
@@ -46,7 +46,7 @@
 #include <thread>
 #include <vector>
 
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The clips a tool's answer
+// PRD25 (D3) -- the clips a tool's answer
 // says it touched, read from its `delta` (DocumentDelta.h): counted, and
 // named but for those a ripple shifted, which a delta states as rules
 // rather than clip by clip.

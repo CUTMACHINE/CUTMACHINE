@@ -1,5 +1,5 @@
-// DecodeWorker's read-ahead at rest and in playback (PERF10 --
-// docs/roadmap/PERF-2026-09.md), against a real decode of a generated clip.
+// DecodeWorker's read-ahead at rest and in playback (PERF10), against a
+// real decode of a generated clip.
 //
 // What it guards: a paused editor keeps a few frames around the playhead,
 // not the prefetch window playback needs. Idle on one 4K rush, that window

@@ -1,6 +1,6 @@
 #pragma once
 
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. One frame of the Charte panel's
+// CH6 -- one frame of the Charte panel's
 // preview (9:16, 16:9 or 1:1): the background chosen, the pieces and the
 // subtitle as the renderers drew them, and the outlines of what can be
 // grabbed. AppKit only, and no policy: what a click grabs, the outline of a

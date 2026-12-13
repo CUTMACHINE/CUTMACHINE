@@ -14,7 +14,7 @@
 // the SDR preview. main.mm's own loop, its caches and its hold policy stay
 // out of reach: a divergence there would not show here.
 //
-// R6 -- docs/roadmap/REEL-2026-09.md. A sequence look LUT is read by two
+// R6 -- a sequence look LUT is read by two
 // different programs from ONE file: Metal samples it as a 3D texture, FFmpeg
 // reads it with lut3d. Nothing but this test says the two agree, and where
 // the look sits in the managed graph -- after every clip's grade, before the
@@ -106,7 +106,7 @@ constexpr int64_t kFrame = 12;
 // pictures side by side, well above what HEVC at CRF 18 does to a flat
 // patch.
 constexpr double kTolerance = 0.02;
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred picture, compared pixel
+// EF3 -- a blurred picture, compared pixel
 // by pixel over the whole frame (RunCase): the mean gap here, the largest
 // one per case (Case::blur_largest_tolerance). Measured on 29 October 2026
 // with `gblur` at 6 steps (ClipBlur.h): mean 0.0019 to 0.0040, largest
@@ -248,7 +248,7 @@ Rgb PatchMean(int patch, const Sample& sample) {
     return {sum.red / count, sum.green / count, sum.blue / count};
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. The mean of one cell of a coarse
+// R1 -- the mean of one cell of a coarse
 // grid over the whole frame. A framing moves the picture, so the named
 // patches no longer sit where they did; what must still hold, cell by
 // cell, is that the monitor and the file show the same values.
@@ -526,7 +526,7 @@ bool RenderMonitor(const Document& document, Renderer& renderer,
                                                  displayedHeight);
             }
             data.video_framings.push_back(framing);
-            // R5 -- docs/roadmap/REEL-2026-09.md, guard rail 1. The same
+            // R5, guard rail 1 -- the same
             // one call main.mm makes for Record: the monitor is handed the
             // colour and the strength, it computes no curve.
             MonitorVeil veil;
@@ -572,7 +572,7 @@ bool RenderMonitor(const Document& document, Renderer& renderer,
             data.video_mattes.push_back(matte);
         }
     }
-    // R6 -- docs/roadmap/REEL-2026-09.md. The same one call main.mm makes
+    // R6 -- the same one call main.mm makes
     // for Record: the monitor is handed the samples, read from the package
     // and checked against the digest. The export is handed the same file.
     LoadedLookLut look;
@@ -640,11 +640,11 @@ struct Case {
     // to fill the frame. What is compared then is a grid over the whole
     // picture, since the named patches have moved.
     bool framed = false;
-    // R5 -- docs/roadmap/REEL-2026-09.md, guard rail 1. A colour dip
+    // R5, guard rail 1 -- a colour dip
     // covering the compared frame at a strength neither 0 nor 1, which is
     // where a monitor and a file that draw two different curves part.
     bool dipped = false;
-    // R6 -- docs/roadmap/REEL-2026-09.md, guard rail 1. The sequence's look
+    // R6, guard rail 1 -- the sequence's look
     // LUT, imported into the package the export reads and the monitor
     // reads. The one test that would catch the two reading one .cube
     // differently, or laying it at two different stages of the managed
@@ -657,8 +657,8 @@ struct Case {
     // Where the zoom ends, 24 frames on. 3/2 puts the picture's top edge on
     // an odd row at the compared frame. The unmanaged composite used to
     // round it down to the even row, a pixel off the monitor (measured
-    // here): its `overlay` composed in 4:2:0. DEC28 -- docs/roadmap/
-    // REEL-2026-09.md: it composes in 4:4:4 10 bits, as the managed one
+    // here): its `overlay` composed in 4:2:0. DEC28 -- it composes in 4:4:4
+    // 10 bits, as the managed one
     // does, and is held on the odd row too; 7/5 keeps the even one.
     EffectParamValue zoom_to{3, 2};
     // DEC28 -- the clip is fitted at half its size, still, a pixel right
@@ -690,7 +690,7 @@ struct Case {
     int32_t camera_balance = 0;
     // COLOR-T -- the shot carries ProposedGrade().
     bool proposed = false;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. The shot's Gaussian blur, in
+    // EF3 -- the shot's Gaussian blur, in
     // sequence pixels (the sequence is the patch board's 320 x 180, so one
     // pixel of the monitor and of the file). Compared pixel by pixel over
     // the whole frame rather than patch by patch: the blur lives on the
@@ -698,7 +698,7 @@ struct Case {
     EffectParamValue blur{0, 1};
     // The largest pixel gap the case allows (see kBlurMeanTolerance).
     double blur_largest_tolerance = 0.05;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. The shot's mask. The board
+    // PA8 -- the shot's mask. The board
     // stands alone over black, so what the mask cuts out is black on both
     // sides, and its feathered edge is the board mixed with that black:
     // compared pixel by pixel over the whole frame, as a blur is.
@@ -1381,13 +1381,13 @@ int Run() {
                 {"S-Log3 vers Rec.709, plan étalonné", Slog3(), true, false},
                 {"S-Log3 vers Rec.709, motion à 50 %", Slog3(), false, true},
                 {"Rec.709 géré, plan étalonné", ManagedRec709(), true, false},
-                // R1 -- docs/roadmap/REEL-2026-09.md, guard rail 1. The one
+                // R1, guard rail 1 -- the one
                 // test that would catch the monitor and the export placing
                 // the same rectangle differently.
                 {"sans gestion, plan recadré", Unmanaged(), false, false, true},
                 {"S-Log3 vers Rec.709, plan recadré", Slog3(), false, false,
                  true},
-                // R5 -- docs/roadmap/REEL-2026-09.md, guard rail 1. The
+                // R5, guard rail 1 -- the
                 // one test that would catch the monitor and the export
                 // drawing two different fade curves, or the same one one
                 // frame apart. There is no managed case here because there
@@ -1399,7 +1399,7 @@ int Run() {
                 // pins the refusal.
                 {"sans gestion, fondu au blanc à mi-course", Unmanaged(), false,
                  false, false, true},
-                // R6 -- docs/roadmap/REEL-2026-09.md, guard rail 1. One
+                // R6, guard rail 1 -- one
                 // .cube, two programs reading it: Metal samples the
                 // texture, FFmpeg runs lut3d on the same file. Managed,
                 // the look sits between the ACEScct shaper and the display
@@ -1420,7 +1420,7 @@ int Run() {
                     test.zoom_to = {7, 5};
                     return test;
                 }(),
-                // DEC28 -- docs/roadmap/REEL-2026-09.md. The unmanaged
+                // DEC28 -- the unmanaged
                 // composite in 4:4:4 10 bits places an edge on an odd row
                 // where the monitor draws it, animated or still
                 // (VISUAL_QA_CHECKLIST.md, box 161).
@@ -1519,7 +1519,7 @@ int Run() {
             for (size_t index = 1; index < blurred.size(); ++index)
                 if (selected(blurred[index]))
                     RunCase(blurred[index], directory, source, renderer);
-            // PA8 -- docs/roadmap/PARITE-2026-11.md. The mask, unmanaged
+            // PA8 -- the mask, unmanaged
             // and managed, on a framed board whose fill cuts the picture
             // (the mask is placed on the source, not on what the frame
             // shows of it), and on a graphic mixed in the graphics view.
@@ -1617,7 +1617,7 @@ int Run() {
             for (const Case& test : cases)
                 RunCase(test, directory, source, renderer);
 
-            // G3 -- docs/roadmap/GRADE-2026-09.md. A media that declares
+            // G3 -- a media that declares
             // its own input, under a project that declares another. Parity
             // alone would pass if both sides ignored the declaration, so
             // the picture is also held to the project whose own input is
@@ -1642,7 +1642,7 @@ int Run() {
             RunCase(asLog, directory, source, renderer, &logPictures);
             RunCase(logDeclared, directory, source, renderer);
 
-            // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A media
+            // DEC31, BH2 -- a media
             // declared a graphic, under an S-Log3 project: the real shader
             // decodes its YCbCr (the board is ProRes) and mixes it in the
             // graphics view, as the export does. And it is not the picture

@@ -1,6 +1,6 @@
 #pragma once
 
-// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. The cutting of
+// REFERENCE-2026-11 RF3 -- the cutting of
 // one video, measured: its shots with their first and last frames and exact
 // times, how each one is entered (cut, jump cut, fade through black or
 // white, dissolve, wipe, flash...) and how long that takes, the cuts per

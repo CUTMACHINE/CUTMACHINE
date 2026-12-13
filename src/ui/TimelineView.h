@@ -243,7 +243,7 @@ constexpr double kTimelineEdgeHitWidth = 6.0;
 // (TimelineClipRect::y, height): the fade handles, found from the row under
 // the pointer, hang from the same top as the drawn body (GitHub #330).
 constexpr double kTimelineClipRowInset = 1.5;
-// ON9 -- docs/roadmap/ONGLETS-2026-10.md. Where two clips meet, the cut
+// ON9 -- where two clips meet, the cut
 // itself, this far on either side, is the edit point taken as a roll, as
 // Resolve rolls the centre of an edit point dragged in Selection or Trim
 // mode (manual 21.1, p. 1065). The rest of each edge zone trims its side.
@@ -265,12 +265,12 @@ RationalTime QuantizePlayheadPosition(RationalTime position,
                                       int32_t sampleRate = 48000);
 
 enum class TimelineHitEdge { None, Head, Tail };
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. Slide moves a clip between its
+// FC3 -- Slide moves a clip between its
 // neighbours (SlideEditOperation), RateStretch changes its length and so its
 // speed (RateStretchOperation): the Trim tool's name bar and the ends of a
 // clip's Retime controls.
 //
-// DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. RippleRateStretch is the same
+// DEC40 -- RippleRateStretch is the same
 // stretch with the Trim tool, where it ripples as in Resolve's Trim mode
 // (RateStretchOperation::ripple): the clip keeps its head and what follows
 // moves by the change of length, on its tracks and on the sync-locked ones.
@@ -368,7 +368,7 @@ std::optional<RationalTime> SnapTimelineTimeToEdit(
     const Document& document, const TimelineViewport& viewport,
     const RationalTime& candidate);
 
-// D2 -- docs/roadmap/DIALOGUE-2026-10.md. A sequence marker is how an editor
+// D2 -- a sequence marker is how an editor
 // and an agent point at a moment for each other. The engine had them
 // (Operations.h, add_marker) and the timeline neither drew nor hit one: a
 // note left by an agent was invisible in the window, and the editor's notes
@@ -417,7 +417,7 @@ struct TimelineMarkerFlag {
     double end_x = 0.0;
 };
 
-// D6 -- docs/roadmap/DIALOGUE-2026-10.md. A marker being stretched, as the
+// D6 -- a marker being stretched, as the
 // gesture has it so far and the document does not yet: what is drawn, and
 // hit, while the gesture lasts.
 struct TimelineMarkerPreview {
@@ -571,7 +571,7 @@ public:
     // while Command was held (SetPlayheadSnapTarget above, which still makes
     // it one with the magnet off).
     void SetPlayhead(std::optional<RationalTime> playhead);
-    // FC1 -- docs/roadmap/FILMCRAFT-2026-10.md. The timeline's In and Out
+    // FC1 -- the timeline's In and Out
     // points are targets of the magnet, as in FilmCraft. The window keeps
     // them (an interface state, never the document's), so it hands them over
     // here before a gesture; either may be absent.
@@ -588,7 +588,7 @@ public:
     // partners with it), and a drag then moves the whole selection. On an
     // edge it changes nothing: Shift there is the ripple trim.
     void SetSelectionToggle(bool toggle);
-    // DEC40 -- docs/roadmap/SYNCHRO-2026-10.md. Command-click extends a
+    // DEC40 -- Command-click extends a
     // selection of clips, as in Resolve, and Shift-click stays. Command on
     // a body was not free: held from the press, it makes the playhead a
     // target of the magnet for the drag that follows (main.mm), the one way
@@ -617,7 +617,7 @@ private:
     // `excludedClipId`'s edges are never targets, nor `partnerClipId`'s: the
     // other side of a cut a roll moves along with it.
     //
-    // FC1 -- docs/roadmap/FILMCRAFT-2026-10.md. The magnet used to see only
+    // FC1 -- the magnet used to see only
     // `track`: a cut on V1 did not hold a clip dragged on V2, nor did a
     // marker or the In point. Targets, in the order that wins a tie: 0, the
     // playhead (magnet on, or Command held), the sync anchor, the edges of
@@ -668,7 +668,7 @@ std::vector<TimelineClipRect> VisibleTimelineClips(
     const std::optional<TimelineTrimPreview>& preview,
     const std::optional<TimelineMovePreview>& movePreview = std::nullopt);
 
-// FC2 -- docs/roadmap/FILMCRAFT-2026-10.md. What is under the pointer, and
+// FC2 -- what is under the pointer, and
 // what a press there takes hold of, decided once. The hover (cursor, info
 // line), the click and an agent asked "what is at this point" each read the
 // geometry for themselves in main.mm, and could drift apart; FilmCraft
@@ -677,7 +677,7 @@ std::vector<TimelineClipRect> VisibleTimelineClips(
 //
 // The tools of the timeline's toolbar, as the window names them.
 //
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The fifth tool was Slip, under
+// FC4 -- the fifth tool was Slip, under
 // T, Resolve's key for its Trim Edit mode; it is now that mode (Resolve
 // 21.1 manual, p. 1061-1066): a clip's edge ripples, Command-drag rolls as
 // it does with Select, the upper part of its body slips and its name bar
@@ -800,7 +800,7 @@ struct TimelineTransitionRect {
 std::vector<TimelineTransitionRect> VisibleTimelineTransitions(
     const Document& document, const TimelineViewport& viewport, double width);
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. An edge of a clip the trim mode
+// FC4 -- an edge of a clip the trim mode
 // holds (TrimSession.h, TrimSessionEdgeMarks): drawn where it is pressed,
 // so the mark and the press cannot drift apart. `at_limit`: no media left
 // beyond it, which Resolve draws red and an edge with handles green (Resolve
@@ -827,7 +827,7 @@ std::vector<TimelineEdgeMarkRect> VisibleTimelineEdgeMarks(
     const Document& document, const TimelineViewport& viewport, double width,
     const std::vector<TimelineEdgeMark>& marks);
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. A clip's Retime controls as the
+// FC3 -- a clip's Retime controls as the
 // timeline draws them and the pointer finds them: the band along the top
 // of its body, clipped to the view, and its two ends, the edge zones of the
 // clip within the band (kTimelineEdgeHitWidth inside, never past the

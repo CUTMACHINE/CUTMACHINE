@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The menu bar:
+// STRUCTURE-2026-11 ST4 -- the menu bar:
 // its construction, the validation of each item, what each item does, and
 // the keyboard shortcuts a person can rebind (KeyboardShortcuts.h decides
 // the bindings). Moved out of main.mm unchanged.
@@ -79,7 +79,7 @@
                 stringWithFormat:@"f%d", character - NSF1FunctionKey + 1];
         }
     }
-    // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. A Shift the character
+    // FC4 -- a Shift the character
     // needed is not a modifier of it: the period is Shift and ";" on the
     // French layout (KeyboardShortcuts.h, TypedKeyMatches).
     NSString* unshifted = eventKey;
@@ -166,7 +166,7 @@
     scroll.borderType = NSBezelBorder;
     scroll.documentView = document;
 
-    // PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. On the window's form panel,
+    // PRD26 -- on the window's form panel,
     // resizable: the list takes the room, the keyboard stays on top. The
     // check runs before the panel closes, where a second alert, « Raccourci
     // invalide », reopened the form; « Valeurs par défaut » fills the
@@ -363,7 +363,7 @@
     [edit addItem:[self shortcutMenuItem:@"Coller les clips"
                                   action:@selector(menuPasteTimelineClips:)
                                  command:@"edit.paste"]];
-    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Resolve's
+    // IE8, issue #384 -- Resolve's
     // Paste Attributes (Alt+V): some of the copied clip's attributes on the
     // selection; paste_clip_attributes builds the same step.
     [edit addItem:[self shortcutMenuItem:@"Coller les attributs…"
@@ -418,7 +418,7 @@
     [clip addItem:[self menuItem:@"Afficher tous les angles multicam"
                           action:@selector(menuClearMulticamAngle:)
                              key:@""]];
-    // SY2 -- docs/roadmap/SYNCHRO-2026-10.md. Resolve's Auto Align Clips.
+    // SY2 -- Resolve's Auto Align Clips.
     [clip addItem:NSMenuItem.separatorItem];
     [clip addItem:[self autoAlignMenuItem]];
     clipRoot.submenu = clip;
@@ -438,7 +438,7 @@
     [color addItem:[self menuItem:@"Désactiver la gestion colorimétrique"
                            action:@selector(disableColorManagement:)
                               key:@""]];
-    // G6 -- docs/roadmap/GRADE-2026-09.md. Record without its grade, and a
+    // G6 -- Record without its grade, and a
     // reference beside it: what the monitor shows, never the document.
     [color addItem:NSMenuItem.separatorItem];
     [color addItem:[self shortcutMenuItem:@"Ignorer l’étalonnage"
@@ -453,7 +453,7 @@
     [color addItem:[self menuItem:@"Oublier l’image de référence"
                            action:@selector(forgetReferenceStill:)
                               key:@""]];
-    // GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. A grade copied
+    // GR11, DEC30 -- a grade copied
     // from one shot and pasted on the selection (ClipGradeCopy.h), as on
     // Resolve's Color page; paste_clip_grade builds the same step.
     [color addItem:NSMenuItem.separatorItem];
@@ -528,7 +528,7 @@
     [timeline addItem:[self menuItem:@"Transcrire les hésitations (français)…"
                               action:@selector(transcribeTimelineHesitations:)
                                  key:@""]];
-    // D2 -- docs/roadmap/DIALOGUE-2026-10.md.
+    // D2 -- the markers.
     [timeline addItem:NSMenuItem.separatorItem];
     [timeline addItem:[self shortcutMenuItem:@"Poser un marqueur"
                                       action:@selector(menuAddMarker:)
@@ -545,7 +545,7 @@
     [timeline addItem:[self menuItem:@"Marqueur suivant (⇧↓)"
                               action:@selector(menuNextMarker:)
                                  key:@""]];
-    // D7 -- docs/roadmap/DIALOGUE-2026-10.md.
+    // D7 -- a carton's text, corrected in the window.
     [timeline addItem:NSMenuItem.separatorItem];
     [timeline addItem:[self menuItem:@"Modifier le texte du carton (↩)"
                               action:@selector(menuEditCartonText:)
@@ -563,7 +563,7 @@
     timelineRoot.submenu = timeline;
     [bar addItem:timelineRoot];
 
-    // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. Resolve's Trim menu, for the
+    // FC4 -- Resolve's Trim menu, for the
     // commands of the trim mode (Resolve 21.1 manual, p. 4340).
     NSMenuItem* trimRoot = [[NSMenuItem alloc] initWithTitle:@"Trim"
                                                       action:nil
@@ -1055,7 +1055,7 @@
 
 - (void)menuUndo:(id)sender {
     (void)sender;
-    // CH6 -- docs/roadmap/CHARTE-2026-11.md (DEC61). The Charte panel key:
+    // CH6 (DEC61) -- the Charte panel key:
     // its last gesture is undone, as a version of the charter; the
     // montage's EditLog is not touched.
     if ([self.charterPanel ownsUndo]) {

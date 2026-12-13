@@ -177,7 +177,7 @@ bool HasParentTraversal(const fs::path& path) {
     return false;
 }
 
-// FI12 -- docs/roadmap/FIABILITE-2026-10.md. Keep relative bindings editable:
+// FI12 -- keep relative bindings editable:
 // collect every stored choice (defaults, variants, formats, clips, instances
 // and repeats), rather than freezing the picture at one frame. Literals and
 // inline map outputs move in place. A prop moves too when nothing but a
@@ -297,7 +297,7 @@ public:
         return true;
     }
 
-    // FI12, undo in a collected copy -- docs/roadmap/FIABILITE-2026-10.md.
+    // FI12, undo in a collected copy.
     // The journals were copied as they were: undoing then redoing a motion
     // edit in the copy brought back the source's path, and so did a rush.
     // The copy's history is now the source's with the same rewrite applied
@@ -1747,7 +1747,7 @@ static StoredProjectArchiveReport DeliverPendingArchives(
     return report;
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The day's copy follows a
+// DEC44 -- the day's copy follows a
 // delivery that went through, outside the package lock: it reads the
 // archive, never the package. At most once a day (BackupMode::kIfDue).
 StoredProjectArchiveReport StoredProjectArchiveStatus(
@@ -2900,7 +2900,7 @@ bool CollectPortableProject(const std::string& sourceProjectPath,
         return false;
     }
 
-    // FI12, undo in a collected copy -- docs/roadmap/FIABILITE-2026-10.md.
+    // FI12, undo in a collected copy.
     // Each journal is rewritten like the state, then proven by replaying it
     // beside the source's; one whose rewrite does not replay exactly is
     // copied as it was, as every journal used to be, and the result says
@@ -2965,7 +2965,7 @@ bool CollectPortableProject(const std::string& sourceProjectPath,
         }
     }
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. A timeline's look LUT travels with
+    // R6 -- a timeline's look LUT travels with
     // the package, like its media: without it the collected project refuses
     // to render rather than rendering the film ungraded, which is the whole
     // point of storing the digest. Content-addressed, so two timelines that

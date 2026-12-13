@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The media
+// STRUCTURE-2026-11 ST4 -- the media
 // library's work in the background (MediaTaskManager.h): imports and their
 // probes, relinks, proxies, thumbnails, waveforms and transcriptions,
 // asked from the window, then committed to the document when they finish.

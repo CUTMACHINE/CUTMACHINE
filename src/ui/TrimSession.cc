@@ -1,4 +1,4 @@
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC4 -- adapted from FilmCraft
 // crates/engine/src/trim.rs (MIT OR Apache-2.0, commit 09aaf9b); see
 // TrimSession.h for what is kept and what is not.
 

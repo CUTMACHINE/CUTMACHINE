@@ -178,7 +178,7 @@ Item WhisperModelItem(const Machine& machine) {
     return item;
 }
 
-// AL4 -- docs/roadmap/ALIGNEMENT-2026-11.md. The s075 weights serve French
+// AL4 -- the s075 weights serve French
 // verbatim only, from a setting of their own. Optional: without them, French
 // verbatim decodes with the model and the default profile.
 Item WhisperHesitationsModelItem(const Machine& machine) {
@@ -336,7 +336,7 @@ Item AgentKeyItem(const Machine& machine) {
     return item;
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The archive's daily copy, off
+// DEC44 -- the archive's daily copy, off
 // the disk it lives on. Optional: without it nothing refuses, the archive
 // is only as safe as this disk.
 Item ArchiveBackupItem(const Machine& machine) {
@@ -397,7 +397,7 @@ Item ArchiveBackupItem(const Machine& machine) {
     return item;
 }
 
-// GN6a -- docs/roadmap/GENERATIF-2026-10.md. The local voice-over model.
+// GN6a -- the local voice-over model.
 // Optional: nothing the engine requires depends on it. Absent when nothing
 // of it is set up -- no Python found, no variable set --, incomplete when
 // something is there but not all of it.

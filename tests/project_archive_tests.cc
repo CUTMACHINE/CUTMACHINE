@@ -1,4 +1,4 @@
-// DB1 -- docs/roadmap/DONNEES-2026-10.md. An archive keeps exact project
+// DB1 -- an archive keeps exact project
 // JSON across reopen/retry/concurrent capture, and SQL cannot edit it.
 //
 // DEC44 -- schema 3 stores each chunk once (ArchiveManifest.h): captures

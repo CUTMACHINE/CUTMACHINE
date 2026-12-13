@@ -1,4 +1,4 @@
-// REMOTION-PARITY-2026-09 REM2 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM2.
 // Media and precompositions with real files and the real painter: the
 // corpus scenes C12 (a video in a rounded box), C13 (a detached sound, its
 // gain and fades) and C14 (one precomposition shown twice), the reader
@@ -7,9 +7,10 @@
 // The media are made by FFmpeg for each run, chosen so that a value read
 // back names where it was read from: picture n is the colour (4n, 255 - 4n,
 // 80), stored losslessly as RGB; sample n of the sound is n % 1000 / 1000,
-// stored as 32-bit float. macOS only: this suite draws with Core Graphics.
+// stored as 32-bit float. TX7 -- drawn by the engine's own painter, on the
+// Mac as under Linux.
 //
-// PERF11 -- docs/roadmap/PERF-2026-09.md. And what a frame costs in video:
+// PERF11 -- and what a frame costs in video:
 // one conversion for each picture it shows, however many shutter instants
 // and nodes draw it, and no seek when the frames are rendered on every
 // core. Counted (WorkCounters.h), not timed.
@@ -93,6 +94,7 @@ struct Media {
     std::string voice;    // 100 pictures at 25 fps and 4 s of the sound
     std::string veiled;   // one colour at alpha 128, PNG in MOV
     std::string solid;    // the same with alpha 255 everywhere
+    std::string still;    // a 960x540 JPEG of one colour, past 2 KiB
 
     ~Media() {
         std::error_code ignored;
@@ -121,6 +123,7 @@ bool MakeMedia(Media& media) {
     media.voice = at("voice.mov");
     media.veiled = at("veiled.mov");
     media.solid = at("solid.mov");
+    media.still = at("still.jpg");
     const std::string ff = Quote(kFfmpeg) + " -hide_banner -y ";
     const bool ok =
         Run(ff + "-f lavfi -i " +
@@ -131,7 +134,11 @@ bool MakeMedia(Media& media) {
                   kPictures) +
             " -frames:v 300 -c:v png " + Quote(media.clip)) &&
         Run(ff + "-i " + Quote(media.frames) +
-            " -c:v libx264 -pix_fmt yuv420p -qp 0 -colorspace bt709 "
+            // TX7 -- the matrix named in the filter: FFmpeg 6 converts RGB
+            // with BT.601 whatever -colorspace says, and the pixels were
+            // BT.601 tagged BT.709 under Linux.
+            " -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+            " -c:v libx264 -qp 0 -colorspace bt709 "
             "-color_primaries bt709 -color_trc bt709 " +
             Quote(media.yuv)) &&
         Run(ff + "-display_rotation 90 -i " + Quote(media.frames) +
@@ -149,7 +156,9 @@ bool MakeMedia(Media& media) {
         Run(ff + "-f lavfi -i " +
             Quote("color=c=black:s=64x36:r=25:d=0.2,format=rgba,"
                   "geq=r=200:g=100:b=50:a=255") +
-            " -c:v png " + Quote(media.solid));
+            " -c:v png " + Quote(media.solid)) &&
+        Run(ff + "-f lavfi -i " + Quote("color=c=0xC86432:s=960x540") +
+            " -frames:v 1 -q:v 2 " + Quote(media.still));
     Check(ok, "FFmpeg makes the test media in " + media.directory.string());
     return ok;
 }
@@ -228,6 +237,14 @@ void TestReader(const Media& media) {
     Check(!ReadMotionVideoFrame(media.tone, 0, picture, code, error) &&
               code == "MediaHasNoVideo",
           "a sound file has no picture to read");
+    // TX7 -- a JPEG whose end lies past FFmpeg's first 2 KiB probe opens
+    // with the image2 demuxer, which reads its file once: the seek that
+    // began every first read lost the picture ("no picture in").
+    Check(ReadMotionVideoFrame(media.still, 0, picture, code, error) &&
+              picture.width == 960 && picture.height == 540 &&
+              PixelIs(picture.rgba, 960, 480, 270, 200, 100, 50, 4),
+          "a JPEG is read: " + PixelText(picture.rgba, 960, 480, 270) + " " +
+              error);
 
     std::shared_ptr<const MotionPcm> pcm;
     bool exact = ReadMotionAudio(media.tone, pcm, code, error) &&
@@ -246,7 +263,7 @@ bool Render(const MotionComposition& composition, int64_t frame,
             const std::string& directory, const MotionReach& reach,
             MotionRaster& raster, MotionFrame& evaluated,
             const std::string& label) {
-    MotionCoreTextMeasurer measurer(directory);
+    PortableTextMeasurer measurer(directory);
     measurer.SetMediaPaths(reach.media_paths);
     MotionError error;
     const bool ok =
@@ -260,6 +277,23 @@ bool Render(const MotionComposition& composition, int64_t frame,
 
 // C12 -- the picture a frame names is the picture drawn, cropped by the
 // rounded box.
+// TX7 -- a photo in a composition is read by FFmpeg on every system now.
+void TestJpegPainted(const Media& media) {
+    const MotionComposition composition =
+        Parse(R"({"width":64,"height":36,"fps":25,"duration":1,"root":{)"
+              R"("type":"fill","children":[{"type":"image",)"
+              R"("src":"still.jpg","style":{"width":64,"height":36}}]}})",
+              "a JPEG in a composition");
+    MotionRaster raster;
+    MotionFrame frame;
+    if (Render(composition, 0, media.directory.string(), {}, raster, frame,
+               "a JPEG in a composition")) {
+        Check(PixelIs(raster.pixels, raster.width, 32, 18, 200, 100, 50, 4),
+              "a JPEG in a composition is drawn: " +
+                  PixelText(raster.pixels, raster.width, 32, 18));
+    }
+}
+
 void TestC12Painted(const Media& media) {
     const MotionComposition composition =
         Parse(Read(kParity + "/c12-rounded-video.json"), "C12");
@@ -305,7 +339,7 @@ void TestC12Painted(const Media& media) {
 void TestC13Real(const Media& media) {
     const MotionComposition composition =
         Parse(Read(kParity + "/c13-detached-sound.json"), "C13");
-    MotionCoreTextMeasurer measurer(media.directory.string());
+    PortableTextMeasurer measurer(media.directory.string());
     MotionPcm mix;
     MotionError error;
     Check(MixMotionAudio(composition, mcp_json::Value(),
@@ -519,7 +553,7 @@ const char kBands[] = R"({
     ]}
 })";
 
-// MB11 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. startFrom and endAt
+// MB11 -- startFrom and endAt
 // bound to props, and a volume whose first key is a prop: what a piece that
 // plays the next shot of a timeline from its in-point needs.
 const char kBoundTimes[] = R"({
@@ -550,7 +584,7 @@ const MotionEvaluatedNode* FindVideo(const MotionEvaluatedNode& node) {
 
 void TestBoundTimes(const Media& media) {
     const MotionComposition composition = Parse(kBoundTimes, "bound times");
-    MotionCoreTextMeasurer measurer(media.directory.string());
+    PortableTextMeasurer measurer(media.directory.string());
     const auto shown = [&](int64_t index, const std::string& props,
                            std::string& state, int64_t& frame,
                            MotionError& error) {
@@ -739,7 +773,7 @@ void TestTurns() {
 // one after the other never make a file seek.
 void TestOneConversionPerPicture(const Media& media) {
     const MotionComposition composition = Parse(kBands, "the bands");
-    MotionCoreTextMeasurer measurer(media.directory.string());
+    PortableTextMeasurer measurer(media.directory.string());
     ResetMotionMediaCache();
     const work_counters::Tally before = work_counters::Read();
     size_t pictures = 0;
@@ -829,13 +863,13 @@ void TestParallelFrames(const Media& media) {
               std::to_string(pictures) + " pictures");
 }
 
-// MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. The tools of
+// MA7 -- the tools of
 // MOTION-DESIGN-2026-09 rendered on every core: a text under a shutter of
 // four instants, grain, slices and a composition grain are the bytes of the
 // same frames rendered alone. Meanwhile another thread registers font
 // directories, as a tool called during an export does: the set of
 // registered files the painter reads to choose a face was written without
-// a lock (ThreadSanitizer sees it once MotionRender.mm is instrumented).
+// a lock (ThreadSanitizer sees it in the painter, MotionRender.cc).
 // And a list of no frames is no work: std::clamp was asked for a range
 // whose top (0 frames) lay under its bottom (1 worker), which is undefined.
 void TestParallelMotionDesign(const Media& media) {
@@ -1005,6 +1039,7 @@ int main() {
         }
     }
     TestReader(media);
+    TestJpegPainted(media);
     TestSplitRead(media);
     TestTurns();
     TestOneConversionPerPicture(media);

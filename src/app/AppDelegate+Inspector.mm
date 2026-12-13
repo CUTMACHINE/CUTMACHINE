@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The
+// STRUCTURE-2026-11 ST4 -- the
 // Inspector's delegate (F2.2): each commit and preview of a clip's effects,
 // framing, keys, opacity, blur, sound and carton text, the caption style,
 // the grade copied and pasted, a media's colour input, and the sequence's
@@ -23,7 +23,7 @@
     [self commitColorSettings:settings];
 }
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. One undo step for every selected
+// G3 -- one undo step for every selected
 // media that has a picture and reads otherwise.
 - (void)applyMediaColorInputs:
     (const std::vector<std::pair<Ulid, MediaColorInput>>&)inputs {
@@ -158,7 +158,7 @@
     self.state->overlayDirty = true;
 }
 
-// R2c -- docs/roadmap/REEL-2026-09.md. A key posed or removed by the
+// R2c -- a key posed or removed by the
 // Inspector's diamond, or a keyed row's slider let go: SetClipAnimation, or
 // with the last key a batch that keeps its value in the field. One undo.
 - (void)inspectorView:(CMInspectorView*)inspectorView
@@ -226,7 +226,7 @@
     self.state->overlayDirty = true;
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. The Inspector's « Flou », applied
+// EF3 -- the Inspector's « Flou », applied
 // as the opacity is: Record composites the blur on its next render.
 - (void)inspectorView:(CMInspectorView*)inspectorView
     didCommitClipBlur:(SetClipBlurOperation)operation {
@@ -248,7 +248,7 @@
     self.state->overlayDirty = true;
 }
 
-// IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. The × of an effect's section:
+// IE3 -- the × of an effect's section:
 // the operation an agent already has for it (CarriedEffects.h,
 // RemoveEffect), one undo. The full reload that follows shows the section
 // no more; the status line says what went.
@@ -385,7 +385,7 @@
                                  @"suivent. ⌘Z l’annule.";
 }
 
-// GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The selected
+// GR11, DEC30 -- the selected
 // shot's whole stack, held by the window until it is pasted.
 - (void)copyClipGrade:(id)sender {
     if ([self charterRefusesMontageCommand:sender]) return;
@@ -452,7 +452,7 @@
                                        (unsigned long)paste.skipped.size()]];
 }
 
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Resolve's Paste
+// IE8, issue #384 -- Resolve's Paste
 // Attributes: the clip copied by Édition › Copier les clips (⌘C), its boxes
 // chosen in a form, and the step ClipAttributePaste.h builds applied on the
 // selection, one undo. The form's boxes, their memory and the line said at

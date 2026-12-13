@@ -1,6 +1,6 @@
 #pragma once
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A clip's mask as every renderer
+// PA8 -- a clip's mask as every renderer
 // evaluates it: the coverage at a point of the picture, written once here
 // in C++, spelled once for FFmpeg (the export, read_frame, the sheets), and
 // copied once in the monitor's shader (`clipMaskCoverage`, shader.metal),

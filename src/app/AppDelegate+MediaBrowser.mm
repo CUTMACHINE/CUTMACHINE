@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The media
+// STRUCTURE-2026-11 ST4 -- the media
 // browser: the bins' outline, the media list and icon grid as data sources
 // and delegates, their drags and drops, the selection, renaming, moving
 // into bins, and opening a media in the Source monitor or as a timeline.
@@ -656,7 +656,7 @@
             [destinations selectItem:destinations.lastItem];
     }
     if (selected->bin_id.empty()) [destinations selectItemAtIndex:0];
-    // PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. On the window's form panel.
+    // PRD26 -- on the window's form panel.
     CMFormPanel* panel = [[CMFormPanel alloc]
         initWithTitle:mediaIds.count == 1 ? @"Déplacer le rush"
                                           : @"Déplacer les rushes"

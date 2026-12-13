@@ -1,6 +1,6 @@
 #pragma once
 
-// ACP2 -- docs/roadmap/ACP-2026-09.md. The agent as a child process: its
+// ACP2 -- the agent as a child process: its
 // stdin and stdout carry the protocol (AcpClient.h), its stderr goes to a
 // log file, and it runs in its own process group so that stopping it also
 // stops what it started (npx starts node, which starts the agent's CLI).
@@ -85,7 +85,7 @@ public:
 private:
     // Close's work, callable from the destructor without virtual dispatch.
     void CloseInputAndSignal();
-    // FI7 -- docs/roadmap/FIABILITE-2026-10.md. Protocol writes are queued
+    // FI7 -- protocol writes are queued
     // in order: neither sending a large prompt nor its cancellation may
     // block the panel on an agent which stopped reading.
     void WritePendingLines();
@@ -95,7 +95,7 @@ private:
     // after `searchFrom`, without it.
     bool TakeBufferedLine(std::string& line, size_t searchFrom);
 
-    // FI7 -- docs/roadmap/FIABILITE-2026-10.md. What ReadLine still takes
+    // FI7 -- what ReadLine still takes
     // from the pipe after closing, at most: far more than a final answer,
     // and a bound on an agent that keeps writing after it was told to stop.
     static constexpr size_t kDrainAfterCloseBytes = size_t{8} * 1024 * 1024;

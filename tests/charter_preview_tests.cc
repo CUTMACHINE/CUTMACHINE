@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. What the Charte panel renders: the
+// CH5 -- what the Charte panel renders: the
 // three sizes, a piece's own name for each (never assumed), the frame the
 // preview is taken at, the placeholder of a missing logo, and the request
 // once the charter is applied as add_motion_template applies it. The
@@ -316,24 +316,22 @@ void CheckRequest(const std::vector<MotionTemplateInfo>& shipped) {
 }
 
 // QA of 4 December 2026: the preview drew a caption family this Mac
-// lacks in Helvetica Neue without a word.
+// lacks in Helvetica Neue without a word. Inter since DEC74.
 void CheckCaptionFontNotices() {
     CaptionFontFinder finder;
     finder.checked = true;
-    finder.has = [](const std::string& family) {
-        return family == "Helvetica Neue";
-    };
+    finder.has = [](const std::string& family) { return family == "Inter"; };
     const std::vector<std::string> notices =
         ui::charter::CaptionFontNotices(FindCaptionFontSubstitutions(
-            {"Exemple Sans", "Helvetica Neue", "exemple sans"}, finder));
+            {"Exemple Sans", "Inter", "exemple sans"}, finder));
     Check(notices.size() == 1 &&
               notices.front() ==
                   "Sous-titre : la police « Exemple Sans » est absente de ce "
-                  "Mac, Helvetica Neue la remplace, comme à l’export.",
+                  "Mac, Inter la remplace, comme à l’export.",
           "a missing family is said once, with what draws it instead: " +
               (notices.empty() ? std::string("nothing") : notices.front()));
     Check(ui::charter::CaptionFontNotices(
-              FindCaptionFontSubstitutions({"Helvetica Neue"}, finder))
+              FindCaptionFontSubstitutions({"Inter"}, finder))
               .empty(),
           "a family this Mac has says nothing");
     CaptionFontFinder unchecked;

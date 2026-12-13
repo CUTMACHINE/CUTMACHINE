@@ -1,4 +1,4 @@
-// VFR-2026-11 -- docs/roadmap/VFR-2026-11.md. Which picture a frame number
+// VFR-2026-11 -- which picture a frame number
 // names (SourceGrid.h): the rate a source is counted at, the rounding of a
 // picture onto the grid, and the read the export and the verification
 // share. The pictures themselves are checked by the export test, on a file

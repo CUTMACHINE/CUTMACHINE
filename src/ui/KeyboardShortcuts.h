@@ -52,7 +52,7 @@ inline const std::vector<Definition>& Definitions() {
         {"tool.zoom", "Outil · Zoom", "Ctrl+Z", ""},
         {"tool.cut", "Outil · Lame", "B", "editBlade"},
         {"tool.cut.alternate", "Outil · Lame (secondaire)", "", ""},
-        // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. T is Resolve's Trim Edit
+        // FC4 -- T is Resolve's Trim Edit
         // mode, which "ripples edits and slips or slides clips" (Resolve
         // 21.1 manual, p. 1061 and p. 1069): the Slip tool it replaces
         // slipped on any part of a clip, edges included; the Trim tool
@@ -63,7 +63,7 @@ inline const std::vector<Definition>& Definitions() {
         {"play.reverse", "Lecture · Arrière", "J", "controlPlayReverse"},
         {"play.stop", "Lecture · Arrêt", "K", "controlStop"},
         {"play.forward", "Lecture · Avant", "L", "controlPlayForward"},
-        // ON9 -- docs/roadmap/ONGLETS-2026-10.md. Resolve plays from before
+        // ON9 -- Resolve plays from before
         // to after the selected edit point, clip or playhead on the slash,
         // and loops it on Command-slash (manual 21.1, p. 1070). The names
         // its exported preset gives them were not read.
@@ -72,7 +72,7 @@ inline const std::vector<Definition>& Definitions() {
         {"mark.in", "Clip · Point d’entrée", "I", "markIn"},
         {"mark.out", "Clip · Point de sortie", "O", "markOut"},
         {"mark.clear", "Clip · Effacer In/Out", "Alt+X", "markResetInOut"},
-        // D2 -- docs/roadmap/DIALOGUE-2026-10.md. M is the marker key in
+        // D2 -- M is the marker key in
         // every editor the people using this one come from.
         {"marker.add", "Marqueur · Poser", "M", "markMarkerAdd"},
         {"marker.note", "Marqueur · Annoter", "Shift+M", "markMarkerModify"},
@@ -94,7 +94,7 @@ inline const std::vector<Definition>& Definitions() {
          "Cmd+Shift+X", "editRippleCut"},
         {"edit.copy", "Édition · Copier les clips", "Cmd+C", "editCopy"},
         {"edit.paste", "Édition · Coller les clips", "Cmd+V", "editPaste"},
-        // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Resolve's
+        // IE8, issue #384 -- Resolve's
         // Paste Attributes, on the copied clip's attributes.
         {"edit.paste.attributes", "Édition · Coller les attributs", "Alt+V",
          "editPasteAttributes"},
@@ -102,7 +102,7 @@ inline const std::vector<Definition>& Definitions() {
          "viewZoomSubZoomToFit"},
         {"view.fullscreen", "Affichage · Vidéo plein écran", "P",
          "workspaceViewerModeCinemaViewer"},
-        // ON1 -- docs/roadmap/ONGLETS-2026-10.md. Resolve's pages are Shift
+        // ON1 -- Resolve's pages are Shift
         // and their digit, Media 2, Edit 4, Color 6 (manual, p. 21). The
         // names its exported preset gives them were not read: no action
         // is claimed.
@@ -116,7 +116,7 @@ inline const std::vector<Definition>& Definitions() {
         // field: hence Command. Resolve has no agent, and its manual (21.1)
         // names no Option-Command-A.
         {"panel.agent", "Affichage · Agent", "Cmd+Alt+A", ""},
-        // CH6 -- docs/roadmap/CHARTE-2026-11.md (DEC63). The Charte panel,
+        // CH6 (DEC63) -- the Charte panel,
         // on demand, from any page: C for charte, with Command and Option
         // as the Agent's. Resolve's measured preset has nothing there.
         {"panel.charter", "Affichage · Charte", "Cmd+Alt+C", ""},
@@ -134,7 +134,7 @@ inline const std::vector<Definition>& Definitions() {
          "editInsertOverwriteActionInsert"},
         {"source.overwrite", "Source → Record · Écraser", "F10",
          "editInsertOverwriteActionOverwrite"},
-        // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The trim mode at the
+        // FC4 -- the trim mode at the
         // keyboard, on Resolve 21.1's keys. Each works in Selection (A) and
         // in Trim (T); a nudge, an extension and a dynamic trim resize in
         // the first and ripple in the second (manual, p. 1061-1062 and p.
@@ -173,7 +173,7 @@ inline const std::vector<Definition>& Definitions() {
         // Enable/Disable Clip, on the whole selection (ClipEnabled.h).
         {"clip.enable", "Plan · Activer / désactiver", "D",
          "clipEnableDisableClip"},
-        // G6 -- docs/roadmap/GRADE-2026-09.md.
+        // G6 -- comparing on the Record monitor.
         {"color.bypass", "Couleur · Ignorer l’étalonnage", "Shift+D",
          "viewBypassColorGrades"},
         {"color.reference.grab", "Couleur · Prendre l’image de référence",
@@ -184,7 +184,7 @@ inline const std::vector<Definition>& Definitions() {
     return table;
 }
 
-// DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. Commands whose identifier
+// DEC40 -- commands whose identifier
 // changed after keys were stored under the old one. tool.slip became
 // tool.trim on 19 October 2026 (FC4): the Trim tool replaced the Slip tool
 // on its key, and a key the person had given the Slip tool was no longer
@@ -425,7 +425,7 @@ inline std::string Display(const Chord& chord) {
     return text;
 }
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. Whether a key typed with
+// FC4 -- whether a key typed with
 // `modifiers` is `expected`. `typed` is the character the key gave, Shift
 // applied (AppKit's charactersIgnoringModifiers), `unshifted` the one it
 // gives without Shift; both lowercase. On the French layout the period is

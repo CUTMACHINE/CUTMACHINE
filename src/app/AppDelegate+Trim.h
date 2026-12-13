@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Trim mode
+// STRUCTURE-2026-11 ST4 -- trim mode
 // (FILMCRAFT FC4, ONGLETS ON8 and ON9): the Trim Monitor's two frames and
 // their gestures, the trim bar, the side and the nudges, dynamic trim, play
 // around, and their menu items. TrimSession.h decides; these methods relay.

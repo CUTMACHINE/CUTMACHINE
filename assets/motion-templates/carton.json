@@ -8,7 +8,7 @@
       "sous_titre": { "type": "text", "default": "" },
       "fond": { "type": "color", "default": "#000000" },
       "texte": { "type": "color", "default": "#FFFFFF" },
-      "police": { "type": "text", "default": "Helvetica Neue" },
+      "police": { "type": "text", "default": "Inter" },
       "corps": { "type": "number", "min": 16, "max": 240, "default": 96 },
       "corps_sous_titre": { "type": "number", "min": 12, "max": 200, "default": 52 },
       "largeur": { "type": "number", "unit": "%", "min": 20, "max": 100, "default": 80 }

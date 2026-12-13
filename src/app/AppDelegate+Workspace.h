@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The window's
+// STRUCTURE-2026-11 ST4 -- the window's
 // pages and panels (ONGLETS ON1, ON2): the workspace bar, which page shows
 // which panes, their layout and widths, and the split views' limits.
 // WorkspacePages.h and PanelLayout.h decide; these methods apply. Moved out

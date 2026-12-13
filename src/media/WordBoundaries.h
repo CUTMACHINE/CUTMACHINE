@@ -37,7 +37,7 @@
 //          so: it is misaligned, not a place to cut.
 // Without an envelope every word keeps the aligner's frames and says so.
 //
-// MS2 -- docs/roadmap/MESURE-2026-11.md. The rules were written for NeMo,
+// MS2 -- the rules were written for NeMo,
 // whose starts landed late on silence. Scored against C-PROM's hand-checked
 // words with MFA's (MS1), the two that narrow a word -- a silent start
 // advanced to the attack, a silent end pulled back to the voice -- repaired
@@ -171,7 +171,7 @@ std::vector<WordRestart> FindWordRestarts(
     int64_t firstFrame, int64_t endFrame,
     const WordRestartRules& rules = WordRestartRules{});
 
-// AGENT-2026-09 A33, A47, A48 -- docs/roadmap/AGENT-2026-09.md. The frames
+// AGENT-2026-09 A33, A47, A48 -- the frames
 // a cut takes for a held stretch of voice [firstFrame, endFrame) -- a
 // hesitation candidate (Hesitations.h) -- placed against the aligned words
 // and the envelope.

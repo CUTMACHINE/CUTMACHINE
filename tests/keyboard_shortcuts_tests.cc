@@ -222,7 +222,7 @@ int main() {
                   "the Slip tool is gone into the Trim tool");
     });
 
-    // DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. A key stored for the
+    // DEC40 -- a key stored for the
     // Slip tool belongs to the Trim tool that replaced it.
     Test("DEC40: a key stored under tool.slip opens the Trim tool", [] {
         const auto read = [](const std::map<std::string, std::string>& stored,

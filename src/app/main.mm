@@ -1,4 +1,4 @@
-// PRD8 -- docs/roadmap/PRODUIT-2026-10.md. The includes, the window's state
+// PRD8 -- the includes, the window's state
 // and the interfaces are in AppDelegatePrivate.h, which the window test
 // harness (tests/ui_smoke/UiSmokeHarness.mm) shares; the code is here.
 // STRUCTURE-2026-11 ST1 -- compiled once: the window test links these very
@@ -28,7 +28,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
     return save.URL;
 }
 
-// DEC39 -- docs/roadmap/PHASES-2026-08.md. « Fichier › Nouveau projet… » and
+// DEC39 -- « Fichier › Nouveau projet… » and
 // « Fichier › Ouvrir un projet… » in the editor, as Resolve's Project
 // Manager changes project without leaving the program. The window does not
 // swap its project in place: it checks the other one (ProjectSwitch.h),
@@ -260,7 +260,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
                          static_cast<unsigned long>(repair.groups)];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. A timeline's name, asked on
+// PRD26 -- a timeline's name, asked on
 // the window's form panel (FormPanel.h). An empty name closed the alert and
 // created nothing; it now keeps the panel open and says so.
 - (void)createTimelinePressed:(id)sender {
@@ -385,7 +385,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
 
 #pragma mark - ON1, ON2 pages
 
-// --- G6 -- docs/roadmap/GRADE-2026-09.md: comparing on Record -------------
+// --- G6 -- comparing on Record -------------
 
 - (MediaRate)playheadFrameRate {
     return PlayheadFrameRate(self.state->document);
@@ -584,7 +584,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
 
 #pragma mark - REM5 motion canvas
 
-// REMOTION-PARITY-2026-09 REM5 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM5.
 // The visual editor of motion, on the Record monitor. Everything here
 // relays: what a click selects, where a selection is drawn and which
 // operation a gesture commits are MotionCanvas.h's answers (tested,
@@ -675,7 +675,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
     [self requestResolvedPosition:quantized];
 }
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The trim mode, wired. The
+// FC4 -- the trim mode, wired. The
 // policy is TrimSession.h's: which point, which side, what each gesture
 // plans and refuses, what the counters say. This reads the window's state
 // into it and applies what it plans through the timeline's edit log, one
@@ -688,28 +688,6 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
 #pragma mark - ON9 trim gestures
 
 #pragma mark - ON8 trim bar
-
-// The width of the ruler's widest timecode, the one at the timeline's end.
-- (double)rulerLabelWidth {
-    NSFont* font =
-        [NSFont monospacedSystemFontOfSize:ui::theme::kFontSizeCaption
-                                    weight:NSFontWeightBold];
-    NSString* label = CMStringFromUtf8(
-        FormatTimecode(self.state->duration, [self playheadFrameRate]));
-    return std::ceil(
-        [label sizeWithAttributes:@{NSFontAttributeName : font}].width);
-}
-
-// D2 -- docs/roadmap/DIALOGUE-2026-10.md. A marker's note as the atlas draws
-// it: its only regular sans face (MetalUiAtlas.mm), so the box behind the
-// note is as wide as the note.
-- (double)markerNoteWidth:(const std::string&)note {
-    NSFont* font = [NSFont systemFontOfSize:ui::theme::kFontSizeSmall
-                                     weight:NSFontWeightMedium];
-    return std::ceil([CMStringFromUtf8(note)
-                         sizeWithAttributes:@{NSFontAttributeName : font}]
-                         .width);
-}
 
 - (TimelineRenderData)timelineRenderData {
     // The display list is built in portable C++ (TimelineDrawing.h), from
@@ -729,12 +707,6 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response) {
     input.width = self.metalView.bounds.size.width;
     input.timeline_height = [self timelineHeight];
     input.video_height = [self videoHeight];
-    input.ruler_label_width = [self rulerLabelWidth];
-    // Called during BuildTimelineRenderData only: the lambda does not
-    // outlive this method.
-    input.marker_note_width = [self](const std::string& note) -> double {
-        return [self markerNoteWidth:note];
-    };
     input.timeline_has_focus = self.window.firstResponder == self.metalView;
     input.has_valid_timeline_range = [self hasValidTimelineRange];
     input.effective_tool = [self effectiveTool];
@@ -809,14 +781,15 @@ AppTestHooks* TestHooks() { return gAppTestHooks; }
 void InstallTestHooks(AppTestHooks* hooks) { gAppTestHooks = hooks; }
 
 int RunCutmachine(int argc, char* argv[], const char* editorProject) {
-    // HEADLESS-2026-10 H1 -- docs/roadmap/HEADLESS-2026-10.md. The command
+    // HEADLESS-2026-10 H1 -- the command
     // line is read by RunCliCommand (CliMain.h), the same reading as the
-    // build without a window; this executable supplies what needs AppKit,
-    // Core Text or Vision, and opens the editor when no command was given.
+    // build without a window; this executable supplies what needs AppKit
+    // or Vision, and opens the editor when no command was given.
     CliHost host;
     // MOTION-2026-09 M3 -- every surface of the model that renders a motion
-    // frame (the MCP tool, --call-tool, the app's agent) reaches Core Text
-    // and Core Graphics through this renderer (MotionFrameRenderer.h).
+    // frame (the MCP tool, --call-tool, the app's agent) reaches the
+    // engine's measurer and painter through this renderer
+    // (MotionFrameRenderer.h); TX7 -- the same as the headless build's.
     // AGENT-2026-09 A20 -- and a grade read on the face needs Vision.
     // GENERATIF-2026-10 GN1 -- and paid generation reaches fal.ai through
     // NSURLSession, its key through the Keychain (Generation.h).

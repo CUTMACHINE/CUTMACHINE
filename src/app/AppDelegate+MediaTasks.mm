@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The media
+// STRUCTURE-2026-11 ST4 -- the media
 // library's work in the background (MediaTaskManager.h): imports and their
 // probes, relinks, proxies, thumbnails, waveforms and transcriptions,
 // asked from the window, then committed to the document when they finish.
@@ -52,7 +52,7 @@ namespace transcription_tasks = ui::transcription_tasks;
     const std::filesystem::path projectPath = std::filesystem::absolute(
         std::filesystem::path(self.documentPath.UTF8String ?: ""));
     const std::filesystem::path base = projectPath.parent_path();
-    // LIEN1 -- docs/roadmap/IMPORT-2026-10.md. The file as it was picked,
+    // LIEN1 -- the file as it was picked,
     // links kept: a rush picked through a link beside the package keeps it.
     const std::string stored = StoredMediaPath(
         std::filesystem::path(panel.URL.fileSystemRepresentation ?: ""), base);
@@ -109,7 +109,7 @@ namespace transcription_tasks = ui::transcription_tasks;
     if ([panel runModal] != NSModalResponseOK || !panel.URL) return;
 
     std::error_code pathError;
-    // LIEN1 -- docs/roadmap/IMPORT-2026-10.md. The folder as it was picked,
+    // LIEN1 -- the folder as it was picked,
     // links kept: what the relinked rushes store (StoredMediaPath). A rush
     // found under a link beside the package keeps the link in its path.
     const std::filesystem::path folder =
@@ -135,7 +135,7 @@ namespace transcription_tasks = ui::transcription_tasks;
         "Reconnexion du dossier " + folder.filename().string(),
         [folder, base, snapshot, offlineIds, result](MediaTaskContext& context,
                                                      std::string& taskError) {
-            // DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The search is the
+            // DC3 -- the search is the
             // engine's (MediaRelink.h), tested without the window.
             return SearchRelinkFolder(snapshot, offlineIds, folder, base,
                                       context, *result, taskError);
@@ -249,7 +249,7 @@ namespace transcription_tasks = ui::transcription_tasks;
     batch->document_path = std::filesystem::absolute(
         std::filesystem::path(self.documentPath.UTF8String ?: ""));
     batch->target_bin = targetBin;
-    // PRD7 -- docs/roadmap/PRODUIT-2026-10.md. The engine's ingest reads the
+    // PRD7 -- the engine's ingest reads the
     // files (ProbeIngestFile: headers, then the audio level, which decodes
     // the sound), here on the task's thread. The library is read now, on the
     // main thread, for the files it already holds complete: nothing is
@@ -294,7 +294,7 @@ namespace transcription_tasks = ui::transcription_tasks;
     [self transcribeSelectedMediaFrenchVerbatim:YES];
 }
 
-// AL4 -- docs/roadmap/ALIGNEMENT-2026-11.md. « Transcrire avec Whisper… »
+// AL4 -- « Transcrire avec Whisper… »
 // names no profile and is neither French nor verbatim: `default`. « Transcrire
 // les hésitations (français)… » asks for the euh: it names fr-hesitations-v1
 // on the hesitations weights, and refuses with an alert without them, never
@@ -558,7 +558,7 @@ namespace transcription_tasks = ui::transcription_tasks;
     self.binSummaryLabel.stringValue = @"Proxy supprimé · original actif";
 }
 
-// IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. « Détourage » and
+// IE5 -- « Détourage » and
 // « Stabilisation » read the rush before their edit exists: the matte of the
 // people (PersonMatte.h, computed once per media and kept in the package,
 // as analyze_person_matte does), or the movement between every frame of
@@ -1205,7 +1205,7 @@ namespace transcription_tasks = ui::transcription_tasks;
     if (reload) [self.mediaCollection reloadData];
 }
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. A relink, single or in batch,
+// DC3 -- a relink, single or in batch,
 // is one transaction of the project's history; the document shown is then
 // rebuilt from the project.
 - (BOOL)commitRelink:(std::vector<ProjectRelinkItem>)items
@@ -1424,7 +1424,7 @@ namespace transcription_tasks = ui::transcription_tasks;
                     message:message];
 }
 
-// PRD7 -- docs/roadmap/PRODUIT-2026-10.md. The engine adds what the task
+// PRD7 -- the engine adds what the task
 // read (AddProbedMedia, Ingest.h), as it does for --ingest: known files, new
 // ones, the target bin, the audio level. What stays here is the window's:
 // putting the document back if it does not validate or cannot be written,
@@ -1436,7 +1436,7 @@ namespace transcription_tasks = ui::transcription_tasks;
 // `targetBin` leaves a known rush in its bin, as --ingest does; a set one,
 // the root (empty) included, files it there.
 //
-// DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. The new rushes and the
+// DEC32 (PRD7) -- the new rushes and the
 // moves are the plan's IngestMediaOperation, applied through the timeline's
 // journal on copies and published once written (S3): Cmd+Z takes an import
 // back. A target bin the document no longer has is refused by name.

@@ -312,7 +312,7 @@ bool ChatSession::SubmitUserMessage(const std::string& text,
         }
 
         if (toolUses.empty()) {
-            // FI8 -- docs/roadmap/FIABILITE-2026-10.md. Keep the partial text
+            // FI8 -- keep the partial text
             // visible, but do not present a token limit as a completed turn.
             if (result.stop_reason == "max_tokens" ||
                 result.stop_reason == "length") {
@@ -348,8 +348,8 @@ bool ChatSession::SubmitUserMessage(const std::string& text,
             callEntry.tool_args_json = arguments.Dump();
             Emit(std::move(callEntry));
 
-            // GENERATIF-2026-10 GN2 -- docs/roadmap/GENERATIF-2026-10.md.
-            // This loop runs every tool the model asks for without showing
+            // GENERATIF-2026-10 GN2 -- this loop runs every tool the model
+            // asks for without showing
             // the call to the person first, so it cannot run one that spends
             // their money: the model's own `confirmed_by_person` is no
             // person's yes. Refused here, before the catalog sees it.

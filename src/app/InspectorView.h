@@ -64,7 +64,7 @@
 - (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
     didCommitClipOpacity:(SetClipOpacityOperation)operation;
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. The « Flou » row, committed as the
+// EF3 -- the « Flou » row, committed as the
 // opacity is.
 - (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
     didCommitClipBlur:(SetClipBlurOperation)operation;
@@ -78,7 +78,7 @@
 - (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
     previewClipFraming:(const ClipFraming&)framing
                forClip:(const Ulid&)clipId;
-// R2c -- docs/roadmap/REEL-2026-09.md. A key posed or removed by a row's
+// R2c -- a key posed or removed by a row's
 // diamond, or a keyed row's slider let go: a SetClipAnimationOperation, or a
 // batch that also writes the last key's value into the field
 // (InspectorKeys.h). `label` says which, for the status line.
@@ -105,7 +105,7 @@
     previewClipEffects:(const std::vector<ClipEffect>&)effects
                forClip:(const Ulid&)clipId;
 
-// D7 -- docs/roadmap/DIALOGUE-2026-10.md. The words of a carton, typed in
+// D7 -- the words of a carton, typed in
 // the panel as in the editor the timelines go to. The text is handed over
 // as typed: what may be written, and the operation that keeps the carton's
 // style, are the delegate's (MediaPanelModel.h, EditCartonText). YES when
@@ -149,7 +149,7 @@
 - (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView
     didCommitCaptionStyle:(UpdateCaptionStyleOperation)operation;
 
-// IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. The × of an effect's section:
+// IE3 -- the × of an effect's section:
 // the delegate builds the removal (CarriedEffects.h, RemoveEffect), applies
 // it and reloads the panel, which then shows the section no more.
 - (void)inspectorView:(CMInspectorView* _Nonnull)inspectorView

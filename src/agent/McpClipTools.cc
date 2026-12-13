@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // the properties of one clip: link, effects and grade, opacity, speed, framing
 // and the tracking that drives it, animation and audio. Moved out of
 // McpTools.cc as they were; what they share with the other files of the catalog
@@ -133,7 +133,7 @@ bool DispatchSetClipEffects(McpBackend& backend, const IdResolver& resolver,
         }
         op.effects.push_back(std::move(effect));
     }
-    // GR7 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. A stack longer than a
+    // GR7 -- a stack longer than a
     // clip's grade renders was cut short in silence; what builds one is
     // told, by the stage the picture would stop before.
     std::string overflow;
@@ -142,7 +142,7 @@ bool DispatchSetClipEffects(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. One clip's grade
+// GR11, DEC30 -- one clip's grade
 // pasted onto others, as the window's Copy and Paste of a grade does
 // (ClipGradeCopy.h). One undo step.
 bool DispatchPasteClipGrade(McpBackend& backend, const IdResolver& resolver,
@@ -207,7 +207,7 @@ bool DispatchPasteClipGrade(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Some of one clip's
+// IE8, issue #384 -- some of one clip's
 // attributes pasted onto others, as the window's Paste Attributes does
 // (ClipAttributePaste.h). One undo step; what a clip cannot take is skipped
 // and said, attribute by attribute.
@@ -349,7 +349,7 @@ bool DispatchSetClipOpacity(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md.
+// EF3 -- a Gaussian blur on a clip's picture.
 bool DispatchSetClipBlur(McpBackend& backend, const IdResolver& resolver,
                          const Value& args, std::string& resultJson,
                          std::string& errorName, std::string& message) {
@@ -367,7 +367,7 @@ bool DispatchSetClipBlur(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md. The shape that cuts a clip's
+// PA8 -- the shape that cuts a clip's
 // picture out; `shape: "none"` removes it.
 bool DispatchSetClipMask(McpBackend& backend, const IdResolver& resolver,
                          const Value& args, std::string& resultJson,
@@ -448,7 +448,7 @@ bool DispatchSetClipMask(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The roto: the matte of the
+// PA15 -- the roto: the matte of the
 // people a media shows, computed once on this machine by Vision's person
 // segmentation and kept in the package (PersonMatte.h), for set_clip_mask
 // with shape 'person'. Run on the call's task when it has one, so that
@@ -554,7 +554,7 @@ bool DispatchAnalyzePersonMatte(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// R3 -- docs/roadmap/REEL-2026-09.md.
+// R3 -- the speed a clip plays at.
 bool DispatchSetClipSpeed(McpBackend& backend, const IdResolver& resolver,
                           const Value& args, std::string& resultJson,
                           std::string& errorName, std::string& message) {
@@ -634,7 +634,7 @@ bool DispatchSetClipSpeed(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. A complete framing, like
+// R1 -- a complete framing, like
 // set_clip_audio's complete audible state: what the caller leaves out is
 // the default, not "unchanged". A half-set framing read back later would
 // be a rectangle nobody chose.
@@ -712,7 +712,7 @@ bool DispatchSetClipEnabled(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. The whole animation of a clip, like
+// R2 -- the whole animation of a clip, like
 // set_clip_framing's whole framing and for the same reason: what the caller
 // leaves out is cleared, not kept. Adding a key, moving one and deleting
 // one are therefore the same call, and the undo of each is byte-exact.
@@ -853,7 +853,7 @@ bool DispatchSetClipAnimation(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// CA3 -- docs/roadmap/CADRAGE-2026-10.md. A framing that follows its
+// CA3 -- a framing that follows its
 // subject: the faces read every `every_frames` frames through the backend's
 // finder (Vision on macOS; refused by name without one), or handed in as
 // `detections`, which is how the rule is driven without Vision -- a test, a
@@ -1065,7 +1065,7 @@ bool DispatchTrackSubjectFraming(McpBackend& backend,
     return true;
 }
 
-// PA7 -- docs/roadmap/PARITE-2026-11.md. A handheld shot steadied: the
+// PA7 -- a handheld shot steadied: the
 // movement between every frame and the next is read from the rush, and the
 // correction is laid as R1 and R2's own operations in one batch, as a
 // followed framing is. It undoes in one step and replays without decoding.
@@ -1205,7 +1205,7 @@ bool DispatchListClipFraming(McpBackend& backend, const IdResolver& resolver,
         return Fail(errorName, message,
                     "'list_clip_framing.offset' must land inside the clip");
     }
-    // R2 -- docs/roadmap/REEL-2026-09.md. At that instant, which on an
+    // R2 -- at that instant, which on an
     // animated clip is not the same rectangle as at any other: the values
     // are sampled by the one function every renderer calls, so what this
     // tool reports is what the monitor shows and the export writes.
@@ -1410,7 +1410,7 @@ void RegisterClipTools(const McpToolAdder& add) {
             .Build("set_clip_effects arguments"),
         DispatchSetClipEffects);
 
-    // GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md.
+    // GR11, DEC30 -- one clip's grade copied onto others.
     add("paste_clip_grade",
         "Copy one clip's grade onto others, as a colourist copies and pastes a "
         "grade: the whole color.* stack of from_clip_id replaces the stack of "
@@ -1424,7 +1424,7 @@ void RegisterClipTools(const McpToolAdder& add) {
             .Build("paste_clip_grade arguments"),
         DispatchPasteClipGrade);
 
-    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384.
+    // IE8, issue #384 -- some of one clip's attributes copied onto others.
     {
         std::vector<std::string> names;
         for (ClipAttribute attribute : AllClipAttributes())
@@ -1492,7 +1492,7 @@ void RegisterClipTools(const McpToolAdder& add) {
             .Build("set_clip_enabled arguments"),
         DispatchSetClipEnabled);
 
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md.
+    // EF3 -- a Gaussian blur on a clip's picture.
     add("set_clip_blur",
         "Blur a video clip's picture with a Gaussian blur. 'blur' is its "
         "standard deviation (sigma) in sequence pixels, an exact fraction from "
@@ -1504,7 +1504,7 @@ void RegisterClipTools(const McpToolAdder& add) {
             .Build("set_clip_blur arguments"),
         DispatchSetClipBlur);
 
-    // PA8 -- docs/roadmap/PARITE-2026-11.md.
+    // PA8 -- the shape that cuts a clip's picture out.
     add("set_clip_mask",
         "Cut a video clip's picture out with a shape: inside is kept, outside "
         "lets the tracks below show ('inverted' reverses it). For a split "
@@ -1554,7 +1554,7 @@ void RegisterClipTools(const McpToolAdder& add) {
             .Build("set_clip_mask arguments"),
         DispatchSetClipMask);
 
-    // PA15 -- docs/roadmap/PARITE-2026-11.md.
+    // PA15 -- the roto of one media.
     add("analyze_person_matte",
         "Compute the roto of one media: the people its picture shows, cut "
         "out frame by frame by Vision's person segmentation, on this machine "
@@ -1700,7 +1700,7 @@ void RegisterClipTools(const McpToolAdder& add) {
             .Build("set_clip_animation arguments"),
         DispatchSetClipAnimation);
 
-    // CA3 -- docs/roadmap/CADRAGE-2026-10.md.
+    // CA3 -- a framing that follows the subject's face.
     add("track_subject_framing",
         "Reframe video clips so their framing follows the subject's face, "
         "moving like an operator: still while the face is in the dead zone, "

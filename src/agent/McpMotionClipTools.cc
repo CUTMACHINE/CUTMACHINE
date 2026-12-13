@@ -332,14 +332,14 @@ bool ReadFontDirs(const Value& args, const std::string& path,
 // a tenth of the frame stays inside in each direction.
 constexpr int64_t kMaxSideMarginPercent = 45;
 
-// PRD38 -- docs/roadmap/PRODUIT-2026-10b.md. The safe area a check applies:
+// PRD38 -- the safe area a check applies:
 // `zone` names one ("default" unless told otherwise), `margin_percent`
 // keeps its old meaning -- every side of the default zone -- and `margins`
 // sets the sides one by one instead, a side left out keeping the default
 // 5 %. Mixing them is refused rather than resolved by a precedence the
 // caller would have to guess.
 //
-// DEC34 -- docs/roadmap/MOTION-2026-09.md. `given` says whether the caller
+// DEC34 -- `given` says whether the caller
 // set any of the three. When it did not, a check of a clip on a timeline
 // replaces the default zone with the timeline's (TimelineMotionSafeZone):
 // social_vertical on a 9:16 timeline. Only the caller knows whether there
@@ -427,11 +427,11 @@ Value TimeValue(const RationalTime& time) {
     return value;
 }
 
-// M5 -- docs/roadmap/MOTION-2026-09.md. Every composition frame an instance
+// M5 -- every composition frame an instance
 // shows, evaluated with the real fonts (MotionFrameRequest::raster false)
 // and checked against the safe area: `frameCount` frames of the sequence
 // from `sourceIn`, each composition frame once, in order.
-// MM3 -- docs/roadmap/MOTION-MARQUE-2026-10.md. The composition frames
+// MM3 -- the composition frames
 // `unique`, each once, in order -- an instance's or a whole composition's.
 bool CheckFrames(McpBackend& backend, const Document& document,
                  const Ulid& compositionId,
@@ -443,9 +443,8 @@ bool CheckFrames(McpBackend& backend, const Document& document,
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      std::string("this process has no motion renderer "
-                                  "(Core Text and Core Graphics) to measure "
-                                  "the text with: ") +
+                      std::string("this process has no motion renderer to "
+                                  "measure the text with: ") +
                           kMotionRendererHolder);
     }
     const std::string directory = backend.MotionMediaDirectory();
@@ -741,7 +740,7 @@ bool ReadAnchor(McpBackend& backend, const IdResolver& resolver,
                            "block ids of list_speech_blocks as strings, "
                            "force as a boolean");
     }
-    // IA3 -- docs/roadmap/IA-2026-09.md. A span or block id is a position in
+    // IA3 -- a span or block id is a position in
     // one reading of the transcript: the reading comes with it, and an id
     // read before an edit is refused instead of anchoring on another
     // passage.
@@ -1204,8 +1203,7 @@ bool RenderMotionClipFrame(McpBackend& backend, const Ulid& clipId,
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      std::string("this process has no motion renderer "
-                                  "(Core Text and Core Graphics): ") +
+                      std::string("this process has no motion renderer: ") +
                           kMotionRendererHolder);
     }
     Document document;
@@ -1285,7 +1283,7 @@ void RegisterMotionClipTools(const McpToolAdder& add) {
                "insert_motion_clip arguments"),
         DispatchInsert);
 
-    // M5 -- docs/roadmap/MOTION-2026-09.md. PRD38 -- and the zone of a
+    // M5, PRD38 -- the zone of a
     // vertical social video, by name, or a margin per side. DEC34 -- the
     // default of a clip on a 9:16 timeline is the social one.
     const std::string zone =

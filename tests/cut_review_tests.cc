@@ -1,10 +1,10 @@
-// RC1 -- docs/roadmap/RACCORDS-2026-10.md. The portable half of a review of
+// RC1 -- the portable half of a review of
 // the junctions: which junctions a timeline holds, the frames of a band,
 // the sound and picture measures on synthetic samples and planes, the alerts
 // each threshold raises, and the review's loop with a renderer that renders
 // nothing. No FFmpeg, no disk.
 //
-// RT1, RT5, RT6 -- docs/roadmap/RETOURS-2026-12.md. The cuts the picture
+// RT1, RT5, RT6 -- the cuts the picture
 // shows between two tracks, the film's speech edges against the rush, the
 // sentence ends on a synthetic voice, and the list to listen to.
 

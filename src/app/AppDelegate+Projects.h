@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Projects from
+// STRUCTURE-2026-11 ST4 -- projects from
 // the window: the startup window and its recent projects, creating,
 // opening and saving a project, and switching to another one (DEC39,
 // ProjectSwitch.h). Moved out of main.mm unchanged.

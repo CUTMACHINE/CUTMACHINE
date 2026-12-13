@@ -2,7 +2,7 @@
 
 #include "DeliveryFormat.h"
 
-// OR4 -- docs/roadmap/DONNEES-2026-10.md. A montage checked against a
+// OR4 -- a montage checked against a
 // policy, by the engine, without editing it.
 //
 // WHY THIS FILE EXISTS. The checks a delivery needs -- picture and sound
@@ -39,26 +39,23 @@
 //                    is how the bench measured it -- the only judge of a
 //                    composition that ends dark (teaser v7: its last two).
 //   caption_contrast the delivered file when given, by
-//                    CheckCaptionLegibility. RT4 --
-//                    docs/roadmap/RETOURS-2026-12.md: without it, the
+//                    CheckCaptionLegibility. RT4 -- without it, the
 //                    timeline, by CheckCaptionLegibilityOnTimeline (each
 //                    carton's frame rendered by the export's graph, without
 //                    loss), measured by the caller as the words and the
 //                    prints are; `measured_on` says which. Not run with
 //                    neither.
 //   charter          the document, against the brand's charter the policy
-//                    names (DEC6 --
-//                    docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md, MB4): the
-//                    font and the colours of every caption style a visible
-//                    carton uses, and the fonts and the colours every motion
-//                    clip on a visible track writes or binds -- its palette as
-//                    the author wrote it, keyframes and gradient stops
-//                    included, never the mixes an interpolation passes through.
-//                    A value the charter does not allow is named with where it
-//                    is. The document is what the file was exported from
-//                    (verify_export proves the file equals it); the file's
-//                    pixels are not read: an HLG delivery or a grade moves
-//                    them. Not run when the policy names no kit.
+//                    names (DEC6, MB4): the font and the colours of every
+//                    caption style a visible carton uses, and the fonts and the
+//                    colours every motion clip on a visible track writes or
+//                    binds -- its palette as the author wrote it, keyframes and
+//                    gradient stops included, never the mixes an interpolation
+//                    passes through. A value the charter does not allow is
+//                    named with where it is. The document is what the file was
+//                    exported from (verify_export proves the file equals it);
+//                    the file's pixels are not read: an HLG delivery or a grade
+//                    moves them. Not run when the policy names no kit.
 //   jump_cuts        the document. A cut inside one rush -- the same
 //                    source on both sides, not a through edit, the same
 //                    still framing -- that the film shows as it is: on
@@ -72,7 +69,7 @@
 //                    judged only when the policy forbids them, since a jump
 //                    cut can be the author's choice (principle 12).
 //
-// GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. Five more, listed
+// GF1 to GF5 -- five more, listed
 // only when the policy asks for them (a report that names none keeps the
 // checks it always had), from the defects the bench's films monté en un
 // coup left on 17 and 27 November 2026 and that no check counted:
@@ -114,7 +111,7 @@
 //                    the bare part. A frame where a clip cannot be measured
 //                    is not judged.
 //
-// RT5 -- docs/roadmap/RETOURS-2026-12.md: two films of a series of
+// RT5 -- two films of a series of
 // interviews ended on a whole last word in mid-sentence ("laisse-la finir
 // sa phrase"). Listed only when the policy names it, beside ending_air and
 // final_speech:
@@ -139,7 +136,7 @@
 // counted them. review_cuts flags a jump it renders, one band at a time;
 // this counts every one on the document, so a delivery can be judged on it.
 //
-// DEC36 -- docs/roadmap/GENERATIF-2026-10.md. Beside the checks, and judged
+// DEC36 -- beside the checks, and judged
 // by none of them, the report lists the clips that play a generated media
 // (`generated`), so that the agent's report names each one from what the
 // engine read rather than from what the agent remembers generating. A
@@ -218,7 +215,7 @@ struct TimelinePolicy {
     // (principle 1: a project reopened elsewhere renders the same film).
     std::string kit_name;
     std::optional<MotionKitInfo> kit;
-    // PA2, PA11 -- docs/roadmap/PARITE-2026-11.md. What a delivery is asked
+    // PA2, PA11 -- what a delivery is asked
     // for beyond its cut. The loudness of the delivered file, in whole LUFS:
     // judged on the file only, as a broadcast meter reads it, within one
     // loudness unit of the target (kLoudnessToleranceLu, Export.h) and with
@@ -229,7 +226,7 @@ struct TimelinePolicy {
     // The frame's shape, "9:16": judged on the sequence. Empty: not judged,
     // and the check is not listed.
     std::string aspect_ratio;
-    // GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. Absent: the check
+    // GF1 to GF5 -- absent: the check
     // is not listed. The three times are minimums, exact, judged in whole
     // sequence frames: a stretch passes when its frames last at least that.
     std::optional<FindingRule> cuts_in_words;
@@ -243,7 +240,7 @@ struct TimelinePolicy {
     // GF8 -- a picture on screen with an edge of the frame left bare.
     // Absent: the check is not listed.
     std::optional<FindingRule> uncovered_edges;
-    // RT2 -- docs/roadmap/RETOURS-2026-12.md. The cutaways (see
+    // RT2 -- the cutaways (see
     // PolicyReadsShotQuality). Absent: the check is not listed.
     std::optional<RationalTime> cutaway_min;
     std::optional<FindingRule> unsteady_cutaways;
@@ -340,7 +337,7 @@ struct TimelineContentMeasures {
     std::string printer;
     std::vector<TimelineVisibleShot> shots;
     std::vector<std::vector<float>> prints;
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. The cartons measured on the
+    // RT4 -- the cartons measured on the
     // timeline (MeasureTimelineCaptions), for a check given no file; a
     // delivered file, when given, is judged instead. `legibility_error`
     // says why they could not be measured.
@@ -352,7 +349,7 @@ struct TimelineContentMeasures {
     bool sentence_end_measured = false;
     std::string sentence_end_error;
     SentenceEndMeasure sentence_end;
-    // RT2 -- docs/roadmap/RETOURS-2026-12.md. The shot quality caches of the
+    // RT2 -- the shot quality caches of the
     // film's picture sources (ReadTimelineShotQuality): each loaded, or why
     // it is not.
     bool shot_quality_read = false;
@@ -375,7 +372,7 @@ bool PolicyReadsShots(const TimelinePolicy& policy);
 // of the film's last word (it reads the words too).
 bool PolicyReadsSentenceEnd(const TimelinePolicy& policy);
 
-// RT2 -- docs/roadmap/RETOURS-2026-12.md. Three checks on the cutaways --
+// RT2 -- three checks on the cutaways --
 // the shots played without their own sound (TimelineVisibleShot::linked
 // false) -- from a review of the first versions of a series of interviews:
 // cutaways too short to be read, cutaways that shake, films that open on

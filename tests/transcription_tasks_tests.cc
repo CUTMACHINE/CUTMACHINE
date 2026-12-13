@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. What the window's « Transcrire »
+// DC3 -- what the window's « Transcrire »
 // actions decide around their Whisper tasks (TranscriptionTasks.h): the
 // rushes a timeline transcription reads under mute and solo, a cached
 // transcript reused only for the exact request, an ended task's effect on

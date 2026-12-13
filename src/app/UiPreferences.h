@@ -51,7 +51,7 @@
 // machine-local safety policy, never project data.
 - (BOOL)requiresExplicitTimelineForAgentEdits;
 
-// G6 -- docs/roadmap/GRADE-2026-09.md. The Record monitor's comparison
+// G6 -- the Record monitor's comparison
 // (MonitorCompare.h): shown without the grade, split with the reference
 // still, and where. Machine-local, like the scopes.
 - (MonitorCompare)monitorCompare;
@@ -61,7 +61,7 @@
 - (nullable NSString*)referenceStillPath;
 - (void)setReferenceStillPath:(nullable NSString*)path;
 
-// DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md (case 64). Whether a fold
+// DEC42 (case 64) -- whether a fold
 // of the Inspector's grade sliders -- `group` "wheels" (« Curseurs par
 // canal ») or "curves" (« Curseurs (écart à la diagonale) ») -- was left
 // open. They opened folded at every launch. NO until it was opened once.
@@ -72,7 +72,7 @@
 - (nullable NSString*)videoOutputScreen;
 - (void)setVideoOutputScreen:(nullable NSString*)screen;
 
-// ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. The page the window shows,
+// ON1, ON2 -- the page the window shows,
 // and for each page the panels left open on it and the widths the hand gave
 // them. A page never visited answers its defaults (WorkspacePages.h); a
 // width never dragged answers zero.
@@ -85,7 +85,7 @@
 - (void)setPanelWidths:(const ui::workspace::PanelWidths&)widths
                forPage:(ui::workspace::Page)page;
 
-// ON3 -- docs/roadmap/ONGLETS-2026-10.md. Where the Agent's window was left,
+// ON3 -- where the Agent's window was left,
 // in screen coordinates (AgentWindow.h), none until it was first shown; and
 // whether it was left shown, NO the first time.
 - (std::optional<ui::agent_window::Rect>)agentWindowFrame;
@@ -93,7 +93,7 @@
 - (BOOL)agentWindowShown;
 - (void)setAgentWindowShown:(BOOL)shown;
 
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. The boxes
+// IE8, issue #384 -- the boxes
 // « Coller les attributs » was last accepted with, as ClipAttributeName
 // spells them, nil until it was first accepted (PasteAttributesForm.h then
 // checks every box but the speed); and whether it stretched the keys.
@@ -102,7 +102,7 @@
 - (BOOL)pasteStretchesKeyframes;
 - (void)setPasteStretchesKeyframes:(BOOL)stretch;
 
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. Where the Charte panel was left,
+// CH6 -- where the Charte panel was left,
 // in screen coordinates (CharterWindow.h, whose Rect is the Agent window's),
 // none until it was first shown. Not whether it was shown: a charter is set
 // now and then, and the panel opens on demand only (DEC63).

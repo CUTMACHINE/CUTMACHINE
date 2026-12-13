@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST1 -- docs/roadmap/STRUCTURE-2026-11.md. The window
+// STRUCTURE-2026-11 ST1 -- the window
 // test (cutmachine_ui_smoke_tests) and its play probe link the very objects
 // of the editor; they used to compile main.mm a second time under a macro,
 // so that what they ran was not what a person runs. What they observe of

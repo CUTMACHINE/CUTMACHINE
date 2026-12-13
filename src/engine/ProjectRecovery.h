@@ -31,7 +31,7 @@ struct ProjectRecoveryInfo {
     std::string project_path;
     std::string autosave_path;
     std::string error;
-    // FI11 -- docs/roadmap/FIABILITE-2026-10.md. The project file is missing
+    // FI11 -- the project file is missing
     // or does not read: the autosave is then the only state left, and
     // declining to recover must not discard it.
     bool primary_unreadable = false;

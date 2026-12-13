@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The media
+// STRUCTURE-2026-11 ST4 -- the media
 // browser: the bins' outline, the media list and icon grid as data sources
 // and delegates, their drags and drops, the selection, renaming, moving
 // into bins, and opening a media in the Source monitor or as a timeline.

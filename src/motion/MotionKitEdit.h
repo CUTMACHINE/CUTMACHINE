@@ -1,6 +1,6 @@
 #pragma once
 
-// CH1 -- docs/roadmap/CHARTE-2026-11.md. A charter (kits/<name>.json,
+// CH1 -- a charter (kits/<name>.json,
 // motion-kit.v1 or brand-kit.v1, MotionTemplates.h) could only be read: it
 // was written by hand, and nothing in the engine could write one back. The
 // panel, the agent and a person in a text editor now all edit the same

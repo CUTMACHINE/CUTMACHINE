@@ -635,7 +635,7 @@ int main() {
     }
 
     // BENCH-2026-09 -- gaps between cartons while a word is said.
-    // DEC18 -- docs/roadmap/BENCH-2026-09.md. A word the cartons were made
+    // DEC18 -- a word the cartons were made
     // from is never in a gap any more (generate_captions keeps every one
     // covered, caption_generation_tests), so the gaps name only the words
     // the check found outside the cartons: "carton_edge_on_cut" is gone.

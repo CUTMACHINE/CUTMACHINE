@@ -1,6 +1,6 @@
 #pragma once
 
-// GR8 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. AppKit-only. The hue curves
+// GR8 -- AppKit-only. The hue curves
 // of the Inspector: the six curves of the clip's color.hue_curves stage, one
 // at a time, over a graph whose x is the hue, the luma or the saturation.
 // Every position and every gesture is decided by GradeHueCurveModel.h

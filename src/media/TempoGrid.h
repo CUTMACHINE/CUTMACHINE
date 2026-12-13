@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// R7 -- docs/roadmap/REEL-2026-09.md. An editorial beat grid, derived from
+// R7 -- an editorial beat grid, derived from
 // the onsets DetectAudioBeats already cached.
 //
 // Why this is not BeatDetection.h's tempo. That estimate autocorrelates the

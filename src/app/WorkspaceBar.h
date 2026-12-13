@@ -1,6 +1,6 @@
 #pragma once
 
-// ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. The strip at the bottom of
+// ON1, ON2 -- the strip at the bottom of
 // the window: the status line on the left, the pages in the middle where
 // Resolve has them, and the panels a page can call on the right; at the
 // right edge, apart, the Agent's window, which belongs to no page (ON3). It

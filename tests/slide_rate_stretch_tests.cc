@@ -1,4 +1,4 @@
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. Slide and rate stretch, the two
+// FC3 -- slide and rate stretch, the two
 // timeline operations ported from FilmCraft (crates/edit/src/lib.rs, MIT OR
 // Apache-2.0, commit 09aaf9b).
 //
@@ -517,7 +517,7 @@ int main() {
               "a caption reads no source to stretch: " + message);
     });
 
-    // DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. The stretch of Resolve's
+    // DEC40 -- the stretch of Resolve's
     // Trim mode: it ripples.
     Test("DEC40: a rippled stretch moves what follows by the change", [] {
         Document document = Contiguous();

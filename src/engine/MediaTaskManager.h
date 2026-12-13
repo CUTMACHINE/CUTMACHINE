@@ -23,18 +23,18 @@ enum class MediaTaskKind {
     Transcription,
     ShotQuality,
     SpeechOnset,
-    // R8 -- docs/roadmap/REEL-2026-09.md. Its own kind rather than
+    // R8 -- its own kind rather than
     // ShotQuality's: the two decode the same rushes for different
     // questions, and the task bar names what it is waiting for.
     IsolatedFrames,
-    // AX2 -- docs/roadmap/AX-2026-09.md. MFA aligning words to the rushes.
+    // AX2 -- MFA aligning words to the rushes.
     WordAlignment,
     // PRD16 -- ROADMAP.md. FFmpeg encoding one file of an export: a timeline,
     // an entry of a batch, or a motion composition rendered alone.
     Export,
     // SYNCHRO-2026-10 SY1 -- two rushes' sound decoded and lined up.
     AudioOffset,
-    // PA3 -- docs/roadmap/PARITE-2026-11.md. A rush's sound read by the
+    // PA3 -- a rush's sound read by the
     // speaker embedding model: who speaks when.
     SpeakerDiarization,
     // FC6 -- FILMCRAFT-2026-10. A voice's rush decoded, its speech ranges
@@ -72,7 +72,7 @@ struct MediaTaskSnapshot {
 const char* MediaTaskKindName(MediaTaskKind kind);
 const char* MediaTaskStateName(MediaTaskState state);
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. On a series of 210 rushes 4K, a
+// RT3 -- on a series of 210 rushes 4K, a
 // picture analysis of every rush held the word alignment and the
 // transcription queued behind it, and was cancelled twice. Speech work --
 // a transcription, a word alignment, the speech onsets, the voices of a
@@ -96,6 +96,12 @@ public:
     // removes its partial file the moment it turns true. Lives as long as
     // the task.
     const std::atomic_bool* CancelFlag() const { return cancelled_.get(); }
+    // #423 -- the same task's context, whose progress is also told to
+    // `also`: what RunMediaTaskAndWait hands the work when its caller is
+    // watched (MediaTaskWatch). Same flag, so the task is still the one its
+    // manager knows (RunQueuedSpeechTasks).
+    MediaTaskContext AlsoTelling(
+        std::function<void(double, const std::string&)> also) const;
 
 private:
     friend class MediaTaskManager;
@@ -122,7 +128,7 @@ public:
                  Completion completion = {});
     bool Cancel(const Ulid& id);
 
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. Runs, on the calling thread
+    // RT3 -- runs, on the calling thread
     // and before returning, the speech tasks queued at this moment, in their
     // order, each to its end -- its completion included, as a worker runs
     // it. Called by a task's own work between two of its media, never
@@ -194,6 +200,12 @@ constexpr int kMediaTaskWaitLimitMilliseconds = 24 * 60 * 60 * 1000;
 // before the wait: the caller can then cancel that task, and only it, from
 // another thread (visual QA of 19 September 2026: a transcription the chat
 // started could not be stopped from the chat).
+//
+// #423 -- when the calling thread is watched (MediaTaskWatch), the task is
+// cancelled within a twentieth of a second once the watch's flag turns
+// true, and still waited for; the snapshot then reads Cancelled, without
+// an error, as after a cancellation from the task bar. Each progress the
+// work reports is told to the watch too.
 MediaTaskSnapshot RunMediaTaskAndWait(
     MediaTaskManager& manager, MediaTaskKind kind, std::string label,
     MediaTaskManager::Work work,
@@ -204,3 +216,41 @@ MediaTaskSnapshot RunMediaTaskAndWait(
 // the command waits on; the app passes one that waits on its own.
 using MediaTaskRunner = std::function<MediaTaskSnapshot(
     MediaTaskKind, std::string, MediaTaskManager::Work)>;
+
+// #423 -- what a thread waiting on media work follows besides that work:
+// a flag whose turning true cancels it, and where its progress is told as
+// well. The MCP server sets one around a tools/call whose client can
+// cancel it (ScopedMcpRequest, McpRequest.h): the export, transcription or
+// check a direct call waits on then stops with the client's cancellation,
+// and reports its progress to the client, wherever it runs -- on a manager
+// of the command's own or on the window's, where the task bar shows it.
+struct MediaTaskWatch {
+    const std::atomic_bool* cancel = nullptr;
+    // Called from the thread that runs the work.
+    std::function<void(double progress, const std::string& detail)> progress;
+};
+
+// The watch set for the calling thread; nullptr when none is. A thread
+// does not inherit it: the work waited on runs elsewhere, unwatched.
+const MediaTaskWatch* CurrentMediaTaskWatch();
+
+// Sets the calling thread's watch for its own lifetime.
+class ScopedMediaTaskWatch {
+public:
+    explicit ScopedMediaTaskWatch(MediaTaskWatch watch);
+    ~ScopedMediaTaskWatch();
+    ScopedMediaTaskWatch(const ScopedMediaTaskWatch&) = delete;
+    ScopedMediaTaskWatch& operator=(const ScopedMediaTaskWatch&) = delete;
+
+private:
+    MediaTaskWatch watch_;
+    const MediaTaskWatch* previous_;
+};
+
+// #423 -- where work runs that a caller was handed no runner for: `runner`
+// itself when there is one; with none, on a manager of its own that the
+// caller waits on, when the calling thread is watched, so that the watch
+// reaches the work (RunMediaTaskAndWait); empty otherwise, and the caller
+// runs the work in place, unfollowed, as it always did. Call it, and the
+// runner it returns, on the thread whose watch counts.
+MediaTaskRunner WatchedMediaTaskRunner(const MediaTaskRunner& runner);

@@ -1100,7 +1100,7 @@ bool ValidateEditedSourceRange(const std::string& operationName,
                                const ExactClipTimes& requested,
                                EditError& error, std::string& message,
                                const RationalTime& headAdvance = {0, 1}) {
-    // R3 -- docs/roadmap/REEL-2026-09.md. What an edit reads of its source
+    // R3 -- what an edit reads of its source
     // is the requested duration times the clip's speed (ClipSpeed.h), so
     // the bound every trim, ripple and roll checks is that one. Criterion 4
     // -- on a ramp it is the integral over the frames the edited clip
@@ -1209,7 +1209,7 @@ bool ApplyTrim(Document& candidate, TrimClipOperation& operation,
         clip->duration = operation.exact_clip_result->duration;
         clip->timeline_in = operation.exact_clip_result->timeline_in;
     }
-    // R2 -- docs/roadmap/REEL-2026-09.md. A trim_clip only ever moves
+    // R2 -- a trim_clip only ever moves
     // timeline_in by moving the head, so the difference IS the head's
     // advance; a tail trim leaves it at zero and the keys alone.
     ShiftClipAnimationHead(*clip, clip->timeline_in.sub(before.timeline_in));
@@ -2251,7 +2251,7 @@ bool RestoreTrackSnapshots(Document& candidate,
     return ValidateResult(candidate, error, message);
 }
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. See SlideEditOperation. The
+// FC3 -- see SlideEditOperation. The
 // neighbours' edits are the two halves of a roll each (the left one's tail,
 // the right one's head), so they are checked by the same functions roll
 // checks them with, and a transition on either cut is left to
@@ -2411,7 +2411,7 @@ bool ApplySlideEdit(Document& candidate, SlideEditOperation& operation,
     return true;
 }
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. The speed that makes `span` of
+// FC3 -- the speed that makes `span` of
 // source last `duration` of timeline, exactly and reduced, or false when
 // that fraction has no ClipSpeedIsValid spelling.
 bool StretchedSpeed(const RationalTime& span, const RationalTime& duration,
@@ -2439,7 +2439,7 @@ bool StretchedSpeed(const RationalTime& span, const RationalTime& duration,
     return true;
 }
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. See RateStretchOperation.
+// FC3 -- see RateStretchOperation.
 bool ApplyRateStretch(Document& candidate, RateStretchOperation& operation,
                       Operation& inverse, EditError& error,
                       std::string& message) {
@@ -3208,7 +3208,7 @@ bool ApplySetColorManagement(Document& candidate,
     return ValidateResult(candidate, error, message);
 }
 
-// R6 -- docs/roadmap/REEL-2026-09.md. Nothing here decides whether the
+// R6 -- nothing here decides whether the
 // declared space makes sense: Document::Validate does, through
 // ResolveLookLutStage, so a LUT laid down by an operation, read from a file
 // or replayed from a journal all meet the same rule.
@@ -3403,7 +3403,7 @@ bool ApplySetMediaWhiteBalance(Document& candidate,
     return ValidateResult(candidate, error, message);
 }
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. A media's described shots, whole.
+// PLANS-2026-10 PL1 -- a media's described shots, whole.
 bool ApplySetMediaShots(Document& candidate, SetMediaShotsOperation& operation,
                         Operation& inverse, EditError& error,
                         std::string& message) {
@@ -3453,7 +3453,7 @@ bool ApplySetMediaColorInput(Document& candidate,
     return ValidateResult(candidate, error, message);
 }
 
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. Document::Validate says what a
+// GN3 -- Document::Validate says what a
 // provenance must name; this only swaps it.
 bool ApplySetMediaGeneration(Document& candidate,
                              SetMediaGenerationOperation& operation,
@@ -3471,7 +3471,7 @@ bool ApplySetMediaGeneration(Document& candidate,
     return ValidateResult(candidate, error, message);
 }
 
-// DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. The source an ingest
+// DEC32 (PRD7) -- the source an ingest
 // mounts a library entry as: the one a remove can take back exactly.
 DocumentSource IngestedSourceOf(const LibraryMedia& media) {
     return {media.id, media.path, media.rate, media.duration};
@@ -4233,11 +4233,8 @@ bool ApplySetClipOpacity(Document& candidate,
     return true;
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A clip's blur. The range, the
-// track and the framing it may sit with are Document::Validate's, checked
-// once for every way a clip gets there; what is refused here is said in
-// the terms of this operation.
-// PA8 -- docs/roadmap/PARITE-2026-11.md.
+// PA8 -- a clip's mask, on a video clip of a media only: a motion clip
+// draws its own shapes.
 bool ApplySetClipMask(Document& candidate, SetClipMaskOperation& operation,
                       Operation& inverse, EditError& error,
                       std::string& message) {
@@ -4281,6 +4278,9 @@ bool ApplySetClipMask(Document& candidate, SetClipMaskOperation& operation,
     return true;
 }
 
+// EF3 -- a clip's blur. The range, the track and the framing it may sit with
+// are Document::Validate's, checked once for every way a clip gets there;
+// what is refused here is said in the terms of this operation.
 bool ApplySetClipBlur(Document& candidate, SetClipBlurOperation& operation,
                       Operation& inverse, EditError& error,
                       std::string& message) {
@@ -4326,7 +4326,7 @@ bool ApplySetClipBlur(Document& candidate, SetClipBlurOperation& operation,
     return true;
 }
 
-// R3 -- docs/roadmap/REEL-2026-09.md. One speed for the whole link group,
+// R3 -- one speed for the whole link group,
 // or none: criterion 2 of the ticket forbids a picture and a sound that
 // drift apart with nothing saying so, and a group whose members carried
 // different speeds would be exactly that. The source range and the
@@ -4467,7 +4467,7 @@ bool ApplySetClipSpeed(Document& candidate, SetClipSpeedOperation& operation,
     return true;
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. One framing, one clip, any number of
+// R1 -- one framing, one clip, any number of
 // clips at once: the vertical declination of a whole film is one reversible
 // step rather than thirty. The rectangle it implies is never computed here
 // -- ClipFraming.h owns that, once, for every surface -- but the framing is
@@ -4543,7 +4543,7 @@ bool ApplySetClipFraming(Document& candidate,
     return true;
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. The whole animation of a clip, in one
+// R2 -- the whole animation of a clip, in one
 // reversible step, on one clip or on several. The inverse carries each
 // clip's previous animation, so adding a key, moving one and deleting one
 // all undo byte for byte -- including deleting the last one, which is an
@@ -4779,7 +4779,7 @@ bool ApplySplit(Document& candidate, SplitClipOperation& operation,
     right.source_in = ClipSourceTimeAt(original, leftDuration);
     right.duration = original.duration.sub(leftDuration);
     right.timeline_in = operation.timeline_position;
-    // R2 -- docs/roadmap/REEL-2026-09.md. The left piece keeps every key as
+    // R2 -- the left piece keeps every key as
     // it is, the right piece keeps every key shifted by the cut's offset:
     // sampled at the same timeline frame, the two pieces give exactly what
     // the uncut clip gave there. Keys that now sit outside a piece are kept
@@ -5284,7 +5284,7 @@ bool ApplyRemoveWords(Document& candidate, RemoveWordsOperation& operation,
              "RemoveWords requires at least one range", error, message);
         return false;
     }
-    // R3 -- docs/roadmap/REEL-2026-09.md, criterion 3. A word cut is given
+    // R3, criterion 3 -- a word cut is given
     // in source time and rebuilds the clip as a run of fragments, each of
     // which would have to keep the speed's phase inside the source frame it
     // opens on. Refused by name rather than cut a frame away from the word.
@@ -5983,7 +5983,7 @@ const char* EditErrorName(EditError error) {
     return "InvalidOperation";
 }
 
-// PA4 -- docs/roadmap/PARITE-2026-11.md. A carton's words are timed on its
+// PA4 -- a carton's words are timed on its
 // own clock, `timeline_in - source_in` (DocumentClip::caption_word_times).
 // A cut advances the right half's source_in, so the clock holds. A head
 // trim, a roll and a slide move a carton's start and leave its source_in
@@ -6106,7 +6106,6 @@ bool ApplyOperation(Document& document, Operation& operation,
                     return ApplySlipEdit(candidate, value, generatedInverse,
                                          error, message);
                 } else if constexpr (std::is_same_v<T, SlideEditOperation>) {
-                    // FC3 -- docs/roadmap/FILMCRAFT-2026-10.md.
                     return ApplySlideEdit(candidate, value, generatedInverse,
                                           error, message);
                 } else if constexpr (std::is_same_v<T, RateStretchOperation>) {

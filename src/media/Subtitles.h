@@ -48,7 +48,7 @@ bool SaveSrt(const Document& document, const std::string& path,
 bool WriteSrt(const std::vector<SubtitleCue>& cues, const std::string& path,
               std::string& error, size_t* roundedTimestamps = nullptr);
 
-// PA16 -- docs/roadmap/PARITE-2026-11.md. What WriteSrt writes, as text:
+// PA16 -- what WriteSrt writes, as text:
 // the Resolve send carries the cartons inside its descriptor rather than
 // beside it. Same refusals, same rounding.
 bool FormatSrt(const std::vector<SubtitleCue>& cues, std::string& text,
@@ -59,7 +59,7 @@ bool FormatSrt(const std::vector<SubtitleCue>& cues, std::string& text,
 std::vector<SubtitleCue> CaptionTrackCues(const Document& document,
                                           const DocumentTrack& track);
 
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC7 -- adapted from FilmCraft
 // crates/captions/src/vtt.rs (MIT OR Apache-2.0, commit 09aaf9b). WebVTT
 // beside SubRip: the same cues, the same millisecond and the same one
 // rounding (SrtMilliseconds), counted in `roundedTimestamps` exactly as
@@ -109,7 +109,7 @@ struct SubtitleSegmentationLimits {
     // words never exceeds it: a carton is one line.
     std::function<int64_t(size_t begin, size_t end)> width;
     int64_t maximum_width = 0;
-    // RM3 -- docs/roadmap/REGLES-2026-10.md. When given, one cost per
+    // RM3 -- when given, one cost per
     // junction (words.size() - 1 of them): ending a cue after word i costs
     // (*boundary_costs)[i] in place of SubtitleRuleBoundaryCost. A learned
     // score changes the preferences this way and nothing else: the limits
@@ -121,7 +121,7 @@ struct SubtitleSegmentationLimits {
         cue_cost;
 };
 
-// RM3 -- docs/roadmap/REGLES-2026-10.md. The hand-written cost of ending a
+// RM3 -- the hand-written cost of ending a
 // cue between `left` and `right`, `gap` apart: what SegmentSubtitleWords
 // minimises when no boundary_costs are given, and the base a learned score
 // corrects (CaptionBreakModel.h).
@@ -169,7 +169,7 @@ bool SegmentSubtitleWords(const std::vector<SubtitleWord>& words,
                           std::vector<std::pair<size_t, size_t>>* ranges,
                           std::string& error);
 
-// RM3 -- docs/roadmap/REGLES-2026-10.md. Cartons whose grouping the caller
+// RM3 -- cartons whose grouping the caller
 // chose -- an agent reading the words, as the author preferred blind on 29 of
 // 35 passages of the PRJA series -- set on the same words with the
 // segmentation's own times. `cartons` are texts whose words, in order, must
@@ -189,7 +189,7 @@ bool GroupSubtitleWords(const std::vector<SubtitleWord>& words,
 // pace counts them.
 size_t SubtitleCharacterCount(const std::string& text);
 
-// RM2 -- docs/roadmap/REGLES-2026-10.md. A word that closes a sentence as
+// RM2 -- a word that closes a sentence as
 // the segmentation reads it -- a full stop, a question or an exclamation
 // mark -- and so a hard boundary no cue crosses.
 bool SubtitleEndsSentence(const std::string& text);

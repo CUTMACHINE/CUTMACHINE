@@ -1,4 +1,4 @@
-// RM3 -- docs/roadmap/REGLES-2026-10.md. The learned carton boundary.
+// RM3 -- the learned carton boundary.
 
 #include "CaptionBreakModel.h"
 #include "Subtitles.h"

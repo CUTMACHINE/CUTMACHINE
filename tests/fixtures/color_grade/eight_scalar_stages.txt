@@ -1,4 +1,4 @@
-# PRD12 -- docs/roadmap/PRODUIT-2026-10.md. The cube of the eight scalar
+# PRD12 -- the cube of the eight scalar
 # stages of tests/color_effects_tests.cc on every eighth lattice point:
 # red, green and blue indices, then the cube's line there. Compared within
 # 1e-5, since the last bits are the compiler's and the system's. Written by

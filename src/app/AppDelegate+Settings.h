@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The settings
+// STRUCTURE-2026-11 ST4 -- the settings
 // a person reaches from the window: the AI engine, the Whisper model and
 // the hesitations' weights, the setup diagnostic, the sequence and its
 // colour management. SetupCheck.h and SetupNotice.h decide what is said.

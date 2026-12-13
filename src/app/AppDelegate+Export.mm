@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Delivery from
+// STRUCTURE-2026-11 ST4 -- delivery from
 // the window: the final export and its presets, its progress sheet and its
 // errors, the portable collect, the subtitles file, and the send to
 // Resolve. Export.h, ResolveSend.h and Subtitles.h do the work; these
@@ -19,7 +19,7 @@
     [alert beginSheetModalForWindow:self.window completionHandler:nil];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The settings on the window's
+// PRD26 -- the settings on the window's
 // form panel, the destination in the save panel, the render under a
 // progress panel: three sheets on the window, one after the other. The
 // window stays blocked while the export runs, as under the alert it
@@ -109,7 +109,7 @@
                 }];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The export's progress, a panel
+// PRD26 -- the export's progress, a panel
 // with its « Annuler »: the bar is its form. Its title says the codec the
 // preset gives (PRD16). Built apart, so the window test reads it.
 - (CMFormPanel*)exportProgressPanel:(BOOL)h264 {
@@ -343,7 +343,7 @@
                  if (!chosen) return;
                  NSString* source = [self.documentPath copy];
                  NSString* destination = [chosen.path copy];
-                 // PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. A progress
+                 // PRD26 -- a progress
                  // panel in place of an alert (-collectProgressPanel).
                  CMFormPanel* progress = [self collectProgressPanel];
                  [(NSProgressIndicator*)progress.form startAnimation:nil];
@@ -416,7 +416,7 @@
     self.infoLabel.stringValue = @"Sous-titres SRT exportés";
 }
 
-// PA16 -- docs/roadmap/PARITE-2026-11.md. « Fichier ▸ Envoyer dans
+// PA16 -- « Fichier ▸ Envoyer dans
 // Resolve » : send_to_resolve, the same engine call (ResolveSend.h), on the
 // timeline on screen, into the project open in Resolve. Off the main thread:
 // the bridge drives Resolve for a few seconds, and the window keeps

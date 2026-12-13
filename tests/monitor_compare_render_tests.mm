@@ -1,4 +1,4 @@
-// G6 -- docs/roadmap/GRADE-2026-09.md. The reference still, the whole loop
+// G6 -- the reference still, the whole loop
 // through the monitor's own passes: Record is grabbed
 // (Renderer::RenderFramesToPixels, as main.mm grabs it), the picture then
 // changes, and the split shows on its left what Record showed and on its

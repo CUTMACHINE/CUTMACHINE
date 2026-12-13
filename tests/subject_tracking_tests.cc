@@ -1,4 +1,4 @@
-// CA1, CA2 -- docs/roadmap/CADRAGE-2026-10.md. The operator's rule, on
+// CA1, CA2 -- the operator's rule, on
 // synthetic trajectories: a dead zone that holds the frame, moves bounded in
 // speed and acceleration that do not overshoot, gaps bridged or held, one
 // subject followed among several faces, the frame never uncovered -- and the

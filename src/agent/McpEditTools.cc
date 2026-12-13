@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // the edits of clips on a timeline: insertion and overwrite, removal, trims,
 // moves, splits, the edits of linked clips, paste, and multicam groups. Moved
 // out of McpTools.cc as they were; what they share with the other files of the
@@ -66,7 +66,7 @@ bool DispatchInsertClip(McpBackend& backend, const IdResolver& resolver,
         !ReadIdArray(args, "sync_track_ids", "insert_clip", resolver,
                      op.sync_track_ids, message))
         return Fail(errorName, message, message);
-    // R4 -- docs/roadmap/REEL-2026-09.md. A clip laid at a speed; 0/1 holds
+    // R4 -- a clip laid at a speed; 0/1 holds
     // the frame source_in falls in, from that frame's start (a held frame is
     // a whole frame, and Document::Validate keeps a non-unit speed on one).
     if (const Value* speed = args.Find("speed")) {
@@ -1109,7 +1109,7 @@ bool DispatchRollEdit(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. `linked_clip_ids` follows
+// DEC40 -- `linked_clip_ids` follows
 // slide_edit's convention (QC-2026-09 B5): absent, each named clip brings
 // its partner on every other track (SlipClipsWithLinkedPartners), so a slip
 // keeps picture and sound in sync; present, even [], it is the caller's
@@ -1153,7 +1153,7 @@ bool DispatchSlipEdit(McpBackend& backend, const IdResolver& resolver,
     return backend.ApplyOperation(op, resultJson, errorName, message);
 }
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. The clips named and one exact
+// FC3 -- the clips named and one exact
 // delta. `linked_clip_ids` follows ripple_trim's convention (QC-2026-09 B5):
 // absent, each named clip brings its partner on every other track
 // (LinkedEdgePartnerIds), so a slide keeps picture and sound together;
@@ -1201,7 +1201,7 @@ bool DispatchSlideEdit(McpBackend& backend, const IdResolver& resolver,
 // FC3 -- the new duration, not a delta: "make this shot last three
 // seconds" is what a stretch is asked for, and the speed follows from it.
 //
-// DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. `ripple: true` is the stretch
+// DEC40 -- `ripple: true` is the stretch
 // of Resolve's Trim mode (RateStretchOperation::ripple). Its sync tracks,
 // absent, are the editing default ripple_trim takes (AGENT-2026-09 A34):
 // every sync-locked track that holds no member of the group; a track whose
@@ -2005,7 +2005,7 @@ void RegisterEditTools(const McpToolAdder& add) {
             .Build("slip_edit arguments"),
         DispatchSlipEdit);
 
-    // FC3 -- docs/roadmap/FILMCRAFT-2026-10.md.
+    // FC3 -- a clip slid between its two neighbours.
     add("slide_edit",
         "Move one clip (or several linked clips) by delta between the two "
         "clips that touch it on its track: it keeps its source range and "

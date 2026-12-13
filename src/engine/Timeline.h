@@ -45,7 +45,7 @@ public:
     // exactly as Export.cc does.
     std::vector<ResolvedLayer> ResolveTrackLayers(const Ulid& trackId,
                                                   RationalTime position) const;
-    // R5 -- docs/roadmap/REEL-2026-09.md. The flat colour a "dip_to_color"
+    // R5 -- the flat colour a "dip_to_color"
     // of this track lays over the layers above at this instant, and how
     // much of it. Absent when none does. The layers themselves are
     // untouched: a colour dip moves no clip and reads no handle, so the

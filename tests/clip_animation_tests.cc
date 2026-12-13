@@ -1,4 +1,4 @@
-// R2 -- docs/roadmap/REEL-2026-09.md. What an animated clip parameter is
+// R2 -- what an animated clip parameter is
 // worth at a frame, and what its keys become when the clip is moved,
 // trimmed or cut in two.
 //
@@ -314,7 +314,7 @@ int main() {
               "the fields themselves, untouched: " + error);
     });
 
-    // R2c -- docs/roadmap/REEL-2026-09.md. The first click on the
+    // R2c -- the first click on the
     // Inspector's diamond poses one key: it holds its value on every frame.
     Test("a single key is valid and holds its value over the clip", [] {
         DocumentClip clip = ZoomClip();

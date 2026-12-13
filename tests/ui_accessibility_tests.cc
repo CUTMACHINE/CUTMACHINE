@@ -1,4 +1,4 @@
-// PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. What VoiceOver reads of the
+// PRD27 -- what VoiceOver reads of the
 // Metal views (UiAccessibility.h): their names, and the timeline's value --
 // the playhead's timecode as the label under the timeline shows it, and the
 // selected shots by the names the timeline draws on them.

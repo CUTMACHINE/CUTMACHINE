@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // the project and its timelines: the archive, procedures, creation, opening,
 // ingest, describe, timeline management and the editor window.
 // Moved out of McpTools.cc as they were; what they share with the other files
@@ -46,7 +46,7 @@ bool ReadMediaRate(const Value& args, const std::string& key,
 // rushes: the project and its library exist in the engine and the CLI
 // (`--create-project`, `--ingest`), and a server started without a project
 // could not reach either.
-// PRD2 -- docs/roadmap/PRODUIT-2026-10.md. The answer that starts a session
+// PRD2 -- the answer that starts a session
 // on a project also says what this machine's FFmpeg cannot do, when there
 // is something to say: no binary, or one that lacks a filter or an encoder
 // the engine uses. Carried by these two answers rather than by a tool of
@@ -283,7 +283,7 @@ bool DispatchImportArchive(McpBackend& backend, const IdResolver&,
                                         message);
 }
 
-// DB4 -- docs/roadmap/DONNEES-2026-10.md. Needs no open project and leaves
+// DB4 -- needs no open project and leaves
 // the one open alone: the capture becomes a package of its own.
 bool DispatchRestoreArchive(McpBackend& backend, const IdResolver&,
                             const Value& args, std::string& resultJson,
@@ -313,7 +313,7 @@ bool DispatchRestoreArchive(McpBackend& backend, const IdResolver&,
                                          message);
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The day's copy of the local
+// DEC44 -- the day's copy of the local
 // archive, written now into the configured folder. No project: the copy is
 // of the archive, and the folder is a machine setting, never an argument.
 bool DispatchBackupArchive(McpBackend&, const IdResolver&, const Value& args,
@@ -456,7 +456,7 @@ bool DispatchDescribe(McpBackend& backend, const IdResolver&, const Value& args,
     return true;
 }
 
-// AX5 -- docs/roadmap/AX-2026-09.md. "Ce plan-là", "ici": what the editor
+// AX5 -- "Ce plan-là", "ici": what the editor
 // points at in the app, resolved against the timeline on screen, so an agent
 // asked about "this clip" needs no arithmetic to find it (principle 7). The
 // frames are those of the sequence and, under the playhead, of each source.
@@ -530,7 +530,7 @@ bool DispatchGetEditorView(McpBackend& backend, const IdResolver&,
     }
     root.Set("under_playhead", std::move(under));
     root.Set("selected", std::move(selected));
-    // D5, D6 -- docs/roadmap/DIALOGUE-2026-10.md. The markers the playhead
+    // D5, D6 -- the markers the playhead
     // stands on or inside of: "ce passage" is the span around the playhead,
     // named with where it starts and how long it is, in sequence frames.
     const int64_t playheadFrame = view.playhead.to_frames(rate.num, rate.den);
@@ -550,7 +550,7 @@ bool DispatchGetEditorView(McpBackend& backend, const IdResolver&,
         marked.Push(std::move(item));
     }
     root.Set("markers_under_playhead", std::move(marked));
-    // D5 -- docs/roadmap/DIALOGUE-2026-10.md. "Entre l'entrée et la sortie":
+    // D5 -- "Entre l'entrée et la sortie":
     // the range the editor marked, as delete_timeline_range reads it (Out
     // excluded), each mark exact and as a sequence frame. `valid` says the
     // two are set and in order, which is when the window acts on them.
@@ -627,7 +627,7 @@ bool DispatchSetVideoOutput(McpBackend& backend, const IdResolver&,
     return WriteVideoOutput(backend, screen, resultJson, errorName, message);
 }
 
-// VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. What get_editor_view names,
+// VQA5 -- what get_editor_view names,
 // as the editor sees it. An agent session has no screen-recording
 // permission, so the app draws its own window off screen, Metal surfaces
 // included (WindowCapture.h): covered, behind another app or on another
@@ -928,7 +928,7 @@ bool DispatchCloneTimeline(McpBackend& backend, const IdResolver&,
     return true;
 }
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md, DEC41. The person's choice
+// MOTIF6, DEC41 -- the person's choice
 // between timelines, written into the project's journal with the timeline
 // kept, the ones it was chosen among and, on the entry, why. The motif and
 // its author are required before this runs (McpToolRegistry::Call): a
@@ -1582,7 +1582,7 @@ void RegisterProjectTools(const McpToolAdder& add) {
             .Build("clone_timeline arguments"),
         DispatchCloneTimeline);
 
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md, DEC41.
+    // MOTIF6, DEC41 -- a choice between timelines, written to the journal.
     add("choose_timeline_variant",
         "Record a choice between timelines (variants, clones, declensions) in "
         "the project's journal: the one kept, the ones it was chosen among, "

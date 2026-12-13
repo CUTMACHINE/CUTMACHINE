@@ -1,6 +1,6 @@
 #pragma once
 
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. The window's
+// IE8, issue #384 -- the window's
 // « Coller les attributs » (Paste Attributes) dialog as policy: its boxes,
 // grouped as Resolve groups them, their titles, which ones it checks when it
 // opens, what it remembers once accepted, where each row sits, and the line

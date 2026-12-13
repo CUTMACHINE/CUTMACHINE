@@ -22,16 +22,16 @@
 // away. The first three are what SegmentSubtitleWords already optimises; the
 // width and the cuts are added here.
 //
-// Width is measured by the renderer that delivers the file (LG2,
-// docs/roadmap/LEGENDES-2026-10.md: Core Text through CaptionRenderer.h, no
-// longer FFmpeg's drawtext), with the style's font, size and outline.
+// Width is measured by the renderer that delivers the file (LG2: Core Text
+// through CaptionRenderer.h, no longer FFmpeg's drawtext), with the style's
+// font, size and outline.
 // Candidate cartons are estimated from measured words during segmentation;
 // the cartons kept are measured again whole, and that is the width
 // published.
 
 struct CaptionBreakModel;
 
-// DEC4 -- docs/roadmap/REGLES-2026-10.md. A burned-in carton aims at one line
+// DEC4 -- a burned-in carton aims at one line
 // of about 20 characters, the style the deliveries measure: a median of 13 to
 // 21 characters per carton in the 31 one-line French files of September, 16
 // in the author's own Resolve tracks. The former default, 42 characters on 60 %
@@ -62,7 +62,7 @@ struct CaptionGenerationSettings {
     // A carton edge closer than this to a visible picture cut moves onto it,
     // unless the move would uncover one of the carton's words (DEC18).
     int64_t snap_frames = 12;
-    // RM3 -- docs/roadmap/REGLES-2026-10.md. When given, where a carton ends
+    // RM3 -- when given, where a carton ends
     // is ranked by this learned model inside the rule's bounds; when null,
     // by the rule alone (CaptionBreakModel.h).
     const CaptionBreakModel* break_model = nullptr;
@@ -88,7 +88,7 @@ struct GeneratedCarton {
     int64_t end_cut_distance = -1;
     bool start_snapped = false;
     bool end_snapped = false;
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. When each word of `text`
+    // PA4 -- when each word of `text`
     // starts, counted from `timeline_in`, in lowest terms
     // (DocumentClip::caption_word_times). Empty when the text does not
     // count as many words as the montage gave it -- a carton the caller
@@ -100,12 +100,13 @@ struct GeneratedCarton {
 // for it. "system" was the system font in Record and fontconfig's "Sans" in
 // the file -- Verdana on the Mac of the agentic QA of 23 September 2026, and
 // whatever else fontconfig picks on another machine, so the delivered font
-// depended on who exported. It is Helvetica Neue on both sides: installed on
-// every Mac, one regular face (the system font is a variable font whose
-// instance fontconfig chooses unpredictably).
+// depended on who exported. It was then Helvetica Neue on both sides, which
+// every Mac has. TEXTE-2026-12 TX7 (DEC74) -- it is Inter
+// (kCaptionFallbackFamily), which the engine carries, so that a film draws
+// its captions the same on the Mac and under Linux.
 std::string CaptionFontName(const CaptionStyle& style);
 
-// LG1 -- docs/roadmap/LEGENDES-2026-10.md. A caption colour read as the
+// LG1 -- a caption colour read as the
 // export has always read it, FFmpeg's colour syntax ("#rrggbb", "white", an
 // "@0.6" alpha): straight RGBA. False when it is not one.
 bool ParseCaptionColor(const std::string& text, std::array<uint8_t, 4>& rgba);
@@ -164,7 +165,7 @@ AddTrackOperation BuildCaptionTrackEdit(
 std::string SerializeGeneratedCartons(
     const std::vector<GeneratedCarton>& cartons);
 
-// PA5 -- docs/roadmap/PARITE-2026-11.md. A caption track in another
+// PA5 -- a caption track in another
 // language. Translating is a model's work and timing is not: the caller
 // gives one text per carton of an existing caption track, and the engine
 // lays them on a new track at the same times and in the same styles, in one
@@ -231,7 +232,7 @@ std::string SerializeTranslatedCartons(
 // picture where there is not -- as a WCAG contrast ratio. On the ITW-2026-09
 // interview, white cartons over a white shirt measured a median 2.1 to 2.8:1.
 //
-// PA4 -- docs/roadmap/PARITE-2026-11.md. A carton whose words are timed is
+// PA4 -- a carton whose words are timed is
 // read where every word is on screen: under "reveal", from the frame its
 // last word starts on (the middle, if later), since around a word not yet
 // drawn the ring is the bare picture, never the outline the word brings.
@@ -258,7 +259,7 @@ bool CheckCaptionLegibility(const Document& document,
                             std::vector<CaptionLegibility>& results,
                             std::string& error);
 
-// RT4 -- docs/roadmap/RETOURS-2026-12.md. The same measure on the timeline,
+// RT4 -- the same measure on the timeline,
 // before any export. In a series each agent hands its timeline over and the
 // coordinator exports every film at the end: on eight interviews no agent
 // could run the check above, though each had rewritten cartons by hand.

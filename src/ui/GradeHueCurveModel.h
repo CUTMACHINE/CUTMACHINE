@@ -1,6 +1,6 @@
 #pragma once
 
-// GR8 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The hue curves of the
+// GR8 -- the hue curves of the
 // Inspector, as policy: the points a curve shows, the one under the pointer,
 // and the stack a gesture gives. Portable, no framework:
 // GradeHueCurveView.mm draws what this says and turns mouse events into

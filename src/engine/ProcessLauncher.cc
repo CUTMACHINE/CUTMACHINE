@@ -155,7 +155,7 @@ Result Run(const Request& request) {
             posix_spawn_file_actions_addclose(&actions, descriptor);
         }
     }
-    // FI9 -- docs/roadmap/FIABILITE-2026-10.md. A wrapper may start the real
+    // FI9 -- a wrapper may start the real
     // encoder as its child. Killing only the wrapper leaves that encoder
     // running, holding the output pipes open. A dispatch worker's signal
     // mask must not make either process deaf to the cancellation.

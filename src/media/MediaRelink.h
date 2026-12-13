@@ -1,6 +1,6 @@
 #pragma once
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. What relinking a rush takes
+// DC3 -- what relinking a rush takes
 // besides the operation that records it (RelinkProjectMediaOperation):
 // reading the file picked, finding the files of a whole folder, and the
 // caches the old file leaves behind. It was written inside the window's two
@@ -17,7 +17,7 @@
 
 class MediaTaskContext;
 
-// LIEN1, COLOR-T -- docs/roadmap/IMPORT-2026-10.md. Reads `file` (absolute,
+// LIEN1, COLOR-T -- reads `file` (absolute,
 // links resolved) as the new file of the rush `mediaId`. What the file says
 // about itself comes from the probe; the entry keeps its ULID, stores
 // `storedPath` (StoredMediaPath of the file as it was picked, links kept)

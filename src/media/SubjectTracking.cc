@@ -1,4 +1,4 @@
-// CA1, CA2 -- docs/roadmap/CADRAGE-2026-10.md. See SubjectTracking.h for the
+// CA1, CA2 -- see SubjectTracking.h for the
 // rule; this file is its arithmetic, and the bridge to R1 and R2's
 // operations. No AppKit, no FFmpeg, no finder.
 

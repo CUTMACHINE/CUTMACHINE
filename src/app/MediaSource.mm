@@ -181,7 +181,7 @@ bool MediaSource::Open(const std::string& path, int threadCount,
     // Required for software decoding performance. These must be set before
     // open2.
     //
-    // PERF10 -- docs/roadmap/PERF-2026-09.md. An intra-only stream decodes
+    // PERF10 -- an intra-only stream decodes
     // each picture on its own, so slice threading parallelises it inside a
     // single context. Frame threading gives every thread its own context and
     // pictures in flight: on a 4K XAVC-I rush (H.264 High 4:2:2 Intra, 10
@@ -224,7 +224,7 @@ bool MediaSource::Open(const std::string& path, int threadCount,
         return false;
     }
 
-    // VF2 -- docs/roadmap/VFR-2026-11.md. The rate ingest stored, chosen by
+    // VF2 -- the rate ingest stored, chosen by
     // the same function (SourceGrid.h), so that the media passes its own
     // reopen check (DecodeWorkerMatchesSource): the average, except for a
     // variable-rate stream counted on its nominal grid.
@@ -306,7 +306,7 @@ bool MediaSource::DecodeFrame(int64_t frameIndex, const AVFrame*& outFrame,
 
     frameIndex = std::clamp<int64_t>(
         frameIndex, 0, std::max<int64_t>(0, impl_->frameCount - 1));
-    // VF3 -- docs/roadmap/VFR-2026-11.md. The first picture that falls on
+    // VF3 -- the first picture that falls on
     // grid frame `frameIndex` or after it, by the rounding FrameIndexForPts
     // names pictures with during playback and the export's `fps` resamples
     // with (SourceGrid.h): the picture nearest the frame's time. Waiting for

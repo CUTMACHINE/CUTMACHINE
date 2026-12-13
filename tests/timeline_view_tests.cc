@@ -2811,7 +2811,7 @@ int main() {
     });
 
     Test("markers are drawn and hit from one geometry", [] {
-        // D2 -- docs/roadmap/DIALOGUE-2026-10.md.
+        // D2 -- the markers in the window.
         Document document = Fixture();
         const DocumentMarker first{
             "01KT0000000000000000000010", "euh", {20, 10}, "#f5c542", "note"};
@@ -2886,7 +2886,7 @@ int main() {
     });
 
     Test("a marker with a duration is a span on the ruler", [] {
-        // D6 -- docs/roadmap/DIALOGUE-2026-10.md.
+        // D6 -- a marker with a duration.
         Document document = Fixture();
         const DocumentMarker span{"01KT0000000000000000000010",
                                   "ce passage",
@@ -3198,7 +3198,7 @@ int main() {
               "other categories keep the default, or what they are given");
     });
 
-    // FC1 -- docs/roadmap/FILMCRAFT-2026-10.md. At 50 points a second the
+    // FC1 -- at 50 points a second the
     // tail of V1's first clip sits at x = 200 (3 s). Dragged to x = 231 it
     // asks for 3.6 s; a target at 3.7 s is 5 points away, within the snap
     // distance, and V1's own next cut (4 s) is 20 points away.
@@ -3389,7 +3389,7 @@ int main() {
             "a marker wins over the In point");
     });
 
-    // FC2 -- docs/roadmap/FILMCRAFT-2026-10.md. The fixture at 100 points a
+    // FC2 -- the fixture at 100 points a
     // second, behind 50 points of headers: V1 holds [1 s, 3 s) at x 150 to
     // 350 and [4 s, 5 s) at x 450 to 550, in the row from y 59 to 99. The
     // timeline is 700 by 300 points: the zoom strip starts at y 286.

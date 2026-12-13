@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-// R8 -- docs/roadmap/REEL-2026-09.md. Finds the single frames a shot holds
+// R8 -- finds the single frames a shot holds
 // that its neighbours do not: a studio flash, a black frame, a corrupted
 // one.
 //

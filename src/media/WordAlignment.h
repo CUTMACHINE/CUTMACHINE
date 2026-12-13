@@ -32,7 +32,7 @@ struct ForcedAlignedWord {
     std::string text;
     int64_t frame_start = 0;
     int64_t frame_end = 0;
-    // MS2 -- docs/roadmap/MESURE-2026-11.md. The aligner's own floored
+    // MS2 -- the aligner's own floored
     // start, `aligned_frame_start` in the cache when the frame policy moved
     // `frame_start` later (scripts/mfa_align.py, `quantize`); `frame_start`
     // otherwise. Between the previous word's `frame_start` and this one's.
@@ -77,7 +77,7 @@ void ApplyWordAlignment(const WordAlignment& alignment, Transcript& transcript);
 bool ApplyNewestWordAlignment(const std::filesystem::path& alignmentDirectory,
                               Transcript& transcript);
 
-// ALIGNEMENT-2026-11 -- docs/roadmap/ALIGNEMENT-2026-11.md. Whether a
+// ALIGNEMENT-2026-11 -- whether a
 // transcript's words carry a forced aligner's boundaries (Transcript::
 // word_timing): "mfa" since MFA replaced NeMo, "nemo" for the caches NeMo
 // wrote before, "gold" for a hand-placed one. The rules that read an

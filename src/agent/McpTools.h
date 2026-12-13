@@ -138,7 +138,7 @@ std::string McpToolsListingJson(const std::vector<McpTool>& tools);
 inline constexpr char kMcpAsyncKey[] = "async";
 inline constexpr char kMcpIdempotencyKey[] = "idempotency_key";
 inline constexpr char kMcpExpectedRevisionKey[] = "expected_revision";
-// MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. Why an edit is made: read by the
+// MOTIF2 -- why an edit is made: read by the
 // catalog itself (McpToolRegistry::Call), never by a dispatcher, and kept
 // in the journal beside the entry the call writes (EditMotif.h).
 inline constexpr char kMcpMotifKey[] = "motif";

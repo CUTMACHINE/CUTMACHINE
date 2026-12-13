@@ -63,10 +63,10 @@ Ulid MigratedProjectId(const Ulid& sequenceId) {
 void KeepMediaReading(const LibraryMedia& kept, LibraryMedia& probed) {
     probed.white_balance_kelvin = kept.white_balance_kelvin;
     probed.color_input = kept.color_input;
-    // PL1 -- docs/roadmap/PLANS-2026-10.md. What was written about the
+    // PLANS-2026-10 PL1 -- what was written about the
     // picture stays with the media, whichever file now carries it.
     probed.shots = kept.shots;
-    // GN3 -- docs/roadmap/GENERATIF-2026-10.md. Where the picture came
+    // GN3 -- where the picture came
     // from is no fact of the file: a relink keeps it.
     probed.generation = kept.generation;
 }
@@ -355,7 +355,7 @@ bool Document::Validate(std::string& error,
         }
     }
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. The look LUT is a reference, and
+    // R6 -- the look LUT is a reference, and
     // this is where its shape and its declared space are decided, once, for
     // every surface: the same answer the monitor and the export then read
     // (LookLut.h). The file itself is checked where it is read, because a
@@ -525,7 +525,7 @@ bool Document::Validate(std::string& error,
                     "declaration names both gamut and transfer";
             return false;
         }
-        // PL1 -- docs/roadmap/PLANS-2026-10.md. Described shots inside the
+        // PLANS-2026-10 PL1 -- described shots inside the
         // media, in order, and in the document's one space of IDs.
         if (!ValidateMediaShots(media, media.shots, error)) {
             error = context + ": " + error;
@@ -534,7 +534,7 @@ bool Document::Validate(std::string& error,
         for (const ShotDescription& shot : media.shots)
             if (!RegisterId(shot.id, context + " shot", ids, error))
                 return false;
-        // GN3 -- docs/roadmap/GENERATIF-2026-10.md. A provenance names its
+        // GN3 -- a provenance names its
         // service, its model, what was asked and when, or it is none.
         if (media.generation != MediaGeneration{}) {
             const MediaGeneration& generation = media.generation;
@@ -746,7 +746,7 @@ bool Document::Validate(std::string& error,
                         "') has opacity outside the exact [0, 1] range";
                 return false;
             }
-            // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blur is a sigma in
+            // EF3 -- a blur is a sigma in
             // sequence pixels, from none to kMaxClipBlur, and belongs to a
             // picture of a media on a video track. A motion clip's blur is
             // its composition's (a node's `blur`, drawn with it), and a
@@ -786,7 +786,7 @@ bool Document::Validate(std::string& error,
                     }
                 }
             }
-            // PA8 -- docs/roadmap/PARITE-2026-11.md. A mask cuts out the
+            // PA8 -- a mask cuts out the
             // picture of a media on a video track. A motion clip draws its
             // own shapes, a carton is drawn by the caption renderer.
             if (ClipHasMask(clip)) {
@@ -834,7 +834,7 @@ bool Document::Validate(std::string& error,
                     return false;
                 }
             }
-            // R3 -- docs/roadmap/REEL-2026-09.md.
+            // R3 -- a constant speed, a small exact rational (ClipSpeed.h).
             std::string speedError;
             if (!ClipSpeedIsValid(clip.speed, speedError)) {
                 error = context + " ('" + clip.id + "') " + speedError;
@@ -868,7 +868,8 @@ bool Document::Validate(std::string& error,
                     return false;
                 }
             }
-            // R1 -- docs/roadmap/REEL-2026-09.md.
+            // R1 -- the framing's fields alone; whether it lands on screen
+            // needs the source (ResolveClipFraming).
             std::string framingError;
             if (!ClipFramingIsValid(clip.framing, framingError)) {
                 error = context + " ('" + clip.id + "') " + framingError;
@@ -899,7 +900,7 @@ bool Document::Validate(std::string& error,
                     return false;
                 }
             }
-            // R2 -- docs/roadmap/REEL-2026-09.md. The shape of the keys,
+            // R2 -- the shape of the keys,
             // then the rectangle every one of the clip's frames implies:
             // an animation that pushes the picture off the screen halfway
             // through is refused when it is set, not discovered in the
@@ -1192,7 +1193,7 @@ bool Document::Validate(std::string& error,
         const std::string context = "transition " + std::to_string(index);
         if (!RegisterId(transition.id, context, ids, error)) return false;
         const DocumentTrack* track = FindTrack(transition.track_id);
-        // EF2 -- docs/roadmap/EFFETS-2026-10.md. A cross fade is the
+        // EF2 -- a cross fade is the
         // sound's, the dissolve and the dip the picture's.
         const char* trackKind = TransitionTrackKind(transition.type);
         if (!track || track->kind != trackKind) {
@@ -1202,7 +1203,7 @@ bool Document::Validate(std::string& error,
                 " track";
             return false;
         }
-        // R5 -- docs/roadmap/REEL-2026-09.md. Two types, and only two: a
+        // R5 -- two types, and only two: a
         // dissolve between two shots, and a flat colour over a junction.
         // The flash is deliberately not one of them -- it is a clip, and
         // tests/motion_tests.cc shows the four frames it takes.
@@ -1296,7 +1297,7 @@ bool Document::Validate(std::string& error,
                     error = context + " exceeds available media handles";
                     return false;
                 }
-                // R3 -- docs/roadmap/REEL-2026-09.md. A dissolve reads both
+                // R3 -- a dissolve reads both
                 // shots past their cut, and Timeline reads those handles
                 // from a source time it derives itself. Naming that frame
                 // exactly on a shot that is not at 1/1 is refused by name

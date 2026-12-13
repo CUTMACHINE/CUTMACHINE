@@ -1,4 +1,4 @@
-// REFERENCE-2026-11 RF2, RF4 -- docs/roadmap/REFERENCE-2026-11.md. The
+// REFERENCE-2026-11 RF2, RF4 -- the
 // detector ported from rea-video, on pictures built in memory: no FFmpeg, no
 // media, so it runs on a plain Linux host and under the sanitizers. Each
 // test is one kind of junction with the frame it must be found at, or one of

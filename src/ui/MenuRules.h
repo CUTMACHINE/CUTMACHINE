@@ -1,6 +1,6 @@
 #pragma once
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md, step 5. What the window's menus
+// DC3, step 5 -- what the window's menus
 // decide without AppKit: which of its two histories Cmd+Z and Cmd+Shift+Z
 // take (the open timeline's or the project's), and the rules that a menu
 // item's validation and its handler each wrote for themselves -- the shot a

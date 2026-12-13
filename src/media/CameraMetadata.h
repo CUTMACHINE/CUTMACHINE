@@ -1,5 +1,5 @@
 #pragma once
-// G7 -- docs/roadmap/GRADE-2026-09.md. What a camera writes about how it
+// G7 -- what a camera writes about how it
 // recorded a picture, read where it writes it.
 //
 // Sony's XAVC files (FX30, FX3, FX6...) carry a timed metadata track, codec

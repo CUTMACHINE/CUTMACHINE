@@ -1,4 +1,4 @@
-// R2b -- docs/roadmap/REEL-2026-09.md. A fade carried by a motion clip's own
+// R2b -- a fade carried by a motion clip's own
 // opacity keys, exported and read back. Relevé on 22 October 2026 on
 // a delivered film: an end card fading to black over its last 28 frames was
 // accepted by set_clip_animation, played by the monitor, counted as a final

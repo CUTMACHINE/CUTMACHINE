@@ -1,5 +1,5 @@
 #pragma once
-// G1 -- docs/roadmap/GRADE-2026-09.md. What a colourist reads on the scopes,
+// G1 -- what a colourist reads on the scopes,
 // measured on one frame of a clip as the export delivers it.
 //
 // A colourist balances with the scopes open: exposure first, then white
@@ -180,7 +180,7 @@ bool RenderColorMeasurement(const Document& document,
                             std::vector<ColorClipMeasurement>& results,
                             std::string& error);
 
-// G1b -- docs/roadmap/GRADE-2026-09.md. read_frame with `graded`: the
+// G1b -- read_frame with `graded`: the
 // frame at `sourceTime` of the clip, graded, with the sequence look, through
 // the SDR display view -- what Record shows of this clip alone -- composed
 // into the sequence frame when the clip is framed, as the plain read_frame
@@ -194,7 +194,7 @@ bool CaptureGradedClipFrame(const Document& document,
                             const FrameCaptureSettings& settings,
                             std::string& jpegBytes, std::string& error);
 
-// DEC29 -- docs/roadmap/GRADE-2026-09.md. One cell of a graded sheet
+// DEC29 -- one cell of a graded sheet
 // (contact_sheet and cut_sheet with `graded`): a clip and the source time
 // it shows there.
 struct GradedSheetCell {
@@ -223,7 +223,7 @@ mcp_json::Value ColorMeasurementsValue(
     const Document& document, const ColorMeasurePlan& plan,
     const std::vector<ColorClipMeasurement>& results);
 
-// G2 -- docs/roadmap/GRADE-2026-09.md. match_color and --match-color: the
+// G2 -- match_color and --match-color: the
 // clip matched to a reference clip (ColorMatch.h), read from one frame of
 // each, as measure_color reads them. A region on either side compares that
 // part only: a face to a face, a grey card to a grey card.
@@ -272,7 +272,7 @@ mcp_json::Value ColorMatchValue(const Document& document,
                                 const ColorMatchPlan& plan,
                                 const ColorMatchResult& result);
 
-// AGENT-2026-09 A16 -- docs/roadmap/AGENT-2026-09.md. propose_exposure:
+// AGENT-2026-09 A16 -- propose_exposure:
 // every clip measured at once and, for each one whose scene median sits
 // further than `tolerance` from `target` (stops from 18 % grey), the clip's
 // stack with its exposure moved by the difference, placed as match_color
@@ -321,7 +321,7 @@ mcp_json::Value ExposureProposalsValue(
     const std::vector<ColorClipMeasurement>& measurements,
     const std::vector<ExposureProposal>& proposals);
 
-// AGENT-2026-09 A20 -- docs/roadmap/AGENT-2026-09.md. propose_grade: the
+// AGENT-2026-09 A20 -- propose_grade: the
 // exposure and the white balance of every clip, read where a colourist
 // reads them. `anchor` says where: "face", the largest face the engine
 // finds in the frame (FaceFinder.h); "neutral", a white or grey patch the
@@ -353,7 +353,7 @@ struct GradeProposalPlan {
     int64_t target_hundredths = 70;
     int64_t tolerance_hundredths = 25;
     int64_t highlight_ceiling_hundredths = 250;
-    // GR15 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. Under an HLG output the
+    // GR15 -- under an HLG output the
     // ceiling is what the output clips, not a scene stop: a lift stands as
     // long as no more of the rendered frame lands on the top code than
     // before (LimitGradeExposureOnDisplay). On 6 November 2026 an interview

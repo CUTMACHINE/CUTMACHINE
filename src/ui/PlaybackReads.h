@@ -1,6 +1,6 @@
 #pragma once
 
-// PERF14 -- docs/roadmap/PERF-2026-09.md. What playback reads of a clip,
+// PERF14 -- what playback reads of a clip,
 // worked out from the document: the source frames it shows (the bound of
 // every read ahead of it, ReadAhead.h), and how many source frames a few
 // seconds of it are. Plain C++ read from a document, no AppKit; main.mm

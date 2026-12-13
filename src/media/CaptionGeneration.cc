@@ -52,7 +52,8 @@ Value TimeValue(const RationalTime& time) {
 }  // namespace
 
 std::string CaptionFontName(const CaptionStyle& style) {
-    return style.font_family == "system" ? "Helvetica Neue" : style.font_family;
+    return style.font_family == "system" ? kCaptionFallbackFamily
+                                         : style.font_family;
 }
 
 bool ParseCaptionColor(const std::string& text, std::array<uint8_t, 4>& rgba) {
@@ -78,7 +79,7 @@ bool MeasureCaptionTextWidths(const CaptionStyle& style,
         error = kNoCaptionRenderer;
         return false;
     }
-    // LG2 -- docs/roadmap/LEGENDES-2026-10.md. Measured by the renderer
+    // LG2 -- measured by the renderer
     // that draws the carton, every line of every text in one call: a text
     // is as wide as its widest line.
     std::vector<std::string> lines;
@@ -290,7 +291,7 @@ bool GenerateCaptionCartons(const Document& document, const CaptionStyle& style,
                             std::string& error) {
     cartons.clear();
     error.clear();
-    // R3 -- docs/roadmap/REEL-2026-09.md. A carton is placed from a word's
+    // R3 -- a carton is placed from a word's
     // timeline time, which TimelineTranscription derives from a source
     // time. On a clip that is not at 1/1 that derivation is another
     // calculation of the same mapping, and a wrong carton under
@@ -310,7 +311,7 @@ bool GenerateCaptionCartons(const Document& document, const CaptionStyle& style,
     std::vector<SubtitleWord> timed;
     std::vector<std::string> unique;
     std::map<std::string, size_t> uniqueIndex;
-    // RM2 -- docs/roadmap/REGLES-2026-10.md. The word that opens the film or
+    // RM2 -- the word that opens the film or
     // a sentence takes its capital before anything is measured, so the
     // widths are those of the text delivered.
     std::string previous;
@@ -417,7 +418,7 @@ bool GenerateCaptionCartons(const Document& document, const CaptionStyle& style,
             sequenceEndFrame = std::max(
                 sequenceEndFrame,
                 FloorFrames(clip.timeline_in.add(clip.duration), rate));
-    // RM2 -- docs/roadmap/REGLES-2026-10.md. A carton too short to read joins
+    // RM2 -- a carton too short to read joins
     // the neighbour after it, else the one before; never across a sentence
     // end, which the segmentation itself never crosses. On an interview
     // series a two-word carton of 16 frames ending a sentence joined the
@@ -558,7 +559,7 @@ bool GenerateCaptionCartons(const Document& document, const CaptionStyle& style,
             index + 1 < cues.size()
                 ? FloorFrames(cues[index + 1].timeline_in, rate)
                 : std::numeric_limits<int64_t>::max() / 4;
-        // DEC18 -- docs/roadmap/BENCH-2026-09.md. A snap never uncovers a
+        // DEC18 -- a snap never uncovers a
         // word: the carton opens at the latest when its first word starts
         // and closes at the earliest when its last word ends. On the bench
         // project of 16 September, two edges set onto cuts left 0.12 and
@@ -872,7 +873,7 @@ struct CartonMask {
     std::vector<uint8_t> ring;
 };
 
-// RT4 -- docs/roadmap/RETOURS-2026-12.md. One carton as the legibility
+// RT4 -- one carton as the legibility
 // measure reads it, whether its frame comes from the delivered file or
 // from the timeline rendered as the export renders it.
 struct LegibilityCarton {
@@ -995,7 +996,7 @@ bool MeasureCaptionLegibility(const Document& document,
         error = kNoCaptionRenderer;
         return false;
     }
-    // LG4 -- docs/roadmap/LEGENDES-2026-10.md. The letters are located by
+    // LG4 -- the letters are located by
     // the renderer that drew them into the file: the same carton at the
     // file's size, its fill alone.
     CaptionDrawing drawing;

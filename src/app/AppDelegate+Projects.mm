@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Projects from
+// STRUCTURE-2026-11 ST4 -- projects from
 // the window: the startup window and its recent projects, creating,
 // opening and saving a project, and switching to another one (DEC39,
 // ProjectSwitch.h). Moved out of main.mm unchanged.
@@ -202,7 +202,7 @@ static NSString* CMNewProjectName(CMFormPanel* panel) {
     [self installStartupSetupNoticeIn:content left:54.0 beside:quit.frame];
 }
 
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. An app opened from the
+// PRD21 (window) -- an app opened from the
 // Finder gets launchd's PATH, where FFmpeg is not, and nothing said so: the
 // welcome screen now says what this machine lacks to edit and export
 // (SetupNotice.h), with « Diagnostic… » for the rest. The row stays hidden
@@ -289,7 +289,7 @@ static NSString* CMNewProjectName(CMFormPanel* panel) {
     self.startupSetupNoticeChecked = YES;
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The new project's name, asked
+// PRD26 -- the new project's name, asked
 // on the form panel: modal, the welcome screen having no window to hang a
 // sheet from. Built apart, so the window test reads it without its modal
 // loop.

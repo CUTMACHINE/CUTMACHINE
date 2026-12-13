@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel's fields: what
+// CH5 -- the Charte panel's fields: what
 // each shows, where its value comes from (the charter for this format, the
 // charter for every format, the piece), the path it writes; the edit a
 // typed value becomes and the French sentence of a refusal; a new charter;
@@ -470,7 +470,7 @@ void CheckNewKit() {
           "a new charter reads: " + error);
     Check(kit.format == kBrandKitFormat &&
               kit.description == "Nouvelle charte de marque." &&
-              kit.props.Dump() == R"({"police":"Helvetica Neue"})",
+              kit.props.Dump() == R"({"police":"Inter"})",
           "a brand's charter, its description, the shipped pieces' font: " +
               file.Dump());
     Check(file.AsObject().size() == 3 && file.AsObject()[0].first == "format" &&

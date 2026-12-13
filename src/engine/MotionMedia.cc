@@ -355,9 +355,16 @@ private:
         has_pending_ = false;
         ended_ = false;
         if (first_timestamp_ == AV_NOPTS_VALUE) {
-            // The first picture fixes the origin of every index.
-            av_seek_frame(format_.get(), stream_, 0, AVSEEK_FLAG_BACKWARD);
-            avcodec_flush_buffers(codec_.get());
+            // The first picture fixes the origin of every index. A file just
+            // opened already stands on it: seeking there would only drop the
+            // packets avformat_find_stream_info read, and FFmpeg's image2
+            // demuxer, which opens a single JPEG, then reads nothing more
+            // (TX7: a JPEG in a composition was refused as "no picture").
+            if (!fresh_) {
+                av_seek_frame(format_.get(), stream_, 0, AVSEEK_FLAG_BACKWARD);
+                avcodec_flush_buffers(codec_.get());
+            }
+            fresh_ = false;
             bool ended = false;
             if (!Decode(ended, code, error)) {
                 return false;
@@ -473,6 +480,8 @@ private:
     bool has_current_ = false;
     bool has_pending_ = false;
     bool ended_ = false;
+    // Nothing read since Open: the demuxer stands on the first packet.
+    bool fresh_ = true;
     int64_t current_index_ = -1;
     int64_t next_index_ = 0;
     int64_t first_timestamp_ = AV_NOPTS_VALUE;

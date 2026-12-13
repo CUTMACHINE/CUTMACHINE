@@ -1,6 +1,6 @@
 #pragma once
 
-// GR3 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The colour wheels of the
+// GR3 -- the colour wheels of the
 // Inspector, as policy: where a wheel's puck sits for a clip's stack, what
 // its rim is painted with, where each of its parts lies, and the stack a
 // gesture gives. Portable, no framework: GradeWheelView.mm draws what this
@@ -314,7 +314,7 @@ inline bool WheelKnobForShown(const GradeWheelSpec& spec, double shown,
     return true;
 }
 
-// GL3 -- docs/roadmap/GLISSER-2026-11.md. A wheel's field dragged across
+// GL3 -- a wheel's field dragged across
 // (NumberScrub.h): in the unit the field shows (WheelShownValue, the gain as
 // its factor), by the hundredth it shows, so that what it shows is what the
 // release writes, inside what a knob takes (kColorWheelLimit either side; a

@@ -397,11 +397,10 @@ function CUTMACHINE_MOTION_BUILD(d, stamp, progress) {
             doc.fillColor = spec.color;
             doc.applyStroke = false;
             doc.tracking = spec.tracking;
-            // The engine sets Core Text's kern attribute, which turns the
-            // font's pair kerning off: After's metrics kerning would set
-            // the letters closer.
+            // TX2 -- the engine kerns by the font's pairs, as After's
+            // metrics kerning does.
             try {
-                doc.autoKernType = AutoKernType.NO_AUTO_KERN;
+                doc.autoKernType = AutoKernType.METRIC_KERN;
             } catch (noKerningSetting) {
             }
             doc.justification = {

@@ -22,7 +22,7 @@
 std::string TimelineEditLogPathForProject(const std::string& projectPath,
                                           const std::string& timelineId);
 std::string ProjectEditLogPathForProject(const std::string& projectPath);
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The project's journal as stored
+// MOTIF6 -- the project's journal as stored
 // in its package, for list_motifs to read; a project never edited at the
 // project level has none, and `log` is left empty.
 bool LoadProjectEditLogIfAny(const std::string& projectPath,

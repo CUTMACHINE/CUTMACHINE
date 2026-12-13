@@ -1,6 +1,6 @@
 #pragma once
 
-// PA16 -- docs/roadmap/PARITE-2026-11.md. Send the montage to DaVinci
+// PA16 -- send the montage to DaVinci
 // Resolve in one gesture.
 //
 // Until now a montage reached Resolve through two routes that each carried

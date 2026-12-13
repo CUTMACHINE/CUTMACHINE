@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // delivery and exchange: checks and stats, exports and their verification,
 // Resolve XML and EDL. Moved out of McpTools.cc as they were; what they share
 // with the other files of the catalog is in McpToolsInternal.h.
@@ -10,7 +10,7 @@ using namespace mcp_tools;
 
 namespace {
 
-// OR4 -- docs/roadmap/DONNEES-2026-10.md. The montage against a policy,
+// OR4 -- the montage against a policy,
 // read-only: the document always, the delivered file when `path` names it
 // (TimelineCheck.h). A policy that cannot be read, or a window that is not
 // whole frames, is refused; a check the engine cannot run is reported as
@@ -83,7 +83,7 @@ bool DispatchCheckTimeline(McpBackend& backend, const IdResolver&,
             step("file");
             if (stopped()) return false;
         }
-        // GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. The words the
+        // GF1 to GF5 -- the words the
         // montage plays and the look of its shots, read only when the policy
         // names a check that needs them.
         if (PolicyReadsWords(policy)) {
@@ -99,7 +99,7 @@ bool DispatchCheckTimeline(McpBackend& backend, const IdResolver&,
             content.unreadable_word_sources.assign(unreadable.begin(),
                                                    unreadable.end());
             step("words");
-            // RT5 -- docs/roadmap/RETOURS-2026-12.md. The film's last word,
+            // RT5 -- the film's last word,
             // its window rendered as review_cuts renders one. A window that
             // does not render leaves the check not run, with why.
             if (PolicyReadsSentenceEnd(policy)) {
@@ -139,7 +139,7 @@ bool DispatchCheckTimeline(McpBackend& backend, const IdResolver&,
                 return Fail(workErrorName, workMessage, workMessage);
             step("shots");
         }
-        // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without a file, the
+        // RT4 -- without a file, the
         // cartons are measured on the timeline, each frame rendered as the
         // export renders it; with one, the file is judged, encoding
         // included.
@@ -159,7 +159,7 @@ bool DispatchCheckTimeline(McpBackend& backend, const IdResolver&,
             step("captions");
             if (stopped()) return false;
         }
-        // RT2 -- docs/roadmap/RETOURS-2026-12.md. The caches the cutaways'
+        // RT2 -- the caches the cutaways'
         // steadiness is judged on, as list_stable_windows reads them.
         if (PolicyReadsShotQuality(policy)) {
             ReadTimelineShotQuality(
@@ -195,7 +195,7 @@ bool DispatchCheckTimeline(McpBackend& backend, const IdResolver&,
     return true;
 }
 
-// R10 -- docs/roadmap/REEL-2026-09.md.
+// R10 -- a timeline read back from Resolve's manifest.
 bool DispatchImportResolveTimeline(McpBackend& backend, const IdResolver&,
                                    const Value& args, std::string& resultJson,
                                    std::string& errorName,
@@ -218,7 +218,7 @@ bool DispatchImportResolveTimeline(McpBackend& backend, const IdResolver&,
                                          message);
 }
 
-// PA16 -- docs/roadmap/PARITE-2026-11.md. The montage to Resolve, whole, in
+// PA16 -- the montage to Resolve, whole, in
 // one call: the descriptor of the selected timeline, the bridge, its report
 // (ResolveSend.h). Changes nothing in the project.
 bool DispatchSendToResolve(McpBackend& backend, const IdResolver&,
@@ -259,7 +259,7 @@ bool DispatchSendToResolve(McpBackend& backend, const IdResolver&,
         LocateResolveBridge(), resultJson, errorName, message);
 }
 
-// R9 -- docs/roadmap/REEL-2026-09.md.
+// R9 -- the selected timeline written as a Resolve XML.
 bool DispatchExportResolveXml(McpBackend& backend, const IdResolver&,
                               const Value& args, std::string& resultJson,
                               std::string& errorName, std::string& message) {
@@ -274,7 +274,7 @@ bool DispatchExportResolveXml(McpBackend& backend, const IdResolver&,
                                     message);
 }
 
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. The CMX 3600 lists (Edl.h),
+// FC7 -- the CMX 3600 lists (Edl.h),
 // written from the selected timeline's snapshot: no backend capability of
 // their own, the way export_cdl writes its file, so the window's chat and a
 // server write the same bytes. Like export_resolve_xml, the destination must
@@ -312,7 +312,7 @@ bool DispatchExportEdl(McpBackend& backend, const IdResolver&,
                           message);
 }
 
-// PA1 -- docs/roadmap/PARITE-2026-11.md. The two files the other editors
+// PA1 -- the two files the other editors
 // read (Interchange.h), written from the selected timeline's snapshot the
 // way export_edl writes its lists; the package directory resolves the
 // library's relative media paths, which another editor cannot.
@@ -490,7 +490,7 @@ ExportSettings ChooseExportSettings(const Document& timeline,
     return settings;
 }
 
-// PA2 -- docs/roadmap/PARITE-2026-11.md. `loudness_target`, in whole LUFS:
+// PA2 -- `loudness_target`, in whole LUFS:
 // the loudness the delivery is brought to (ExportLoudnessTarget). Left out,
 // the mix is delivered as it stands.
 bool ReadLoudnessTarget(const Value& args, const std::string& tool,
@@ -1063,7 +1063,7 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
             .Build("export_timelines arguments"),
         DispatchExportTimelines);
 
-    // R10 -- docs/roadmap/REEL-2026-09.md. The timeline beside the Media
+    // R10 -- the timeline beside the Media
     // Pool: `--import-resolve` brings the rushes in, this reads the cut.
     add("import_resolve_timeline",
         "Read a DaVinci Resolve timeline into a timeline of the open project "
@@ -1106,7 +1106,7 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
             .Build("import_resolve_timeline arguments"),
         DispatchImportResolveTimeline);
 
-    // PA16 -- docs/roadmap/PARITE-2026-11.md.
+    // PA16 -- the montage to Resolve, whole.
     add("send_to_resolve",
         "Send the selected timeline to the project open in DaVinci Resolve "
         "Studio 21.1+, whole, as a new timeline, then read it back. Video "
@@ -1151,7 +1151,7 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
             .Build("send_to_resolve arguments"),
         DispatchSendToResolve);
 
-    // R9 -- docs/roadmap/REEL-2026-09.md. The return trip that carries a
+    // R9 -- the return trip that carries a
     // speed and a dissolve, beside import_resolve_timeline's direction.
     add("export_resolve_xml",
         "Write the selected timeline as a DaVinci Resolve FCP7 XML (xmeml v5) "
@@ -1184,7 +1184,7 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
             .Build("export_resolve_xml arguments"),
         DispatchExportResolveXml);
 
-    // FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. CMX 3600 lists (Edl.h).
+    // FC7 -- CMX 3600 lists (Edl.h).
     add("export_edl",
         "Write the selected timeline as CMX 3600 edit decision lists, one per "
         "visible video track, from the bottom up: `<stem>_V1.edl`, "
@@ -1217,7 +1217,7 @@ void RegisterDeliveryTools(const McpToolAdder& add) {
             .Build("export_edl arguments"),
         DispatchExportEdl);
 
-    // PA1 -- docs/roadmap/PARITE-2026-11.md. The generic outputs
+    // PA1 -- the generic outputs
     // (Interchange.h): every track in one file, for an editor other than
     // Resolve.
     add("export_otio",

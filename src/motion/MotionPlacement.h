@@ -1,6 +1,6 @@
 #pragma once
 
-// M5 -- docs/roadmap/MOTION-2026-09.md. Where an instance of a composition
+// M5 -- where an instance of a composition
 // lands on the timeline, computed by the engine from an anchor the agent
 // names: a clip or a transcribed passage (the name goes on the person
 // speaking), or the start or the end of the film (a card, a logo). The agent

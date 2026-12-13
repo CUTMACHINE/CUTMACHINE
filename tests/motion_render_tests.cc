@@ -1,6 +1,7 @@
-// MOTION-2026-09 M2 -- ROADMAP.md. Core Text measurement and Core Graphics
-// rendering of evaluated motion frames. macOS only: this suite exercises the
-// frameworks the portable motion suite fakes.
+// MOTION-2026-09 M2 -- ROADMAP.md. Measurement and rendering of evaluated
+// motion frames, by the measurer and painter the cutmachine executables
+// install. TX7 -- without Core Text or Core Graphics since, so the same suite
+// runs on the Mac and under Linux.
 
 #include "Document.h"
 #include "MotionCli.h"
@@ -43,7 +44,7 @@ MotionTextStyle Fira(double weight, double size) {
     return style;
 }
 
-bool EvaluateJson(const std::string& json, MotionCoreTextMeasurer& measurer,
+bool EvaluateJson(const std::string& json, PortableTextMeasurer& measurer,
                   MotionFrame& frame, const std::string& label,
                   int64_t index = 0) {
     MotionComposition composition;
@@ -58,7 +59,7 @@ bool EvaluateJson(const std::string& json, MotionCoreTextMeasurer& measurer,
 
 bool Render(const std::string& json, MotionRaster& raster,
             const std::string& label, MotionFrame* evaluated = nullptr) {
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionFrame frame;
     if (!EvaluateJson(json, measurer, frame, label)) {
         return false;
@@ -138,7 +139,7 @@ std::string TitleCard(int width, int height, double top, double gap,
 }
 
 void TestFontResolution() {
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionError error;
     std::string file;
     Check(measurer.ResolveFontFile(Fira(500, 40), file, error) &&
@@ -237,7 +238,7 @@ void TestVariableFontWeight() {
               ", " + std::to_string(at(950).ink) + " / " +
               std::to_string(at(900).ink));
 
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionTextStyle style;
     style.font_family = "Outfit";
     style.font_size = 80;
@@ -260,7 +261,7 @@ void TestVariableFontWeight() {
 // CSS Fonts 4 searches upward from a light weight it does not find; asked
 // 800, at 600. The family itself is never replaced (TestFontResolution).
 void TestWeightSubstitution() {
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionError error;
     MotionTextLayout layout;
     for (const auto& [asked, drawn] : std::vector<std::pair<int, int>>{
@@ -272,11 +273,12 @@ void TestWeightSubstitution() {
                   " is drawn at " + std::to_string(drawn) + ": " +
                   std::to_string(layout.drawn_weight) + " " + error.message);
     }
-    // The system font: 400 and 700, read on the font.
+    // The system font, Inter since DEC73: its static faces have every
+    // weight, so none is substituted.
     MotionTextStyle system;
     system.font_size = 40;
     for (const auto& [asked, drawn] : std::vector<std::pair<int, int>>{
-             {300, 400}, {400, 400}, {500, 400}, {700, 700}}) {
+             {300, 300}, {400, 400}, {500, 500}, {700, 700}}) {
         system.font_weight = asked;
         Check(measurer.LayoutText("Étiquette", system, -1.0, layout, error) &&
                   layout.drawn_weight == drawn,
@@ -335,7 +337,7 @@ void TestWeightSubstitution() {
 }
 
 void TestTextModel() {
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionError error;
     MotionTextStyle style = Fira(500, 60);
     style.line_height = 72.0;
@@ -387,7 +389,9 @@ void TestTextModel() {
 // and landed every edge of every band within 2 px of it. Its text has since
 // been replaced by an invented one, which After never rendered: the numbers
 // below are the engine's own render of 14 November 2026 with the same font
-// and geometry. They hold the engine to itself, within the same 2 px.
+// and geometry, taken again on 12 December 2026 once motion text was kerned
+// (TX2): the bands narrowed by up to 7 px. They hold the engine to itself,
+// within the same 2 px.
 void TestReferenceTitleCards() {
     struct Case {
         const char* name;
@@ -408,21 +412,21 @@ void TestReferenceTitleCards() {
          1920,
          1.2,
          835.0,
-         {{783, 835, 158, 922},
-          {839, 850, 725, 741},
-          {855, 907, 247, 834},
-          {927, 979, 268, 809},
-          {1057, 1109, 338, 736}}},
+         {{783, 835, 162, 918},
+          {839, 851, 725, 741},
+          {855, 907, 248, 834},
+          {927, 979, 271, 806},
+          {1057, 1109, 340, 735}}},
         {"16:9",
          1920,
          1080,
          1.959882,
          338.0,
-         {{253, 339, 336, 1585},
+         {{253, 339, 342, 1578},
           {344, 364, 1262, 1289},
-          {371, 456, 482, 1441},
-          {489, 574, 515, 1400},
-          {702, 787, 630, 1281}}},
+          {371, 456, 483, 1440},
+          {489, 574, 520, 1396},
+          {702, 787, 632, 1279}}},
     };
     for (const Case& reference : cases) {
         const double size = baseSize * reference.scale;
@@ -434,7 +438,7 @@ void TestReferenceTitleCards() {
 
         // Read where the first baseline lands, then place the card: the
         // geometry comes from the engine, not from measuring pixels.
-        MotionCoreTextMeasurer probeMeasurer;
+        PortableTextMeasurer probeMeasurer;
         MotionFrame probe;
         if (!EvaluateJson(TitleCard(reference.width, reference.height, 0.0, gap,
                                     size, pitch),
@@ -593,7 +597,7 @@ void TestPngAndImages() {
               !std::filesystem::exists(directory / "absent.png"),
           "a dangling symlink cannot redirect a frame write");
 
-    MotionCoreTextMeasurer measurer(directory.string());
+    PortableTextMeasurer measurer(directory.string());
     double width = 0.0;
     double height = 0.0;
     Check(measurer.ImageSize("square.png", width, height, error) &&
@@ -747,7 +751,7 @@ std::string Words(const std::string& units, const std::string& extra) {
            units + R"(")" + extra + "}]}}";
 }
 
-// MB3 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The highlighter, drawn
+// MB3 -- the highlighter, drawn
 // by Core Text's layout: under DEUX and TROIS, the space between them is
 // red, the space before DEUX is not; at progress 0 nothing red is drawn.
 void TestHighlightRendering() {
@@ -812,7 +816,7 @@ void TestUnitRendering() {
         "word",
         R"(, "animate": {"opacity": {"interpolate": {"frames": [0, 1], "values": [0, 1]}}},
             "stagger": {"each": 2})");
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionComposition composition;
     MotionError error;
     MotionFrame frame;
@@ -911,6 +915,188 @@ void TestUnitRendering() {
                          static_cast<int>(right) - 2, rangeRaster.height, 1)
                        .any,
               "the ranged word is red inside its box, the rest white");
+    }
+}
+
+// The largest difference of any channel between two renders.
+int LargestDifference(const MotionRaster& left, const MotionRaster& right) {
+    if (left.width != right.width || left.height != right.height) {
+        return 255;
+    }
+    int largest = 0;
+    for (size_t index = 0; index < left.pixels.size(); ++index) {
+        largest = std::max(largest, std::abs(int(left.pixels[index]) -
+                                             int(right.pixels[index])));
+    }
+    return largest;
+}
+
+// TX3 -- a spaced text cut into words or characters is drawn where the whole
+// line draws it. Core Text puts a caret in the middle of the spacing before
+// it, and the units used to start there: half a spacing to the left of their
+// glyphs, all but the first.
+void TestSpacedUnits() {
+    const auto card = [](const std::string& spacing, const std::string& units) {
+        return R"({"width": 1100, "height": 220, "fps": 25, "duration": 1,
+  "root": {"type": "fill", "style": {"backgroundColor": "#000", "padding": 40},
+   "children": [{"type": "text", "content": "MOT PAR MOT",)" +
+               (units.empty() ? std::string()
+                              : R"( "units": ")" + units + R"(",)") +
+               R"( "style": {"fontFamily": "Fira Sans Condensed",
+     "fontWeight": 600, "fontSize": 96, "color": "#fff", )" +
+               spacing + "}}]}}";
+    };
+    for (const std::string& spacing : {std::string(R"("letterSpacing": 20)"),
+                                       std::string(R"("letterSpacing": -4)"),
+                                       std::string(R"("wordSpacing": 30)")}) {
+        MotionRaster whole;
+        if (!Render(card(spacing, ""), whole, "spaced line " + spacing)) {
+            continue;
+        }
+        for (const std::string& units : {"word", "char"}) {
+            MotionRaster cut;
+            if (!Render(card(spacing, units), cut, "spaced " + units + "s")) {
+                continue;
+            }
+            const int largest = LargestDifference(whole, cut);
+            std::string label = spacing;
+            label.append(", cut into ")
+                .append(units)
+                .append("s, draws the line's pixels (largest difference ")
+                .append(std::to_string(largest))
+                .append(")");
+            Check(largest <= 2, label);
+        }
+    }
+    // The boxes stay centred on the glyphs: the offset is half the spacing
+    // before a character, and nothing without spacing.
+    MotionFrame spaced;
+    MotionFrame plain;
+    MotionRaster ignored;
+    if (Render(card(R"("letterSpacing": 20)", "char"), ignored, "offsets",
+               &spaced) &&
+        Render(card(R"("letterSpacing": 0)", "char"), ignored, "no offsets",
+               &plain)) {
+        const MotionEvaluatedNode& text = spaced.root.children[0];
+        const MotionEvaluatedNode& flat = plain.root.children[0];
+        Check(text.chars.size() == 9 && text.chars[0].glyph_offset == 0.0 &&
+                  std::fabs(text.chars[1].glyph_offset - 10.0) < 1e-6,
+              "a spaced character is drawn half its spacing into its box");
+        Check(std::all_of(flat.chars.begin(), flat.chars.end(),
+                          [](const MotionTextSpan& span) {
+                              return span.glyph_offset == 0.0;
+                          }),
+              "without spacing a character is drawn at its box");
+    }
+}
+
+// TX2 -- motion text is kerned, as captions are, with or without letter
+// spacing. Core Text reads a kerning attribute of 0 as "no kerning", and the
+// engine used to set it to the letter spacing: a title lost the font's pairs
+// at 0, and jumped by them as its spacing left 0.
+void TestKerning() {
+    PortableTextMeasurer measurer;
+    const auto width = [&](const std::string& text, double spacing) {
+        MotionTextStyle style;
+        style.font_family = "Fira Sans Condensed";
+        style.font_weight = 600.0;
+        style.font_size = 96.0;
+        style.letter_spacing = spacing;
+        MotionTextLayout layout;
+        MotionError error;
+        if (!measurer.LayoutText(text, style, -1.0, layout, error) ||
+            layout.lines.size() != 1) {
+            return -1.0;
+        }
+        return layout.lines[0].width;
+    };
+    // HarfBuzz 12.1 lays "TA VOIX" out at 299.712 px with the font's
+    // kerning, 304.992 px without (TX1's measurement, 12 December 2026).
+    const double kerned = width("TA VOIX", 0.0);
+    Check(std::fabs(kerned - 299.712) < 1e-3,
+          "without letter spacing the font's pairs apply (" +
+              std::to_string(kerned) + " px)");
+    const double spaced = width("TA VOIX", 0.01);
+    Check(spaced > kerned && spaced - kerned < 0.1,
+          "a hundredth of a pixel of spacing moves the line by hundredths (" +
+              std::to_string(spaced - kerned) + " px)");
+
+    // Cut into words or characters, a kerned line still draws its pixels.
+    const auto card = [](const std::string& units) {
+        return R"({"width": 700, "height": 220, "fps": 25, "duration": 1,
+  "root": {"type": "fill", "style": {"backgroundColor": "#000", "padding": 40},
+   "children": [{"type": "text", "content": "TA VOIX",)" +
+               (units.empty() ? std::string()
+                              : R"( "units": ")" + units + R"(",)") +
+               R"( "style": {"fontFamily": "Fira Sans Condensed",
+     "fontWeight": 600, "fontSize": 96, "color": "#fff"}}]}})";
+    };
+    MotionRaster whole;
+    if (!Render(card(""), whole, "kerned line")) {
+        return;
+    }
+    for (const std::string& units : {"word", "char"}) {
+        MotionRaster cut;
+        if (!Render(card(units), cut, "kerned " + units + "s")) {
+            continue;
+        }
+        const int largest = LargestDifference(whole, cut);
+        Check(largest <= 2, "a kerned line cut into " + units +
+                                "s draws the line's pixels (largest "
+                                "difference " +
+                                std::to_string(largest) + ")");
+    }
+}
+
+// TX6 (DEC72) -- the engine carries Inter, the shipped templates' family: a
+// text in it is drawn from the carried file, whatever copy the Mac has
+// installed, in each of its nine weights and its two italics.
+void TestBundledFonts() {
+    const std::string bundled = BundledMotionFontDirectory();
+    Check(!bundled.empty(), "the engine finds the fonts it carries");
+    if (bundled.empty()) {
+        return;
+    }
+    std::error_code status;
+    const std::string root =
+        std::filesystem::weakly_canonical(bundled, status).string();
+    PortableTextMeasurer measurer;
+    struct Face {
+        int weight;
+        bool italic;
+        const char* name;
+    };
+    for (const Face& face :
+         std::vector<Face>{{100, false, "Inter-Thin"},
+                           {200, false, "Inter-ExtraLight"},
+                           {300, false, "Inter-Light"},
+                           {400, false, "Inter-Regular"},
+                           {500, false, "Inter-Medium"},
+                           {600, false, "Inter-SemiBold"},
+                           {700, false, "Inter-Bold"},
+                           {800, false, "Inter-ExtraBold"},
+                           {900, false, "Inter-Black"},
+                           {400, true, "Inter-Italic"},
+                           {700, true, "Inter-BoldItalic"}}) {
+        MotionTextStyle style;
+        style.font_family = "Inter";
+        style.font_weight = face.weight;
+        style.font_size = 40.0;
+        style.italic = face.italic;
+        std::string file;
+        std::string name;
+        MotionError error;
+        const bool resolved = measurer.ResolveFontFile(style, file, error) &&
+                              measurer.FontPostScriptName(style, name, error);
+        std::string label = "Inter " + std::to_string(face.weight);
+        label += face.italic ? " italic" : "";
+        label += " is the carried ";
+        label += face.name;
+        label += ": " + file;
+        label += " " + name;
+        label += " " + error.message;
+        Check(resolved && file.rfind(root + "/", 0) == 0 && name == face.name,
+              label);
     }
 }
 
@@ -1021,7 +1207,7 @@ bool RenderFixture(const std::string& name, int64_t index,
     if (!props.empty()) {
         mcp_json::Value::Parse(props, overrides, message);
     }
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionComposition composition;
     MotionError error;
     const bool ok = ParseMotionComposition(json.str(), composition, error) &&
@@ -1151,7 +1337,7 @@ bool LoadParityFixture(const std::string& name,
 
 bool RenderParityFrame(const MotionComposition& composition,
                        const mcp_json::Value& props, int64_t index,
-                       MotionCoreTextMeasurer& measurer, MotionRaster& raster,
+                       PortableTextMeasurer& measurer, MotionRaster& raster,
                        const std::string& label) {
     MotionFrame frame;
     MotionError error;
@@ -1187,7 +1373,7 @@ void TestParityCorpus() {
     MotionError error;
     Check(WriteMotionPng(logo, (directory / "logo.png").string(), error),
           "C08 synthetic alpha logo is written: " + error.message);
-    MotionCoreTextMeasurer measurer(directory.string());
+    PortableTextMeasurer measurer(directory.string());
 
     struct Scene {
         const char* fixture;
@@ -1747,7 +1933,7 @@ void MeasureCost() {
         if (!ParseMotionComposition(json, composition, error)) {
             continue;
         }
-        MotionCoreTextMeasurer measurer;
+        PortableTextMeasurer measurer;
         std::vector<double> evaluate;
         std::vector<double> render;
         for (int run = 0; run < 25; ++run) {
@@ -1776,19 +1962,42 @@ void MeasureCost() {
 
 }  // namespace
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. The humanize pass proved as
+// MA6 -- the humanize pass proved as
 // the tools prove it: every frame of both definitions rendered with the real
-// fonts. A timecode of digit strips (Menlo, as the v6 wrote it), a box that
+// fonts. A timecode of digit strips (Menlo, as the v6 wrote it, or another
+// monospaced family where there is no Menlo), a box that
 // only placed a text, and letters placed by the engine's own advances fold
 // without a pixel changing; a letter moved a third of a pixel is seen.
 void TestHumanizeProof() {
     InstallMotionFrameRenderer();
     const std::string fira =
         R"("fontFamily": "Fira Sans Condensed", "fontWeight": 500, "fontSize": 40)";
-    // Where the engine puts the letters of one word.
+    // Where the engine draws the letters of one word: kerned (TX2), a
+    // letter's glyph can start before its caret, by glyph_offset.
     MotionComposition measured;
     MotionError error;
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
+    // TX7 -- the timecode wants a monospaced family: Menlo on the Mac, a
+    // common one under Linux. None installed, and the proof is skipped.
+    std::string mono;
+    for (const char* family :
+         {"Menlo", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"}) {
+        MotionTextStyle style;
+        style.font_family = family;
+        style.font_size = 18;
+        double ascent = 0.0;
+        double descent = 0.0;
+        double leading = 0.0;
+        MotionError missing;
+        if (measurer.FontMetrics(style, ascent, descent, leading, missing)) {
+            mono = family;
+            break;
+        }
+    }
+    if (mono.empty()) {
+        std::cout << "no monospaced family here: humanize proof skipped\n";
+        return;
+    }
     MotionFrame frame;
     const std::string word =
         R"({"width": 400, "height": 200, "fps": 25, "duration": 1, "root":
@@ -1806,9 +2015,10 @@ void TestHumanizeProof() {
         std::string list;
         for (size_t index = 0; index < text.chars.size(); ++index) {
             char left[64];
-            std::snprintf(
-                left, sizeof(left), "%.17g",
-                60.0 + text.chars[index].x + (index == 3 ? moved : 0.0));
+            std::snprintf(left, sizeof(left), "%.17g",
+                          60.0 + text.chars[index].x +
+                              text.chars[index].glyph_offset +
+                              (index == 3 ? moved : 0.0));
             list +=
                 std::string(index > 0 ? "," : "") +
                 R"({"type": "text", "content": ")" + text.chars[index].text +
@@ -1827,7 +2037,7 @@ void TestHumanizeProof() {
               "color": "#ffffff"}, "children": [
               {"type": "sequence", "from": 0, "duration": 14, "children": [)" +
                TimecodeRow(0, 14, 11, -1,
-                           R"("style": {"fontFamily": "Menlo",
+                           R"("style": {"fontFamily": ")" + mono + R"(",
                               "fontSize": 18, "lineHeight": 1.0})") +
                R"(,
                 {"type": "box", "style": {"position": "absolute", "left": 40,
@@ -1896,6 +2106,9 @@ int main() {
     TestPngAndImages();
     TestCli();
     TestUnitRendering();
+    TestSpacedUnits();
+    TestKerning();
+    TestBundledFonts();
     TestHighlightRendering();
     TestPathRendering();
     TestTextOutline();

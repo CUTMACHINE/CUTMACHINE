@@ -1933,7 +1933,7 @@ void CheckDescriptionLengths() {
     }
 }
 
-// PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. What a profile
+// PROFIL-2026-11 PF1 -- what a profile
 // serves of the catalog, what it refuses, and what its server says.
 void CheckToolProfiles(const Document& fixture) {
     using mcp_json::Value;
@@ -1946,7 +1946,7 @@ void CheckToolProfiles(const Document& fixture) {
               FindMcpToolProfile("itw") != nullptr &&
               FindMcpToolProfile("reel") != nullptr &&
               FindMcpToolProfile("nope") == nullptr &&
-              McpToolProfileNames() == "full, motion, itw, reel",
+              McpToolProfileNames() == "full, motion, itw, reel, slim",
           "the profiles are found by name, and only theirs: " +
               McpToolProfileNames());
 
@@ -2086,7 +2086,7 @@ void CheckToolProfiles(const Document& fixture) {
         };
     checkProcedure("motion-design", motion, {"generate_captions"});
 
-    // PA10 -- docs/roadmap/PARITE-2026-11.md. The two editing profiles:
+    // PA10 -- the two editing profiles:
     // each serves the domains it names whole, every tool its procedure
     // names, and leaves the other trades out.
     const McpToolRegistry itw(*FindMcpToolProfile("itw"));
@@ -2131,6 +2131,42 @@ void CheckToolProfiles(const Document& fixture) {
          {"set_clip_speed", "analyze_audio_beats", "generate_media", "undo",
           "export_timelines", "review_cuts"})
         Check(reel.Offers(kept), std::string("reel serves ") + kept);
+
+    // HEADLESS-2026-10 H9 -- the slim engine's profile: the plain edits,
+    // the sequence and the session whole, and from the others only what
+    // reads the package. Nothing that decodes media, transcribes, exports a
+    // film or drives a program: the slim engine links no FFmpeg and no
+    // whisper.cpp. TX7 -- it measures and draws text itself, so a motion
+    // frame and the captions cut from stored words are served.
+    const McpToolRegistry slim(*FindMcpToolProfile("slim"));
+    Check(servesWhole(slim, {mcp_domain::kEdit, mcp_domain::kSequence,
+                             mcp_domain::kSession})
+              .empty(),
+          "slim serves the plain edits, the sequence and the session whole");
+    for (const char* left : {"ingest_media",         "transcribe_media",
+                             "transcribe_timeline",  "align_words",
+                             "analyze_speech_onset", "analyze_shot_quality",
+                             "read_frame",           "inspect_cut",
+                             "review_cuts",          "contact_sheet",
+                             "check_timeline",       "export_timeline",
+                             "export_timelines",     "verify_export",
+                             "propose_grade",        "measure_color",
+                             "render_motion_video",  "render_sound",
+                             "train_caption_breaks", "check_caption_legibility",
+                             "send_to_resolve",      "get_editor_view",
+                             "after_set_text",       "generate_media",
+                             "generate_voice_over"}) {
+        Check(!slim.Offers(left), std::string("slim leaves out ") + left);
+    }
+    for (const char* kept :
+         {"open_project", "get_procedure", "get_timeline_transcript",
+          "create_interview_short", "remove_words", "tighten_pauses",
+          "trim_boundary_air", "import_srt", "set_clip_caption",
+          "export_fcpxml", "export_resolve_xml", "edit_motion_composition",
+          "render_motion_frame", "check_motion_safe_area", "list_fonts",
+          "generate_captions", "translate_captions", "undo"}) {
+        Check(slim.Offers(kept), std::string("slim serves ") + kept);
+    }
 
     // A tool the profile left out is refused by name, a tool nobody has as
     // unknown, and a tool it serves runs.
@@ -2250,7 +2286,7 @@ void CheckCatalogWeightPosts() {
     }
 }
 
-// PA5, PA9 -- docs/roadmap/PARITE-2026-11.md. A caption track laid in
+// PA5, PA9 -- a caption track laid in
 // another language, and what a timeline became since a state.
 void CheckTranslationAndChanges(const Document& fixture) {
     using mcp_json::Value;
@@ -2915,7 +2951,7 @@ void CheckExportTasksAndCallerPaths() {
               arguments.Find("clip_ids")->Dump() == R"(["A1"])",
           "export_cdl's relative path is the project folder's: " +
               arguments.Dump());
-    // DEC19 -- docs/roadmap/PRODUIT-2026-10b.md. check_caption_legibility
+    // DEC19 -- check_caption_legibility
     // reads the file an export wrote, as verify_export and check_timeline
     // do, and its relative path is now the project folder's too.
     Value::Parse(R"({"timeline_id":"T","path":"exports/../film.mp4",)"
@@ -3472,7 +3508,7 @@ void CheckPasteCopies(const Document& fixture) {
           "without copy_of, a range is required: " + bare.message);
 }
 
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. The CMX 3600 tools through the
+// FC7 -- the CMX 3600 tools through the
 // catalog: the lists of the selected timeline, its markers out and back in
 // one undo step. The writer itself is tested by edl_tests.
 void CheckEdlTools(const Document& fixture) {
@@ -3559,7 +3595,7 @@ void CheckEdlTools(const Document& fixture) {
     fs::remove_all(directory);
 }
 
-// MOTIF2, MOTIF3, MOTIF4 -- docs/roadmap/MOTIF-2026-10.md. Why an edit is
+// MOTIF2, MOTIF3, MOTIF4 -- why an edit is
 // made reaches the journal from every path an edit takes: a call's
 // `motif`, a rule tool's own, a plan's steps, an intervention folded; and
 // list_motifs reads it back grouped.
@@ -3823,7 +3859,7 @@ void CheckMotifs(const Document& fixture) {
 }
 
 // ---------------------------------------------------------------------
-// DC1 -- docs/roadmap/DECOUPAGE-2026-10.md. Dispatchers the suite reached
+// DC1 -- dispatchers the suite reached
 // only with wrong arguments, measured with llvm-cov on 27 October 2026:
 // each one's successful path and the refusals it decides itself, so that
 // splitting McpTools.cc cannot lose one without a failure here.
@@ -3970,7 +4006,7 @@ void CheckReviewCutsDispatch(const Document& fixture) {
           "review_cuts reviews the junction a position names, as text when "
           "no band is asked: " +
               byTime.message + byTime.result_json);
-    // RT1, RT6 -- docs/roadmap/RETOURS-2026-12.md. Without transcripts the
+    // RT1, RT6 -- without transcripts the
     // speech edges say why they were not measured, and nothing is listed.
     Check(
         byTime.result_json.find(R"("speech_edges":{"measured":false,)"
@@ -4366,7 +4402,7 @@ void CheckCaptionLegibilityDispatch(const Document& fixture) {
                          "ValidationFailed");
     CheckFailureEnvelope(call("4.5"), "a decimal contrast", "ValidationFailed");
 
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without a path the timeline
+    // RT4 -- without a path the timeline
     // itself is measured: a timeline without cartons answers at once, and
     // one with a carton needs the caption renderer, which this test binary
     // does not have, as the build without a window does not: refused by
@@ -5114,7 +5150,7 @@ int main() {
             backend.CurrentDocument().SaveToString() == fixture.SaveToString(),
             "a refused curve changes nothing");
 
-        // GR7 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. A stack longer than
+        // GR7 -- a stack longer than
         // a clip's grade renders is refused by what builds it, and named.
         std::string stages;
         for (int index = 0; index < 17; ++index) {
@@ -5348,7 +5384,7 @@ int main() {
               "update_caption_style keeps unnamed settings and spells the "
               "preset position canonically: " +
                   updated.message);
-        // PA4 -- docs/roadmap/PARITE-2026-11.md. The word animation is a
+        // PA4 -- the word animation is a
         // setting of the style; 'none' is how a tool takes it off.
         mcp_json::Value::Parse("{\"style_id\":\"" + styleId +
                                    "\",\"word_animation\":\"highlight\","
@@ -5477,7 +5513,7 @@ int main() {
             "one undo gives the sound back where it was dropped: " + undoError);
     }
 
-    // SN4 -- docs/roadmap/SON-2026-10.md. A stem cutmachine-sound rendered
+    // SN4 -- a stem cutmachine-sound rendered
     // from 01:00:00:00, laid at its BWF timecode on a new audio track, in
     // one undo; the media is named, never a time.
     {
@@ -5587,7 +5623,7 @@ int main() {
         std::filesystem::remove(wav);
     }
 
-    // SN7 -- docs/roadmap/SON-2026-10.md. render_sound's refusals, before any
+    // SN7 -- render_sound's refusals, before any
     // render: arguments, a stem with nowhere to go, a host that is not there.
     // The render itself is proved against the Node CLI by
     // tests/sound_project_tests.mjs, which has the host and FFmpeg.
@@ -5649,11 +5685,11 @@ int main() {
             "add_timeline", "clone_timeline", "create_timeline_variants",
             "export_timelines", "list_timelines",
             // Source media analysis, addressed by media_id.
-            // RT3 -- docs/roadmap/RETOURS-2026-12.md. analyze_shot_quality
+            // RT3 -- analyze_shot_quality
             // takes timeline_id (the stretches that timeline reads), so it is
             // no longer listed here.
             "analyze_audio_beats", "list_stable_windows", "analyze_hesitations",
-            // PL3 -- docs/roadmap/PLANS-2026-10.md. The project's described
+            // PLANS-2026-10 PL3 -- the project's described
             // shots, by media_id: the library is shared by every timeline.
             "search_shots", "analyze_speech_onset", "list_audio_beats",
             "transcribe_media", "align_transcript",
@@ -5756,7 +5792,7 @@ int main() {
         }
     }
 
-    // D6 -- docs/roadmap/DIALOGUE-2026-10.md. A marker with a duration is a
+    // D6 -- a marker with a duration is a
     // span: add_marker takes one, describe says it, and update_marker keeps
     // it when it is left out.
     {
@@ -6669,7 +6705,7 @@ int main() {
             shortRegistry.Call(cutBackend, "cut_sheet", invalid),
             "cut sheet incomplete pair", "ValidationFailed");
 
-        // DEC29 -- docs/roadmap/GRADE-2026-09.md. The sheets of an edit
+        // DEC29 -- the sheets of an edit
         // take graded and hand it to the render; the reply says it. A
         // sheet of rushes refuses it by name.
         Check(
@@ -6805,7 +6841,7 @@ int main() {
               "the frame refusal names the missing picture capability");
     }
 
-    // G1 -- docs/roadmap/GRADE-2026-09.md. measure_color reads its
+    // G1 -- measure_color reads its
     // arguments exactly, refuses what the measure cannot mean, and writes
     // the engine's numbers as exact decimals.
     {
@@ -7094,7 +7130,7 @@ int main() {
             "measure_color on an unknown clip");
     }
 
-    // PL2 to PL4 -- docs/roadmap/PLANS-2026-10.md. A rush described once,
+    // PLANS-2026-10 PL2 to PL4 -- a rush described once,
     // searched afterwards, and what still has no description said where
     // the agent looks.
     {
@@ -7258,7 +7294,7 @@ int main() {
               "remove_shot_ids drops a description");
     }
 
-    // G7, G3 -- docs/roadmap/GRADE-2026-09.md. A media's white balance and
+    // G7, G3 -- a media's white balance and
     // colour input: set by hand, read again from each file, or given back to
     // the project; one undo step for all the media named.
     {
@@ -7357,7 +7393,7 @@ int main() {
                  R"({"media_ids":["01K7C000000000000000000002"]})"),
             "no mode at all", "ValidationFailed");
 
-        // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A graphic is
+        // DEC31, BH2 -- a graphic is
         // declared by name, with its own matrix and range if need be, and
         // never with a camera curve.
         const McpToolCallOutcome graphic =
@@ -7420,7 +7456,7 @@ int main() {
                   unreadable.message);
     }
 
-    // G4 -- docs/roadmap/GRADE-2026-09.md. export_cdl folds a clip's
+    // G4 -- export_cdl folds a clip's
     // primary into a CDL or refuses it by stage; apply_cdl puts one in
     // place of clips' primaries, from a file or from Resolve's strings, on
     // the space its author declares, in one undo step.
@@ -7479,7 +7515,7 @@ int main() {
               "export_cdl folds exposure and saturation, writes the file and "
               "Resolve's map: " +
                   exported.message + exported.result_json);
-        // GR12, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. A
+        // GR12, DEC30 -- a
         // saturation of 1.5 renders 9 codes apart in a DaVinci YRGB
         // project: the reply says so, by clip.
         Check(exported.result_json.find(
@@ -7489,7 +7525,7 @@ int main() {
                       R"("resolve_yrgb_gap_codes":9.1)") != std::string::npos,
               "GR12: export_cdl warns of the YRGB saturation: " +
                   exported.result_json);
-        // GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. One
+        // GR11, DEC30 -- one
         // clip's grade pasted onto others, the sound skipped, one undo.
         {
             const std::string beforePaste =
@@ -8369,7 +8405,7 @@ int main() {
           "override");
     backend.SetTimelineTranscriptHallucinated(false);
 
-    // IA3 -- docs/roadmap/IA-2026-09.md. A selection without its reading, or
+    // IA3 -- a selection without its reading, or
     // from a reading the view has moved past, is refused before anything is
     // resolved.
     {
@@ -9175,7 +9211,7 @@ int main() {
     // line each, in order; a notification and a blank line get none, a
     // line ending in CR LF is read like one ending in LF, and an unknown
     // method is answered with a JSON-RPC error rather than a closed stream.
-    // AX6 -- docs/roadmap/AX-2026-09.md. The map of the catalog the server
+    // AX6 -- the map of the catalog the server
     // gives at connection names tools a client loads by name: every name in
     // it must be one, or the map sends an agent after a tool that is gone.
     {
@@ -9707,7 +9743,7 @@ int main() {
     Check(backend.CurrentDocument().SaveToString() == expected.SaveToString(),
           "set_clip_opacity matches a direct operation");
 
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. The blur the Effets tab drops
+    // EF3 -- the blur the Effets tab drops
     // and the Inspector sets, through the tool: the same operation, the
     // fraction reduced alike, and a blur past the bound refused by name.
     const std::string blurRequest =
@@ -9736,7 +9772,7 @@ int main() {
     Check(backend.CurrentDocument().SaveToString() == expected.SaveToString(),
           "a refused blur leaves the document as it was");
 
-    // R3 -- docs/roadmap/REEL-2026-09.md. The MCP tool and --apply-op reach
+    // R3 -- the MCP tool and --apply-op reach
     // the same operation: what the mouse would do, a script does.
     const std::string speedRequest =
         std::string(R"({"jsonrpc":"2.0","id":31,"method":"tools/call",)") +
@@ -10027,7 +10063,7 @@ int main() {
     server.Stop();
     Check(!server.IsRunning(), "server reports stopped after Stop()");
 
-    // CA3 -- docs/roadmap/CADRAGE-2026-10.md. track_subject_framing driven
+    // CA3 -- track_subject_framing driven
     // by a trajectory handed in, the way a session without Vision drives
     // it: the clip goes to fill, its position gets keys, one undo takes both
     // back; without detections, a backend with no finder refuses.
@@ -10128,7 +10164,7 @@ int main() {
                    .ok,
               "a settle wider than the dead zone is refused");
 
-        // PA7 -- docs/roadmap/PARITE-2026-11.md. stabilize_clip on a
+        // PA7 -- stabilize_clip on a
         // movement the backend hands over: the clip fills, enlarged by the
         // scale chosen, its position carries keys, one undo takes it back.
         Check(!call("stabilize_clip",
@@ -10185,7 +10221,7 @@ int main() {
               "refused");
     }
 
-    // IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384.
+    // IE8, issue #384.
     // paste_clip_attributes: a shot's framing on another, its sound's gain on
     // the other's sound, one undo step; a lone shot skipped for the gain, an
     // unknown attribute refused by name, a motif taken.
@@ -10301,7 +10337,7 @@ int main() {
               "a refused paste changes nothing");
     }
 
-    // R1 -- docs/roadmap/REEL-2026-09.md. set_clip_framing puts one framing
+    // R1 -- set_clip_framing puts one framing
     // on several clips in one reversible step, and list_clip_framing is the
     // only way to know what it produced without exporting: guard rail 4,
     // the engine measures.
@@ -10409,7 +10445,7 @@ int main() {
                     R"("zoom":{"num":2,"den":1}})")
                    .ok,
               "a misspelled argument is refused rather than ignored");
-        // R2 -- docs/roadmap/REEL-2026-09.md. The same clips, animated:
+        // R2 -- the same clips, animated:
         // set_clip_animation lays one curve on several shots in one step,
         // and list_clip_framing reads back what a given frame is worth --
         // guard rail 4, the engine measures.
@@ -11380,7 +11416,7 @@ int main() {
             Check(closed.snapshots == 0 && !closed.open,
                   "no procedure read touched the backend");
         }
-        // CH4 -- docs/roadmap/CHARTE-2026-11.md. The charters of this
+        // CH4 -- the charters of this
         // machine's library are read and written before any project: no
         // snapshot, no backend call. A library of its own, so that a second
         // run of the suite starts from nothing too.
@@ -12015,7 +12051,7 @@ int main() {
               "refused caption rolls leave the document intact");
     }
 
-    // FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. slide_edit and rate_stretch
+    // FC3 -- slide_edit and rate_stretch
     // reach their operations, undo in one step, and pass a refusal through
     // by name.
     {
@@ -12195,7 +12231,7 @@ int main() {
                   alone.result_json);
     }
 
-    // DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. slip_edit takes its
+    // DEC40 -- slip_edit takes its
     // linked partner along by default, as slide_edit does, and [] keeps the
     // recalage of one track; rate_stretch ripples when asked, its sync
     // tracks chosen as ripple_trim chooses them.
@@ -12395,7 +12431,7 @@ int main() {
               "a backend without a project cannot align words: " +
                   noProject.message);
 
-        // PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. NeMo found nowhere is
+        // PRD21 -- NeMo found nowhere is
         // MfaNotFound over MCP as on the command line: the dispatcher only
         // relays the backend's sentence, which used to read as
         // ValidationFailed.
@@ -12424,7 +12460,7 @@ int main() {
                   notFound.result_json);
     }
 
-    // AX5 -- docs/roadmap/AX-2026-09.md. get_editor_view names what the
+    // AX5 -- get_editor_view names what the
     // editor points at, resolved against the timeline on screen; a backend
     // with no window says it has none.
     {
@@ -12466,7 +12502,7 @@ int main() {
                   text(selected->AsArray()[0], "clip_id") ==
                       "01K30000000000000000000004",
               "the selection, resolved to its clips: " + seen.result_json);
-        // D5, D6 -- docs/roadmap/DIALOGUE-2026-10.md. The passage the
+        // D5, D6 -- the passage the
         // editor marked around the playhead is named, a point elsewhere is
         // not.
         Check(
@@ -12613,7 +12649,7 @@ int main() {
                              "UnsupportedOperation");
     }
 
-    // VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. capture_editor_window
+    // VQA5 -- capture_editor_window
     // hands the window's picture over as an MCP image, with where its Metal
     // surfaces sit; what it asks the window is what the caller asked; a
     // backend with no window says it has none.
@@ -13433,9 +13469,9 @@ int main() {
         }
     }
 
-    // MOTIF2 -- docs/roadmap/MOTIF-2026-10.md.
+    // MOTIF2 -- the motifs an edit carries.
     CheckMotifs(fixture);
-    // PA5, PA9 -- docs/roadmap/PARITE-2026-11.md.
+    // PA5, PA9 -- a translated caption track, and the changes since a state.
     CheckTranslationAndChanges(fixture);
     // PRD14 -- ROADMAP.md.
     CheckArgumentRules();
@@ -13446,7 +13482,7 @@ int main() {
     CheckRequiredArguments(fixture);
     CheckDescriptionLengths();
     CheckCatalogWeightPosts();
-    // PF1 -- docs/roadmap/PROFIL-2026-11.md.
+    // PF1 -- the tool profiles.
     CheckToolProfiles(fixture);
     CheckDeclaredSetsAndSmallFixes(fixture);
     CheckSetClipEnabled(fixture);
@@ -13459,11 +13495,12 @@ int main() {
     // PRD35 -- ROADMAP.md.
     CheckEngineLogCalls(fixture);
     CheckTimelineHistory(fixture);
-    // FC7 -- docs/roadmap/FILMCRAFT-2026-10.md.
+    // FC7 -- the CMX 3600 tools.
     CheckEdlTools(fixture);
     CheckPasteCopies(fixture);
     CheckSeriesFindings(fixture);
-    // DC1 -- docs/roadmap/DECOUPAGE-2026-10.md.
+    // DC1 -- the dispatchers the suite did not reach before McpTools.cc was
+    // split.
     CheckInspectCutDispatch(fixture);
     CheckReviewCutsDispatch(fixture);
     CheckMusicStructureDispatch();

@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The fifth tool was Slip; it is
+// FC4 -- the fifth tool was Slip; it is
 // Resolve's Trim Edit mode now (TimelineView.h, TimelinePointerTool).
 enum class TimelineTool { Select, Hand, Zoom, Cut, Trim };
 
@@ -45,7 +45,7 @@ struct ResolvedSlot {
     Ulid clipId;
 };
 
-// D6 -- docs/roadmap/DIALOGUE-2026-10.md. A marker being stretched into a
+// D6 -- a marker being stretched into a
 // span with Option held: the end that stays, and the operation the pointer
 // has reached so far. Nothing is in the document until the button is
 // released.
@@ -94,10 +94,6 @@ struct TimelineDrawingInput {
     double width = 0.0;
     double timeline_height = 0.0;
     double video_height = 0.0;
-    // The widest graduation label, measured in the atlas's face.
-    double ruler_label_width = 0.0;
-    // The width a marker's note takes, measured the same way.
-    std::function<double(const std::string&)> marker_note_width;
     // The timeline surface has the keyboard.
     bool timeline_has_focus = false;
     bool has_valid_timeline_range = false;
@@ -147,7 +143,7 @@ std::string RushDisplayName(const Project& project, const LibraryMedia& media);
 // A rush's name on a timeline clip: as above, without its extension.
 std::string TimelineClipName(const Document& document, const Project& project,
                              const Ulid& sourceId);
-// PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. The name a clip carries on the
+// PRD27 -- the name a clip carries on the
 // timeline: a motion clip its composition's (MOTION-2026-09 M4), a carton its
 // words, any other its rush's. Drawn here and read by VoiceOver
 // (-timelineAccessibilityValue): one rule, so that what is heard is what is
@@ -156,7 +152,7 @@ std::string TimelineDrawnClipName(const Document& document,
                                   const Project& project,
                                   const DocumentClip* clip,
                                   const Ulid& sourceId);
-// D2 -- docs/roadmap/DIALOGUE-2026-10.md. A marker's colour is document
+// D2 -- a marker's colour is document
 // data, `#rrggbb` by default; the document accepts any short text there, so
 // what an agent wrote that is not a colour falls back on the theme's.
 ui::theme::Color MarkerDisplayColor(const DocumentMarker& marker);

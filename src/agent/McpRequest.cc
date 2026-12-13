@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <utility>
 
@@ -13,6 +14,16 @@ using mcp_json::Value;
 namespace {
 
 thread_local McpRequest* current_request = nullptr;
+
+// #423 -- progress is counted in millionths: a number is written with six
+// decimals (Value::MakeDouble), so two values closer than that would be
+// written alike, and progress must increase as the client reads it.
+constexpr int64_t kProgressUnits = 1000000;
+// The most a reported fraction is sent as: 1 is the answer's, and what is
+// left above gives the keep-alives of the pieces that follow room to
+// increase, one millionth each: ten thousand of them, more than a day
+// (McpRequest::Progress).
+constexpr int64_t kHighestProgress = 990000;
 
 std::string RequestKey(const Value& message) {
     if (!message.IsObject()) {
@@ -90,26 +101,38 @@ bool ReadMcpCancellation(const std::string& line, std::string& key) {
 }
 
 McpRequest::McpRequest(std::string key, Value progressToken,
-                       std::function<void(const std::string& line)> notify)
+                       std::function<void(const std::string& line)> notify,
+                       std::chrono::milliseconds keepAlive)
     : key_(std::move(key)),
       token_(std::move(progressToken)),
-      notify_(std::move(notify)) {}
+      notify_(std::move(notify)),
+      keep_alive_(keepAlive) {}
 
 void McpRequest::Progress(double fraction, const std::string& message) {
     if (!notify_ || !(token_.IsString() || token_.IsNumber()) || Cancelled()) {
         return;
     }
-    fraction = std::clamp(fraction, 0.0, 1.0);
+    int64_t value = std::min(
+        kHighestProgress,
+        static_cast<int64_t>(
+            std::llround(std::clamp(fraction, 0.0, 1.0) * kProgressUnits)));
     std::string line;
     {
         std::lock_guard<std::mutex> lock(progress_mutex_);
-        if (fraction <= sent_) {
-            return;
+        const auto now = std::chrono::steady_clock::now();
+        if (value <= sent_) {
+            if (now - sent_at_ < keep_alive_ || sent_ + 1 >= kProgressUnits) {
+                return;
+            }
+            value = sent_ + 1;
         }
-        sent_ = fraction;
+        sent_ = value;
+        sent_at_ = now;
         Value params = Value::MakeObject();
         params.Set("progressToken", token_);
-        params.Set("progress", Value::MakeDouble(fraction));
+        params.Set("progress",
+                   Value::MakeDouble(static_cast<double>(value) /
+                                     static_cast<double>(kProgressUnits)));
         params.Set("total", Value::MakeInt(1));
         if (!message.empty()) {
             params.Set("message", Value::MakeString(message));
@@ -128,6 +151,14 @@ McpRequest* CurrentMcpRequest() { return current_request; }
 ScopedMcpRequest::ScopedMcpRequest(McpRequest* request)
     : previous_(current_request) {
     current_request = request;
+    if (request != nullptr) {
+        MediaTaskWatch watch;
+        watch.cancel = request->CancelFlag();
+        watch.progress = [request](double fraction, const std::string& detail) {
+            request->Progress(fraction, detail);
+        };
+        watch_.emplace(std::move(watch));
+    }
 }
 
 ScopedMcpRequest::~ScopedMcpRequest() { current_request = previous_; }

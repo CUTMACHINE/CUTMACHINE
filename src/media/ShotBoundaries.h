@@ -1,6 +1,6 @@
 #pragma once
 
-// REFERENCE-2026-11 RF2 -- docs/roadmap/REFERENCE-2026-11.md. Where a
+// REFERENCE-2026-11 RF2 -- where a
 // finished film cuts, and how: the shot boundaries of a video measured from
 // its pictures alone, for a film CUTMACHINE did not edit (a reference reel,
 // an ad someone points to). A timeline of this project already knows its

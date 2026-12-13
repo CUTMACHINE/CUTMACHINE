@@ -91,7 +91,7 @@ bool IntegralTimebase(const MediaRate& rate, int64_t& timebase) {
 
 std::string Indent(size_t depth) { return std::string(depth * 4, ' '); }
 
-// FI6 -- docs/roadmap/FIABILITE-2026-10.md. An agent chooses this path:
+// FI6 -- an agent chooses this path:
 // publishing an XML must never truncate the project, a rush, or a previous
 // delivery. Stage the complete bytes beside the destination and install
 // them without replacement, including on volumes without hard links.
@@ -417,16 +417,16 @@ bool BuildResolveXmlTimeline(const Document& document,
                         "measured in Resolve): set it in Resolve instead";
                 return false;
             }
-            // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its
+            // IE7 -- a stage at its
             // neutral grades nothing, and is not counted.
             if (ClipGradeChangesPicture(document, clip))
                 ++built.grades_not_sent;
-            // EF3 -- docs/roadmap/EFFETS-2026-10.md. Nor does a blur: the
+            // EF3 -- nor does a blur: the
             // XML's Gaussian Blur filter was never measured against Resolve.
             // Counted rather than refused, as a grade is: it changes how the
             // shot looks, not the montage the XML exists to carry.
             if (ClipHasBlur(clip)) ++built.blurs_not_sent;
-            // PA8 -- docs/roadmap/PARITE-2026-11.md. Nor a mask: counted,
+            // PA8 -- nor a mask: counted,
             // for the same reason.
             if (ClipHasMask(clip)) ++built.masks_not_sent;
             ordered.push_back(&clip);
@@ -523,7 +523,7 @@ bool BuildResolveXmlTimeline(const Document& document,
         error = "the active timeline has no video clip to send";
         return false;
     }
-    // R6 -- docs/roadmap/REEL-2026-09.md. A sequence look does not travel in
+    // R6 -- a sequence look does not travel in
     // the xmeml: R9 measured that Resolve's timeline node graph has no node
     // and its API creates none, so a LUT arrives through a colour group's
     // post-clip graph (SetLUT), which this file does not write. Refused by
@@ -547,7 +547,7 @@ bool BuildResolveXmlTimeline(const Document& document,
             }
         }
         if (track == nullptr) continue;
-        // R5 -- docs/roadmap/REEL-2026-09.md. An edge transition names one
+        // R5 -- an edge transition names one
         // clip; a dissolve still names two. The span, the alignment split
         // included, is TransitionRender.h's, so an odd-length centred
         // dissolve lands where the engine already says it does instead of

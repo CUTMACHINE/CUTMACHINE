@@ -1,4 +1,4 @@
-// SYNCHRO-2026-10 SY1 -- docs/roadmap/SYNCHRO-2026-10.md. The offset between
+// SYNCHRO-2026-10 SY1 -- the offset between
 // two sounds of one take, on synthetic signals whose offset is known: exact
 // to the sample through gain, noise, a filter and a room; refused by name
 // for unrelated sounds, a tone, a loop and a drift past half a frame.

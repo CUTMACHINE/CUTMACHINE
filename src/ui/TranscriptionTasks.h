@@ -1,6 +1,6 @@
 #pragma once
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. What the window's « Transcrire »
+// DC3 -- what the window's « Transcrire »
 // actions decide before and after their Whisper tasks, none of which needs
 // AppKit: which rushes a timeline transcription reads, whether a rush's
 // cached transcript answers the request, what an ended task does to its

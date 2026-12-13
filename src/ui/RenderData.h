@@ -1,7 +1,7 @@
 #pragma once
 
 // What the monitor and the timeline draw, as a display list: rectangles
-// (rounded and clipped since FO1, docs/roadmap/FORMES-2026-11.md), glyph
+// (rounded and clipped since FO1), glyph
 // runs and icons of the atlas (MetalRect, MetalText, MetalIcon), and
 // the picture's grading, framing, masks and veils. Split out of Renderer.h,
 // which imports AppKit, so that the list can be built in portable C++ and
@@ -21,7 +21,7 @@
 #include <variant>
 #include <vector>
 
-// FO1 -- docs/roadmap/FORMES-2026-11.md. A rounded rectangle that cuts what
+// FO1 -- a rounded rectangle that cuts what
 // is drawn inside it, in points like the shape it cuts. A clip is drawn as a
 // stack of rectangles (body, name strip, shade, waveform, veils, selection):
 // rounding the body alone would leave the shapes laid over it squaring its
@@ -51,7 +51,7 @@ struct MetalRect {
     float bottom_green = 0.0f;
     float bottom_blue = 0.0f;
     float bottom_alpha = 1.0f;
-    // FO1 -- docs/roadmap/FORMES-2026-11.md. Rounded corners, in points,
+    // FO1 -- rounded corners, in points,
     // traced by a distance field with a one-pixel antialiased coverage that
     // stays inside the rectangle: its straight edges cover the pixels they
     // covered before, only its corners change. Clamped to half the shorter
@@ -59,7 +59,7 @@ struct MetalRect {
     // renderer always drew, pixel for pixel: the shader takes its old path.
     double corner_radius = 0.0;
     MetalClip clip;
-    // FO2 -- docs/roadmap/FORMES-2026-11.md. A border inside the rectangle,
+    // FO2 -- a border inside the rectangle,
     // in points, traced by the same distance field: its outer edge is the
     // rectangle's (rounded with it), its inner edge the rectangle inset by
     // the width, with the radius less the width. It lies over the fill, as
@@ -126,11 +126,11 @@ struct MetalIcon {
 
 using MetalDrawCommand = std::variant<MetalRect, MetalText, MetalIcon>;
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A clip's mask as the renderer is
+// PA8 -- a clip's mask as the renderer is
 // handed it: DocumentClip::mask's fractions turned into floats once, the
 // shape as shader.metal counts it (0 none, 1 rectangle, 2 ellipse; PA15,
 // 3 the people, whose coverage is the matte the slot is handed).
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The matte of the source frame a
+// PA15 -- the matte of the source frame a
 // slot shows when its clip is cut out along its people (PersonMatte.h):
 // 8-bit grey, rows packed, covering the whole displayed picture. The bytes
 // belong to the caller and live until the render returns. None (null) for
@@ -172,7 +172,7 @@ inline MonitorMask MonitorMaskOf(const ClipMask& mask) {
     return out;
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. The rectangle ClipFraming.h resolved,
+// R1 -- the rectangle ClipFraming.h resolved,
 // in the form the renderer draws: the part of the *displayed* picture to
 // sample, as fractions of it, and the rectangle to draw it in, in sequence
 // pixels. Fractions rather than pixels because the monitor may be decoding
@@ -216,7 +216,7 @@ inline MonitorFraming MonitorFramingOf(const ClipFramingGeometry& geometry,
     return framing;
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. An animated clip as the export draws
+// R2 -- an animated clip as the export draws
 // it: the constant crop scaled onto the whole picture's rectangle, which
 // the frame then cuts (Export.cc cannot re-crop per frame, `crop` takes its
 // size once). The drawn rectangle is the same as above; what differs is
@@ -250,7 +250,7 @@ inline MonitorFraming MonitorFramingOfWholePicture(
     return framing;
 }
 
-// R5 -- docs/roadmap/REEL-2026-09.md. The flat colour a "dip_to_color" of
+// R5 -- the flat colour a "dip_to_color" of
 // the layer's own track lays over it, already in the renderer's terms: the
 // sRGB channels of the document's #rrggbb, and the exact fraction
 // TransitionRender.h computed turned into a float once. Renderer.mm never
@@ -269,7 +269,7 @@ struct TimelineRenderData {
     // Zero fits the image to the viewer. Positive values are native-pixel
     // magnifications: 1.0 = 100%, 2.0 = 200%.
     double video_zoom = 0.0;
-    // DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md (case 107a). Record's
+    // DEC42 (case 107a) -- Record's
     // zoom magnifies the sequence frame for every clip, framed or not
     // (CaptionOverlayLayout.h, FitPictureInFrame); the Source monitor,
     // false, keeps magnifying the rush's own pixels.
@@ -303,13 +303,13 @@ struct TimelineRenderData {
     // the inverse of the display view rather than the camera's input
     // transform (ColorManagement.h). Beyond its size, a camera frame.
     std::vector<uint8_t> video_display_referred;
-    // G3 -- docs/roadmap/GRADE-2026-09.md. Parallel to the frames too: the
+    // G3 -- parallel to the frames too: the
     // colour input each frame's media declares (Document::ColorManagementFor
     // resolves it), read in place of the project's. Beyond this vector's
     // size, or undeclared, the frame follows the project, exactly as before
     // this ticket.
     std::vector<MediaColorInput> video_color_inputs;
-    // G6 -- docs/roadmap/GRADE-2026-09.md. The reference still, drawn as it
+    // G6 -- the reference still, drawn as it
     // is over the left `reference_position` of the frame by the output pass
     // (MonitorCompare.h); null for none, which is every monitor that shows
     // none, drawn as it was. Shared rather than copied: the renderer keeps
@@ -327,7 +327,7 @@ struct TimelineRenderData {
     // nothing for a slot beyond this vector's size or one whose alpha is
     // zero, which is every frame of every project that dips nowhere.
     std::vector<MonitorVeil> video_veils;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. Parallel to the frames too:
+    // EF3 -- parallel to the frames too:
     // each one's Gaussian blur, its sigma in sequence pixels
     // (DocumentClip::blur turned into a float once). Zero, or a slot beyond
     // this vector's size, is a sharp layer, drawn exactly as before this
@@ -336,7 +336,7 @@ struct TimelineRenderData {
     // with its opacity: the picture the export blurs with `gblur`
     // (ClipBlur.h), within a gap tests/monitor_export_parity_tests.mm bounds.
     std::vector<float> video_blurs;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. Parallel to the frames too:
+    // PA8 -- parallel to the frames too:
     // each one's mask (MonitorMaskOf above). A slot beyond this vector's
     // size, or one without a shape, is a whole picture, drawn exactly as
     // before this ticket. The mask scales the layer's coverage where its
@@ -347,7 +347,7 @@ struct TimelineRenderData {
     // mask is of shape 3 (MonitorMatte above), sampled where the shape's
     // rule would be evaluated.
     std::vector<MonitorMatte> video_mattes;
-    // R6 -- docs/roadmap/REEL-2026-09.md. The sequence's look LUT, already
+    // R6 -- the sequence's look LUT, already
     // read from the project package and checked against its digest
     // (LookLutStorage.h): the renderer resolves nothing itself, as it
     // resolves neither a framing nor a fade curve. A zero `size` is a

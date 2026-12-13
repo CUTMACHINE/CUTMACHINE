@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Playback and
+// STRUCTURE-2026-11 ST4 -- playback and
 // the monitors: the transport, what each tick asks of the decoders and
 // reads ahead (PERF-2026-09, PERF13 to PERF17), the decoders opened,
 // installed and closed, the frame presented at the display's deadline, the

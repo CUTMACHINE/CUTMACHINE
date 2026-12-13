@@ -1,4 +1,4 @@
-// PA7 -- docs/roadmap/PARITE-2026-11.md. A handheld shot steadied: the rule
+// PA7 -- a handheld shot steadied: the rule
 // on synthetic paths (a pan kept, a tremble removed, the zoom it costs, the
 // edge of the room), the operations it lays on a clip, applied and undone
 // byte for byte, and the movement read back from a rush whose every shift

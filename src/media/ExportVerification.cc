@@ -146,7 +146,7 @@ enum class Expectation { Black, Picture, Unverifiable };
 struct ExpectedFrame {
     Expectation kind = Expectation::Black;
     ResolvedFrame frame;
-    // R1 -- docs/roadmap/REEL-2026-09.md. Which decode this frame is
+    // R1 -- which decode this frame is
     // compared against: a source is decoded once per framing used on it,
     // because two clips of one rush framed differently do not show the
     // same picture at the same source frame.
@@ -484,7 +484,7 @@ bool VerifyExport(const Document& document,
                 const bool fading =
                     shown != nullptr &&
                     ClipAnimates(*shown, ClipAnimatedParameter::Opacity);
-                // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred clip is
+                // EF3 -- a blurred clip is
                 // delivered as a picture its source thumbnail is not: at the
                 // thumbnails' size a strong blur reads as another shot, a
                 // light one passes or fails by chance. Counted unverifiable,
@@ -494,7 +494,7 @@ bool VerifyExport(const Document& document,
                 // the tracks below.
                 const bool blurred = shown != nullptr && (ClipHasBlur(*shown) ||
                                                           ClipHasMask(*shown));
-                // R5 -- docs/roadmap/REEL-2026-09.md. A colour dip over
+                // R5 -- a colour dip over
                 // this track, by the one function the monitor and the
                 // export also ask. A frame the veil covers entirely is
                 // the colour and nothing else, so a black dip at full

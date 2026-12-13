@@ -1,6 +1,6 @@
 #pragma once
 
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The roto: the people a media
+// PA15 -- the roto: the people a media
 // shows, cut out frame by frame. A clip whose mask has the shape "person"
 // (Document.h, ClipMask) keeps its picture where this matte is white and
 // lets the tracks below show where it is black.

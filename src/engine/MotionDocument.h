@@ -95,7 +95,7 @@ mcp_json::Value WithDefinitionIdentities(const mcp_json::Value& definition);
 // The same for one animation (`{"interpolate": ...}` or `{"spring": ...}`).
 mcp_json::Value WithAnimationIdentities(const mcp_json::Value& animation);
 
-// MB1 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The inverse, for a
+// MB1 -- the inverse, for a
 // definition that leaves its document: every node's `uid` and every
 // interpolation's `uids` removed, from the root node down. A piece of the
 // motion library is added to many projects, and each addition must draw its

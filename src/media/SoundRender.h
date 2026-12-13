@@ -1,6 +1,6 @@
 #pragma once
 
-// SN7 -- docs/roadmap/SON-2026-10.md. A ditty rendered against a timeline of
+// SN7 -- a ditty rendered against a timeline of
 // the open project, by the engine, without Node.
 //
 // The render is tools/cutmachine-sound's own JavaScript (job.mjs), played by

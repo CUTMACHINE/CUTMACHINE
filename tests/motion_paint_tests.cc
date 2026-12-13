@@ -1,4 +1,4 @@
-// REMOTION-PARITY-2026-09 REM3 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM3.
 // Paint, masks, effects and transitions drawn by the real painter: the
 // corpus scenes C15 (a fade then a slide), C16 (an animated gradient), C17
 // (a shadow, a blur, a bounded glow) and C18 (a circle then a polygon
@@ -50,7 +50,7 @@ MotionComposition Parse(const std::string& json, const std::string& label) {
 bool Render(const MotionComposition& composition, int64_t frame,
             const std::string& directory, MotionRaster& raster,
             MotionFrame& evaluated, const std::string& label) {
-    MotionCoreTextMeasurer measurer(directory);
+    PortableTextMeasurer measurer(directory);
     MotionError error;
     const bool ok = EvaluateMotionFrame(composition, mcp_json::Value(), frame,
                                         measurer, evaluated, error) &&
@@ -226,7 +226,7 @@ void TestC17Painted() {
     Check(halo.alpha > 20 && halo.red > 200 && halo.green > 170 &&
               halo.blue < 120,
           "C17 lays a yellow glow around the title: " + Text(halo));
-    // PRD5 -- docs/roadmap/PRODUIT-2026-10.md. Frame 0 is evaluated into a
+    // PRD5 -- frame 0 is evaluated into a
     // frame of its own: `title` points into `frame`, and evaluating into
     // `frame` again frees the nodes it points to. The halo is read where the
     // title sits at frame 20, as before.
@@ -356,17 +356,17 @@ void TestMaskPainted() {
 
 // The italic of a family, or FontMissing: never a slanted roman.
 void TestItalic() {
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionTextStyle style;
     style.font_family = "Helvetica Neue";
     style.font_size = 40;
     std::string upright;
     std::string italic;
     MotionError error;
-    Check(measurer.ResolveFontName(style, upright, error),
+    Check(measurer.FontPostScriptName(style, upright, error),
           "Helvetica Neue resolves: " + error.message);
     style.italic = true;
-    Check(measurer.ResolveFontName(style, italic, error) &&
+    Check(measurer.FontPostScriptName(style, italic, error) &&
               italic.find("Italic") != std::string::npos && italic != upright,
           "fontStyle italic takes the family's italic face: " + italic);
     // FI4 -- ROADMAP.md. This build-generated family has only one upright
@@ -376,7 +376,7 @@ void TestItalic() {
     style.font_family = "CUTMACHINE Test Upright";
     style.font_weight = 600;
     style.italic = false;
-    Check(measurer.ResolveFontName(style, upright, error) &&
+    Check(measurer.FontPostScriptName(style, upright, error) &&
               upright == "CUTMACHINETestUpright",
           "the private family resolves its real upright face: " + upright);
     style.italic = true;
@@ -458,7 +458,7 @@ void TestNumericVariant() {
                   std::string::npos,
           "the descriptor says which figures a text shows, and only then");
 
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionTextStyle style;
     style.font_family = "Baskerville";
     style.font_size = 60;
@@ -537,7 +537,7 @@ bool WriteTurnedJpeg(const std::string& path) {
 void TestTurnedPhoto(const std::filesystem::path& directory) {
     Check(WriteTurnedJpeg((directory / "turned.jpg").string()),
           "the turned photo is written");
-    MotionCoreTextMeasurer measurer(directory.string());
+    PortableTextMeasurer measurer(directory.string());
     MotionError error;
     double width = 0.0;
     double height = 0.0;
@@ -751,7 +751,7 @@ void TestMotionDesignTools2() {
         R"("left":100,"top":40,"width":60,"height":20,)"
         R"("backgroundColor":"#FFFFFF"}}]}})",
         "scale");
-    MotionCoreTextMeasurer measurer(kFonts);
+    PortableTextMeasurer measurer(kFonts);
     MotionFrame evaluated;
     MotionRaster half;
     if (EvaluateMotionFrame(box, mcp_json::Value(), 0, measurer, evaluated,
@@ -801,7 +801,7 @@ void TestMotionDesignTools2() {
           "slice changes its pattern with the whole part of the phase");
 }
 
-// MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. What the shutter does to a
+// MA7 -- what the shutter does to a
 // grain whose phase moves: a still grey box, grain(0.3) with its phase
 // animated one unit a frame. From a whole phase at the frame, every
 // instant of a 360-degree shutter has the same whole part, the same grain,
@@ -920,7 +920,7 @@ void TestPatternsFollowTheNode() {
           "inside it");
 }
 
-// MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. The three track mattes, by
+// MA7 -- the three track mattes, by
 // the plain path and by the depth path, over a red bar from 0 to 40 px: a
 // white matte over its left half (mask-in, mask-out), or from 20 to 60 px
 // (atop).

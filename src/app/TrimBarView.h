@@ -1,6 +1,6 @@
 #pragma once
 
-// ON8 -- docs/roadmap/ONGLETS-2026-10.md. The trim bar, in the timeline's
+// ON8 -- the trim bar, in the timeline's
 // tool row between the transport letters and the timecode. It shows what
 // TrimBar.h describes and hands back the action of the button pressed; it
 // trims nothing. Its buttons never take the keyboard, so that the trim keys

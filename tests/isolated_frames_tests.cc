@@ -14,7 +14,7 @@
 
 #include "TestSupport.h"
 
-// R8 -- docs/roadmap/REEL-2026-09.md. The portable half of the ticket: the
+// R8 -- the portable half of the ticket: the
 // detection rule and the range planning, with no FFmpeg and no macOS. This
 // is where acceptance criteria 1 and 2 are decided, because this is where
 // they can be decided without a rush -- the film they were measured on is

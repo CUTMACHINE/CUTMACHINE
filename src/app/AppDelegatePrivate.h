@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD8 -- docs/roadmap/PRODUIT-2026-10.md. What main.mm shares with the
+// PRD8 -- what main.mm shares with the
 // other files of the window and with its test harness
 // (tests/ui_smoke/UiSmokeHarness.mm, which only cutmachine_ui_smoke_tests
 // compiles): the includes, the window's state (AppState and the types it
@@ -226,7 +226,7 @@ struct RenderedSlot {
     }
 };
 
-// PRD7 -- docs/roadmap/PRODUIT-2026-10.md. What the background task read of
+// PRD7 -- what the background task read of
 // each file, as the engine's ingest leaves it (ProbeIngestFile, Ingest.h):
 // the window no longer has a probe result of its own.
 struct ProbedImportBatch {
@@ -302,7 +302,7 @@ struct AppState {
     // gestures writes only its last state, which holds all of them.
     std::mutex pendingCommitMutex;
     std::shared_ptr<ProjectCommitJob> pendingCommit;
-    // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). What an agent relayed
+    // PRD25 (D3) -- what an agent relayed
     // to this window did (AgentJournal.h): listed in the Agent panel, its
     // last call's clips marked on the timeline. In memory, gone with the
     // window.
@@ -340,7 +340,7 @@ struct AppState {
     std::set<std::string> reportedMotionKeys;
     // REM5 -- the visual editor of motion (MotionCanvasState above).
     MotionCanvasState motionCanvas;
-    // R6 -- docs/roadmap/REEL-2026-09.md. The sequence's look LUT, read
+    // R6 -- the sequence's look LUT, read
     // once from the project package and kept until the document names
     // another digest. `reportedLookLut` holds the digests whose read
     // already failed, so a missing or altered .cube is reported once and
@@ -348,7 +348,7 @@ struct AppState {
     // above).
     LoadedLookLut lookLut;
     std::set<std::string> reportedLookLuts;
-    // PA15 -- docs/roadmap/PARITE-2026-11.md. The mattes of the media whose
+    // PA15 -- the mattes of the media whose
     // clips are cut out along their people, open for Record to read the
     // frame each slot shows (PersonMatte.h); reopened when the file is
     // computed again. `matteFrames` holds each slot's frame for the render
@@ -377,7 +377,7 @@ struct AppState {
         std::make_unique<MediaTaskManager>(2);
     std::map<Ulid, std::shared_ptr<ProbedImportBatch>> pendingImports;
     std::map<Ulid, PendingProxy> pendingProxies;
-    // IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The matte or the motion an
+    // IE5 -- the matte or the motion an
     // effect dropped from the Effets tab is waiting for.
     std::map<Ulid, PendingEffectAnalysis> pendingEffectAnalyses;
     std::map<Ulid, PendingWaveform> pendingWaveforms;
@@ -474,7 +474,7 @@ struct AppState {
     bool linkedSelection = true;
     bool linkedSelectionGesture = true;
     std::vector<TimelineClipboardClip> timelineClipboard;
-    // GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The stack
+    // GR11, DEC30 -- the stack
     // Couleur › Copier l'étalonnage took, held until it is pasted:
     // transient window state, never the document's.
     std::optional<std::vector<ClipEffect>> gradeClipboard;
@@ -493,13 +493,13 @@ struct AppState {
     int hoveredTimelineTool = -1;
     Ulid hoveredTrackId;
     int hoveredTrackControl = -1;
-    // D2 -- docs/roadmap/DIALOGUE-2026-10.md. The marker whose flag the
+    // D2 -- the marker whose flag the
     // pointer is on: its note is shown under the ruler.
     Ulid hoveredMarkerId;
     // Visual QA of 1 October 2026 -- what the last zoom at the pointer held
     // still, kept while the pointer stays put (TimelineView.h).
     std::optional<TimelineZoomAnchor> zoomAnchor;
-    // D6 -- docs/roadmap/DIALOGUE-2026-10.md. A marker being stretched into
+    // D6 -- a marker being stretched into
     // a span with Option held: the end that stays, and the operation the
     // pointer has reached so far. Nothing is in the document until the
     // button is released.
@@ -518,7 +518,7 @@ struct AppState {
     // The clip under the pointer on the timeline: an audio clip's fade
     // handles are drawn while the pointer is on it, as on a selected one.
     Ulid hoveredClipId;
-    // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The trim mode: the edit
+    // FC4 -- the trim mode: the edit
     // points selected, their side, the J/K/L dynamic trim (TrimSession.h).
     // Interface state, like the clip selection: never in the document.
     trim::TrimSession trimSession;
@@ -568,7 +568,7 @@ struct AppState {
     // is typed in (MediaPanelModel.h, DisplayedCartonText).
     std::optional<ui::media_panel::CartonTextPreview> cartonPreview;
     VideoScopeMode programVideoScope = VideoScopeMode::Off;
-    // G6 -- docs/roadmap/GRADE-2026-09.md. The Record monitor's comparison
+    // G6 -- the Record monitor's comparison
     // (MonitorCompare.h), its reference still, and a grab the next Record
     // render makes. Local preferences, never the document.
     MonitorCompare monitorCompare;
@@ -587,7 +587,7 @@ struct AppState {
     bool exportRunning = false;
 };
 
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. The setup report and
+// PRD21 (window) -- the setup report and
 // the two settings only the window keeps (SetupNotice.h), gathered together
 // off the main thread: the report probes FFmpeg, may read the Keychain, and
 // every file it looks at may sit on a slow disk.
@@ -632,7 +632,7 @@ std::vector<TimelineClipboardClip> CopyTimelineClips(
 NSString* MenuKeyEquivalentForShortcut(NSString* key);
 bool ParseShortcutSpec(NSString* spec, NSString** key,
                        NSEventModifierFlags* modifiers, NSString** error);
-// CH6 (review) -- docs/roadmap/CHARTE-2026-11.md. The menu bar's commands
+// CH6 (review) -- the menu bar's commands
 // that change the montage, refused while the Charte panel holds the
 // keyboard; and whether an item is the menu bar's (WindowSupport.mm).
 bool IsMontageMenuAction(SEL action);
@@ -700,7 +700,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 @interface TimelineMetalView : NSView
 @property(nonatomic, weak) id<TimelineEventTarget> eventTarget;
 @property(nonatomic, weak) id<TimelineMetalViewResizeTarget> resizeTarget;
-// PRD27 -- docs/roadmap/PRODUIT-2026-10b.md. What VoiceOver reads as this
+// PRD27 -- what VoiceOver reads as this
 // view's value, asked each time it reads it: a value set once would be
 // stale by the next frame. Nil: the view has none.
 @property(nonatomic, copy) NSString* (^accessibilityValueProvider)(void);
@@ -726,7 +726,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 @property(nonatomic, strong) NSIndexPath* indexPath;
 @end
 
-// LG5 -- docs/roadmap/LEGENDES-2026-10.md. The cartons over the Record
+// LG5 -- the cartons over the Record
 // monitor: the caption renderer's picture of the frame (CaptionRenderer.h),
 // the one the export lays on the file, drawn at the size the frame is shown
 // and laid over it. It hosts its own layer, whose contents are that
@@ -810,7 +810,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 // Chat (F2.4) tabs. See PanelHostView.h -- the set of tabs and their order
 // are fixed at construction time, never user-rearrangeable.
 @property(nonatomic, strong) CMPanelHostView* rightDockPanel;
-// ON1, ON2 -- docs/roadmap/ONGLETS-2026-10.md. The bar of pages at the
+// ON1, ON2 -- the bar of pages at the
 // bottom, the page shown and the panels open on it. `rememberWorkspace` is
 // NO while the smoke run lays the window out its own way: a page chosen by
 // the test is not written into the editor's preferences.
@@ -856,14 +856,14 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 // "assign, never explicitly torn down" convention `state` below already
 // uses.
 @property(nonatomic, strong) CMChatPanelView* chatPanelView;
-// ON3 -- docs/roadmap/ONGLETS-2026-10.md. The Agent's own floating window,
+// ON3 -- the Agent's own floating window,
 // which holds chatPanelView (AgentWindow.h). `agentShown`: shown by the
 // person, though the application hides it while another is active;
 // `agentUnread`: a row added while it was hidden; `agentPlaced`: placed once
 // this session, its frame then the one to keep; `agentPlacing`: a frame set
 // by the window, not by the hand.
 @property(nonatomic, strong) NSPanel* agentWindow;
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel, built the first
+// CH6 -- the Charte panel, built the first
 // time Affichage > Charte... asks for it (CharterPanel.h).
 @property(nonatomic, strong) CMCharterPanel* charterPanel;
 @property(nonatomic) BOOL agentShown;
@@ -871,7 +871,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 @property(nonatomic) BOOL agentPlaced;
 @property(nonatomic) BOOL agentPlacing;
 @property(nonatomic, assign) McpLiveBackend* chatBackend;
-// AX1 -- docs/roadmap/AX-2026-09.md. The endpoint an external agent reaches
+// AX1 -- the endpoint an external agent reaches
 // the open project through, over the same live backend as the chat panel.
 // Allocated once the project is open and never freed: it may still have a
 // connection waiting on the main thread when the app quits (Abandon).
@@ -903,7 +903,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 @property(nonatomic, strong) NSView* mediaTabContentMedia;
 @property(nonatomic, strong) NSView* mediaTabContentAudio;
 @property(nonatomic, strong) NSView* mediaTabContentCaptions;
-// EF1 -- docs/roadmap/EFFETS-2026-10.md. The « Effets » tab.
+// EF1 -- the « Effets » tab.
 @property(nonatomic, strong) CMEffectsPanelView* effectsPanelView;
 @property(nonatomic, strong) NSTableView* audioTable;
 @property(nonatomic, strong) NSScrollView* audioScroll;
@@ -928,7 +928,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 @property(nonatomic, strong) NSTextField* sourceMonitorTitleLabel;
 @property(nonatomic, strong) NSTextField* sourceMonitorZoneLabel;
 @property(nonatomic, strong) NSTextField* programMonitorTitleLabel;
-// LG5 -- docs/roadmap/LEGENDES-2026-10.md. The cartons over Record, as the
+// LG5 -- the cartons over Record, as the
 // export draws them (CMCaptionView).
 @property(nonatomic, strong) CMCaptionView* programCaptionView;
 @property(nonatomic, strong) NSPopUpButton* sourceMonitorZoomPopup;
@@ -976,7 +976,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
 // Out of lot, 29 October 2026 -- waits until every gesture save already on
 // the commit queue is on disk (or has failed); anything that reads the
 // package from disk calls it first.
-// DEC39 -- docs/roadmap/PHASES-2026-08.md. « Fichier › Nouveau projet… » and
+// DEC39 -- « Fichier › Nouveau projet… » and
 // « Ouvrir un projet… » in the editor (main.mm, ProjectSwitch.h).
 - (NSString*)selectedBrowserObjectId;
 // ON3 -- the Agent's window, from the toggle, the menu or its key.
@@ -1016,7 +1016,7 @@ NSURL* CMSaveSheetAnswer(NSSavePanel* save, NSModalResponse response);
                                  (NSCollectionViewDropOperation)dropOperation;
 - (void)setLinkedSelectionEnabled:(BOOL)enabled;
 - (void)fitTimelineToViewportWidth;
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The trim mode.
+// FC4 -- the trim mode.
 @end
 
 // CF1 -- screen/window wiring only; the policy and agent contract live in

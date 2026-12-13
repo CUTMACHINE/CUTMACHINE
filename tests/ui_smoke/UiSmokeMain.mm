@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST1 -- docs/roadmap/STRUCTURE-2026-11.md. The entry of
+// STRUCTURE-2026-11 ST1 -- the entry of
 // cutmachine_ui_smoke_tests, which links the editor's own objects: it reads
 // the run's flags, installs the hooks through which the run observes the
 // editor and answers in a person's place (AppTestHooks.h), then hands over

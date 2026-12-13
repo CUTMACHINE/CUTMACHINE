@@ -1,6 +1,6 @@
 #pragma once
 
-// JT2 -- docs/roadmap/JETONS-2026-11.md. The colour every token of the
+// JT2 -- the colour every token of the
 // interface is written in, on its own so that the hand-written UiTheme.h and
 // the generated UiTokens.h can both name it: UiTheme.h includes UiTokens.h
 // (JT3), which therefore cannot include UiTheme.h back. Channels in [0, 1],

@@ -1,14 +1,14 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM3 -- docs/roadmap/REMOTION-PARITY-2026-09.md,
-// docs/MOTION_FORMAT.md. The raster effects of a node -- blur, drop shadow,
-// glow, displacement -- on the pixels it painted.
+// REMOTION-PARITY-2026-09 REM3 -- docs/MOTION_FORMAT.md. The raster effects
+// of a node -- blur, drop shadow, glow, displacement -- on the pixels it
+// painted.
 //
 // Plain loops on premultiplied float RGBA, no library: the same pixels on
 // every machine, which is what lets a rendered effect be compared byte for
 // byte. The blur is SVG's feGaussianBlur: from a deviation of 2 pixels,
 // three box blurs whose sizes the specification gives; below, the Gaussian
-// kernel itself. The painter (MotionRender.mm) draws a node into a layer,
+// kernel itself. The painter (MotionRender.cc) draws a node into a layer,
 // hands it here and composites the result; the evaluator says which pixels
 // it may write (MotionGeometry.h).
 //
@@ -25,7 +25,7 @@ struct MotionLayer {
     int32_t width = 0;
     int32_t height = 0;
     std::vector<float> rgba;
-    // MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. Where the node's painted
+    // MA7 -- where the node's painted
     // area starts, in this layer's pixels: grain() and slice() count their
     // cells and bands from there. The painter cuts the layer at the frame's
     // edge, and a pattern counted from the layer's own corner stayed fixed

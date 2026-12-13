@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. What the
+// STRUCTURE-2026-11 ST4 -- what the
 // Record monitor shows beside the picture (GRADE-2026-09 G6, PRD37): the
 // reference still and the comparison split, the grade bypass, and the video
 // scope's panel. MonitorCompare.h and VideoScopes.h decide; these methods

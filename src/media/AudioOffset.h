@@ -1,6 +1,6 @@
 #pragma once
 
-// SYNCHRO-2026-10 SY1 -- docs/roadmap/SYNCHRO-2026-10.md. How far the sound
+// SYNCHRO-2026-10 SY1 -- how far the sound
 // of one recording sits from another's: a recorder's mix against the sound
 // a camera took of the same take, or two cameras on one take. Read only: it
 // says where, it places nothing (SY2 does).

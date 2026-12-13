@@ -1,4 +1,4 @@
-// R9 -- docs/roadmap/REEL-2026-09.md. Le renvoi par fichier : vitesses et
+// R9 -- le renvoi par fichier : vitesses et
 // fondus enchaînés, dans les unités du xmeml (images de séquence après
 // vitesse). Rien ici ne touche Resolve : l'écrivain est du C++ portable.
 
@@ -98,7 +98,7 @@ Document Montage() {
     return document;
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. Two keys on one clip, the smallest
+// R2 -- two keys on one clip, the smallest
 // animation the document accepts.
 std::vector<ClipParameterAnimation> ZoomTrack() {
     ClipKeyframe first;
@@ -115,7 +115,7 @@ std::vector<ClipParameterAnimation> ZoomTrack() {
     return {track};
 }
 
-// FI6 -- docs/roadmap/FIABILITE-2026-10.md. Real files and a real package:
+// FI6 -- real files and a real package:
 // all entry points must refuse a destination that already names anything.
 void TestPublication() {
     namespace fs = std::filesystem;
@@ -631,7 +631,7 @@ int main() {
     Check(BuildResolveXmlTimeline(graded, counted, error) &&
               counted.grades_not_sent == 1,
           "un étalonnage n'est pas transmis, et il est compté : " + error);
-    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. Un outil laissé à son
+    // IE7 -- un outil laissé à son
     // neutre n'étalonne rien, et n'est pas compté.
     Document neutral = graded;
     neutral.sequence.tracks[0].clips[0].effects[0].params.clear();
@@ -639,7 +639,7 @@ int main() {
     Check(BuildResolveXmlTimeline(neutral, uncounted, error) &&
               uncounted.grades_not_sent == 0,
           "une exposition à son neutre n'est pas comptée : " + error);
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. Nor a blur, counted the same
+    // EF3 -- nor a blur, counted the same
     // way rather than refused.
     Document blurred = plain;
     blurred.sequence.tracks[0].clips[0].blur = {10, 1};
@@ -648,7 +648,7 @@ int main() {
               blurCounted.blurs_not_sent == 1 &&
               blurCounted.grades_not_sent == 0,
           "un flou n'est pas transmis, et il est compté : " + error);
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. Nor a mask.
+    // PA8 -- nor a mask.
     Document masked = plain;
     masked.sequence.tracks[0].clips[0].mask.shape = kClipMaskRectangle;
     ResolveXmlTimeline maskCounted;

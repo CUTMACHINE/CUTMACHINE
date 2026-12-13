@@ -137,7 +137,7 @@ int PixelFormatBitDepth(const std::string& name) {
 
 namespace {
 
-// R5 -- docs/roadmap/REEL-2026-09.md. One side of a colour dip: a ramp of
+// R5 -- one side of a colour dip: a ramp of
 // `frames` frames starting at sequence frame `start`, towards the colour
 // when `to_color` and away from it otherwise. Exactly the two branches of
 // the curve TransitionRender.h writes -- k/pre before the cut, (n-k)/post
@@ -157,7 +157,7 @@ struct ExportColorFade {
     std::vector<EffectParamValue> alphas;
 };
 
-// VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The dip is a veil laid over
+// VQA2 -- the dip is a veil laid over
 // the picture, as the monitor draws it: a flat layer of the colour whose
 // ALPHA follows the ramp, sized to the picture by `scale2ref` and put on
 // with `overlay`. `fade` used to act on the picture itself. On the QA run's
@@ -200,7 +200,7 @@ struct ManagedLayer {
     int64_t fade_frames = 0;
     EffectParamValue opacity{1, 1};
     bool rgb_source = false;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. The clip's mask as filters
+    // PA8 -- the clip's mask as filters
     // (ClipMaskFilter), put on the picture alone before it is padded into
     // the frame; empty for a clip without one, and for a prepositioned
     // layer, whose chain masked it before placing it.
@@ -220,7 +220,7 @@ struct ManagedLayer {
     bool framed = false;
     int64_t framing_x = 0;
     int64_t framing_y = 0;
-    // R2 -- docs/roadmap/REEL-2026-09.md. The chain already holds a
+    // R2 -- the chain already holds a
     // frame-sized picture whose alpha is its coverage: an animated clip is
     // placed by `overlay` on a transparent canvas, at the per-frame list
     // ClipAnimation.h sampled, so there is nothing left for `pad` to place.
@@ -228,7 +228,7 @@ struct ManagedLayer {
     // R2 -- the clip's opacity at each of its output frames, when it moves;
     // empty otherwise, and `opacity` above is then the constant.
     std::vector<EffectParamValue> opacity_by_frame;
-    // R5 -- docs/roadmap/REEL-2026-09.md. The colour dips over this clip,
+    // R5 -- the colour dips over this clip,
     // in the clip's own frames, and what laying them in the SDR view takes:
     // the view (shaper and cube, as for a motion layer) and its inverse.
     std::vector<ExportColorFade> veils;
@@ -237,7 +237,7 @@ struct ManagedLayer {
     std::string veil_inverse_cube_path;
 };
 
-// R5 -- docs/roadmap/REEL-2026-09.md. A colour's code value as the exact
+// R5 -- a colour's code value as the exact
 // float colorlevels is handed: FFmpeg's `color` source converted to float
 // by swscale reads 255 as 0.9962, which is a colour the author did not
 // write.
@@ -268,7 +268,7 @@ std::string UnitCubeText() {
            "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. An animated parameter as an explicit
+// R2 -- an animated parameter as an explicit
 // per-frame list, which is the construction R3 announced for a ramp and the
 // reason it announced it: `fps` resamples a constant cadence and `scale`
 // takes a size, neither takes a curve, and an expression FFmpeg evaluates
@@ -328,7 +328,7 @@ std::string FrameValueList(const std::vector<int64_t>& values,
     return list.str();
 }
 
-// R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. FrameValueList's
+// R3, criterion 4 -- FrameValueList's
 // construction for a list that climbs: the values over consecutive indices
 // from zero, cut into runs that rise by one constant step, each run spelled
 // `value + (variable - first) * step`. A ramp's frame times are such runs
@@ -404,7 +404,7 @@ void AppendManagedLayer(std::ostringstream& graph, const ManagedLayer& layer,
         graph << ",format=yuva444p16le";
         if (!layer.mask_filter.empty()) graph << ',' << layer.mask_filter;
         graph << ",pad=" << settings.width << ':' << settings.height << ':';
-        // R1 -- docs/roadmap/REEL-2026-09.md. The managed composite places
+        // R1 -- the managed composite places
         // its layer with `pad` where the unmanaged one uses `overlay`; a
         // framed clip is padded to the rectangle ClipFraming.h named, an
         // unframed one keeps the centring expression it had.
@@ -416,7 +416,7 @@ void AppendManagedLayer(std::ostringstream& graph, const ManagedLayer& layer,
         graph << ":color=black@0";
     }
     const size_t ordinal = layer.ordinal;
-    // R5 -- docs/roadmap/REEL-2026-09.md. A dip covers the picture's
+    // R5 -- a dip covers the picture's
     // rectangle, as the monitor paints it over the rectangle it has just
     // drawn: here that rectangle is the layer's coverage, read before any
     // fade or opacity scales it, so no second answer to where the picture
@@ -445,7 +445,7 @@ void AppendManagedLayer(std::ostringstream& graph, const ManagedLayer& layer,
         graph << ",lut3d=file='" << layer.cube_path << "':interp=trilinear";
     }
     if (!layer.opacity_by_frame.empty()) {
-        // R2 -- docs/roadmap/REEL-2026-09.md. An animated opacity, as the
+        // R2 -- an animated opacity, as the
         // unmanaged chain hands it over: `sendcmd` gives colorchannelmixer
         // the frame's value as that frame arrives. The alpha here is float,
         // so the value goes as the exact fraction the engine sampled, not
@@ -671,8 +671,8 @@ bool RenderMotionAsset(const ExportMotionAsset& asset,
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
         error = std::string(
-                    "this process has no motion renderer (Core Text and "
-                    "Core Graphics) to export motion clips with: ") +
+                    "this process has no motion renderer to export "
+                    "motion clips with: ") +
                 kMotionRendererHolder;
         return false;
     }
@@ -753,7 +753,7 @@ bool RenderMotionAsset(const ExportMotionAsset& asset,
     return true;
 }
 
-// LG3 -- docs/roadmap/LEGENDES-2026-10.md. Draws the window's cartons with
+// LG3 -- draws the window's cartons with
 // the caption renderer: their texts broken for delivery, each distinct
 // picture once, then one numbered file per frame, a hard link to the
 // picture it shows, as RenderMotionAsset places a motion clip's frames.
@@ -1706,7 +1706,7 @@ bool Exporter::BuildPlan(const Document& document,
         error = "cannot export an empty timeline";
         return false;
     }
-    // IA4 -- docs/roadmap/IA-2026-09.md. The window, checked against the
+    // IA4 -- the window, checked against the
     // timeline and turned into the two exact times every consumer below
     // reads. Without one, [0, duration): the graph an export has always had.
     int64_t windowFirst = 0;
@@ -1763,7 +1763,7 @@ bool Exporter::BuildPlan(const Document& document,
 
     const std::filesystem::path baseDirectory =
         std::filesystem::absolute(documentPath).parent_path();
-    // R6 -- docs/roadmap/REEL-2026-09.md. The sequence's look, read from
+    // R6 -- the sequence's look, read from
     // the project package beside the document and checked against its
     // digest. FFmpeg is handed this very file: the monitor uploads the same
     // bytes, so the two engines share a definition rather than a copy of
@@ -1837,11 +1837,11 @@ bool Exporter::BuildPlan(const Document& document,
         RationalTime source_duration;
         RationalTime timeline_in;
         std::optional<RationalTime> fade_in;
-        // R5 -- docs/roadmap/REEL-2026-09.md. The colour dips that cover
+        // R5 -- the colour dips that cover
         // part of this clip, in absolute sequence frames. Empty on every
         // clip no dip touches, which then keeps the chain it had.
         std::vector<ExportColorFade> color_fades;
-        // EF2 -- docs/roadmap/EFFETS-2026-10.md. A sound clip's edges, its
+        // EF2 -- a sound clip's edges, its
         // cross fades included, as AudioMixFilters.h resolves them for
         // every mix; the chain above already spans its handles.
         audio_mix::ClipAudioEdges audio_edges;
@@ -1849,7 +1849,7 @@ bool Exporter::BuildPlan(const Document& document,
         bool video = false;
         bool audio = false;
         bool motion = false;
-        // R1 -- docs/roadmap/REEL-2026-09.md. Where this clip's picture
+        // R1 -- where this clip's picture
         // lands in the frame and which part of its source fills it, as
         // ClipFraming.h resolved it -- never as this file works it out.
         // False for a clip that frames nothing, which then keeps the single
@@ -1857,7 +1857,7 @@ bool Exporter::BuildPlan(const Document& document,
         // with it.
         bool framed = false;
         ClipFramingGeometry framing;
-        // R2 -- docs/roadmap/REEL-2026-09.md. The same rectangle, once per
+        // R2 -- the same rectangle, once per
         // output frame of the clip, as ClipAnimation.h sampled it. Empty
         // for a clip that animates nothing, which then keeps the single
         // constant chain above, and its bytes with it.
@@ -1865,9 +1865,9 @@ bool Exporter::BuildPlan(const Document& document,
         bool animated_opacity = false;
         std::vector<ClipFramingGeometry> framing_by_frame;
         std::vector<EffectParamValue> opacity_by_frame;
-        // R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. The source frame
+        // R3, criterion 4 -- the source frame
         // each output frame of a ramped clip shows, as ClipSpeed.h's rule
-        // names it, once per frame. VF1 -- docs/roadmap/VFR-2026-11.md: a
+        // names it, once per frame. VF1 -- a
         // clip at unit speed whose source is counted at another rate than
         // the sequence is handed the same list, the rule being no cadence
         // `fps` resamples exactly once the source and the sequence differ.
@@ -1879,7 +1879,7 @@ bool Exporter::BuildPlan(const Document& document,
         int64_t grid_last = 0;
         SourceGridRead grid_read;
     };
-    // VF1 -- docs/roadmap/VFR-2026-11.md. The first picture of each source,
+    // VF1 -- the first picture of each source,
     // decoded once per plan: the origin of its grid (SourceGrid.h).
     std::map<Ulid, int64_t> firstPictures;
     const auto planGridRead = [&](InputClip& input, const DocumentClip& clip,
@@ -2145,7 +2145,7 @@ bool Exporter::BuildPlan(const Document& document,
                     return false;
                 }
             }
-            // VF1 -- docs/roadmap/VFR-2026-11.md. Which grid frames the
+            // VF1 -- which grid frames the
             // chain reads, by the rule (ClipSpeed.h) applied to the span the
             // chain covers, its dissolve handles included; then how FFmpeg
             // reads them on the source's grid, anchored on its first picture
@@ -2169,11 +2169,11 @@ bool Exporter::BuildPlan(const Document& document,
                 }
                 input.framed = true;
             }
-            // R2 -- docs/roadmap/REEL-2026-09.md. One call per frame, the
+            // R2 -- one call per frame, the
             // same one the monitor, the sheets and verify_export make: the
             // values are sampled once, here, and the filter chain below
             // only spells out the list it was handed.
-            // R2b -- docs/roadmap/REEL-2026-09.md. A motion clip takes
+            // R2b -- a motion clip takes
             // another path through this graph than the branch below, and its
             // keys used to be refused here while the monitor played them
             // (main.mm samples every clip that carries keys, motion
@@ -2354,7 +2354,7 @@ bool Exporter::BuildPlan(const Document& document,
             output.motion_assets.push_back(std::move(asset));
             continue;
         }
-        // VF1 -- docs/roadmap/VFR-2026-11.md. A picture is read on the
+        // VF1 -- a picture is read on the
         // source's grid (SourceGrid.h), whatever its speed: a seek a second
         // ahead of the first grid frame the chain needs, timestamps kept,
         // and the chain itself names the frames (`grid_read.filter`).
@@ -2397,7 +2397,7 @@ bool Exporter::BuildPlan(const Document& document,
         }
     }
 
-    // PA15 -- docs/roadmap/PARITE-2026-11.md. The matte of each clip cut
+    // PA15 -- the matte of each clip cut
     // out along its people, read after every other input so that none of
     // their indices moves: frames from the first grid frame the clip's
     // chain reads (planGridRead, VF1), a few past the last it can ask for,
@@ -2498,7 +2498,7 @@ bool Exporter::BuildPlan(const Document& document,
         // same one ClipFraming.h resolved the rectangle from.
         int64_t displayedWidth = 0;
         int64_t displayedHeight = 0;
-        // PA8 -- docs/roadmap/PARITE-2026-11.md. A masked clip needs it
+        // PA8 -- a masked clip needs it
         // too: its mask is placed on the displayed source (ClipMask.h).
         const bool masked = !input.motion && ClipHasMask(*input.clip);
         if ((input.framed || masked) &&
@@ -2516,7 +2516,7 @@ bool Exporter::BuildPlan(const Document& document,
                                   displayedHeight,
                                   displayedWidth,
                                   displayedHeight};
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. The clip's blur, carried
+        // EF3 -- the clip's blur, carried
         // from sequence pixels into the delivery's (ClipBlur.h). Empty for
         // every clip that blurs nothing, whose chain keeps every byte.
         std::string blurFilter;
@@ -2534,7 +2534,7 @@ bool Exporter::BuildPlan(const Document& document,
         chain.imbue(std::locale::classic());
         // Set for an animated clip: its per-frame scale, applied last.
         std::string animatedScale;
-        // VF1 -- docs/roadmap/VFR-2026-11.md. Every picture is read on its
+        // VF1 -- every picture is read on its
         // source's grid first (SourceGrid.h): anchored on the first
         // picture, resampled at the rate the source is counted at, and
         // trimmed to the first grid frame the chain needs, so the chain's
@@ -2549,7 +2549,7 @@ bool Exporter::BuildPlan(const Document& document,
         if (!input.motion) {
             graph << input.grid_read.filter << ",setpts=PTS-STARTPTS,";
         }
-        // R3 -- docs/roadmap/REEL-2026-09.md. A constant speed is the
+        // R3 -- a constant speed is the
         // source read at another cadence, so that is exactly what the graph
         // says. `settb` + `setpts=N` give grid frame n the time n/R_eff,
         // R_eff being the source rate times the speed (ClipSpeed.h); and
@@ -2559,7 +2559,7 @@ bool Exporter::BuildPlan(const Document& document,
         // a formula FFmpeg evaluates in double: `setpts=N` is the integer
         // frame counter and the two cadences are exact rationals (ITW1).
         if (!input.listed_frames.empty()) {
-            // R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. A ramp is no
+            // R3, criterion 4 -- a ramp is no
             // cadence `fps` can resample, so the graph is handed the list;
             // so is a clip at unit speed whose source is counted at another
             // rate than the sequence (VF1). The grid frames from the first
@@ -2623,7 +2623,7 @@ bool Exporter::BuildPlan(const Document& document,
             // grid frame per sequence frame (planGridRead).
             chain << "trim=end_frame=" << frameCount << ',';
         }
-        // R1 -- docs/roadmap/REEL-2026-09.md. A framed clip reads the
+        // R1 -- a framed clip reads the
         // source rectangle ClipFraming.h named and scales it to the
         // rectangle it named in the frame; the placement below puts it
         // there. Both are integers this file was handed, not expressions
@@ -2633,7 +2633,7 @@ bool Exporter::BuildPlan(const Document& document,
         // 1). A clip that frames nothing keeps the single fitted scale this
         // graph has always had, byte for byte.
         if (input.animated) {
-            // R2 -- docs/roadmap/REEL-2026-09.md. The crop is constant (R2
+            // R2 -- the crop is constant (R2
             // does not animate it, ClipAnimation.h says why), so it is the
             // one `crop` this chain needs -- and it is the rectangle
             // ClipFraming.h named, not one worked out here. What moves is
@@ -2698,7 +2698,7 @@ bool Exporter::BuildPlan(const Document& document,
         // its own alpha. Unmanaged, it becomes the composite's limited-range
         // BT.709 at once, alpha kept, where the automatic conversion would
         // take the BT.601 matrix.
-        // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A media declared
+        // DEC31, BH2 -- a media declared
         // a graphic: its code values are what it shows, as a motion title's
         // are. An RGB one (a PNG) is converted with the BT.709 matrix the
         // delivery is tagged with, alpha kept, as a motion frame is. A
@@ -2747,7 +2747,7 @@ bool Exporter::BuildPlan(const Document& document,
         if (!managed && !input.motion && !sourceIsRgb[input.source->id]) {
             graph << ",setparams=colorspace=bt709";
         }
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. The blur, on the picture
+        // EF3 -- the blur, on the picture
         // at its size in the frame and before it is laid there: its edges
         // are extended, never mixed with the frame's black or with the
         // transparent border the managed chain pads it with, as the monitor
@@ -2767,7 +2767,7 @@ bool Exporter::BuildPlan(const Document& document,
         // DEC31 -- under colour management a graphic is placed as authored,
         // in the graphics view, where no grade of this engine acts: a grade
         // on it would be dropped without a word, so the export says so.
-        // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its neutral
+        // IE7 -- a stage at its neutral
         // would drop nothing: only a grade that changes the picture is
         // refused.
         if (managed && graphic &&
@@ -2966,7 +2966,7 @@ bool Exporter::BuildPlan(const Document& document,
                 layer.view_shaper_path = graphicAssets.shaper;
             }
             if (input.animated) {
-                // R2 -- docs/roadmap/REEL-2026-09.md. `pad` cannot place a
+                // R2 -- `pad` cannot place a
                 // layer frame by frame: its expressions know the picture's
                 // size but not the frame number. `overlay` can, and it is
                 // how the unmanaged chain places the same clip -- so the
@@ -3058,7 +3058,7 @@ bool Exporter::BuildPlan(const Document& document,
             graph << ",colorchannelmixer=aa=(" << input.clip->opacity.num << '/'
                   << input.clip->opacity.den << ')';
         }
-        // R2 -- docs/roadmap/REEL-2026-09.md. An animated opacity changes
+        // R2 -- an animated opacity changes
         // every frame, and `colorchannelmixer` takes a number, not a curve:
         // `sendcmd` hands it the frame's value as that frame arrives, at the
         // clip's own frame times (hence the setpts). The picture is opaque
@@ -3067,7 +3067,7 @@ bool Exporter::BuildPlan(const Document& document,
         // scaled the same way, it is that coverage times the value, as a
         // constant opacity already makes it.
         //
-        // VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. This used to be a
+        // VQA2 -- this used to be a
         // generated 2x2 alpha blown up to the picture's per-frame size and
         // put on by `alphamerge`. On a clip whose zoom was animated too, the
         // picture changes size every frame, and FFmpeg 8.1 crashes in
@@ -3113,7 +3113,7 @@ bool Exporter::BuildPlan(const Document& document,
         if (!animatedScale.empty()) graph << ',' << animatedScale;
         // After fps= the time base is exactly 1/rate, so the offset is an
         // integer number of time-base units and the sum stays exact.
-        // DEC28 -- docs/roadmap/REEL-2026-09.md. The unmanaged composite
+        // DEC28 -- the unmanaged composite
         // is 4:4:4 at 10 bits, as its black canvas is and as the managed
         // one composes: `overlay` left to its default format composed in
         // 4:2:0 and placed an edge on an odd row or column one pixel up or
@@ -3158,7 +3158,7 @@ bool Exporter::BuildPlan(const Document& document,
         ++videoOrdinal;
     }
     graph << "[base" << videoOrdinal << ']';
-    // R6 -- docs/roadmap/REEL-2026-09.md. Without colour management the
+    // R6 -- without colour management the
     // composite is already the delivered signal, so the look goes on it
     // straight, in full-range RGB as the per-clip grades do
     // (BuildColorGradeCube's lut3d). It is still the same place in the
@@ -3217,7 +3217,7 @@ bool Exporter::BuildPlan(const Document& document,
     }
     // ADOBE-CLI-2026-09 -- caption colors belong to the delivered image,
     // after the source display transform, as they do in the monitor overlay.
-    // LG3 -- docs/roadmap/LEGENDES-2026-10.md. The cartons go on as one
+    // LG3 -- the cartons go on as one
     // layer the caption renderer draws (ExportCaptionAsset), where drawtext
     // drew them. A carton shows on every frame that starts inside its
     // interval -- a caption imported from SRT need not sit on a frame
@@ -3561,7 +3561,7 @@ bool Exporter::BuildPlan(const Document& document,
 
 namespace {
 
-// PA2 -- docs/roadmap/PARITE-2026-11.md. Brings the rendered file at
+// PA2 -- brings the rendered file at
 // plan.temporary_output_path to the delivery's loudness (see
 // ExportLoudnessTarget): measured, one gain, the mix's limiter again, the
 // sound encoded once and the picture copied. The result takes the rendered
@@ -3950,8 +3950,12 @@ std::string Exporter::ProgressDetail(const ExportTaskStep& step,
            std::to_string(progress.total_frames) + " of " + path;
 }
 
-bool Exporter::RunPlan(const ExportPlan& plan, const MediaTaskRunner& runner,
+bool Exporter::RunPlan(const ExportPlan& plan, const MediaTaskRunner& given,
                        const ExportTaskStep& step, std::string& error) {
+    // #423 -- with no runner, a call whose client can cancel it still has
+    // its file encoded as a task, on a manager of its own: the client's
+    // cancellation then stops FFmpeg and its progress reaches the client.
+    const MediaTaskRunner runner = WatchedMediaTaskRunner(given);
     if (!runner) {
         return Run(plan, {}, nullptr, error);
     }

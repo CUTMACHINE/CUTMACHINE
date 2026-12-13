@@ -1,6 +1,6 @@
 #pragma once
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. Trim mode as portable policy:
+// FC4 -- trim mode as portable policy:
 // which edit points are selected and on which side, the nudge by one or five
 // frames, the extension to the playhead, the J/K/L dynamic trim and what a
 // Trim Monitor shows. Adapted from FilmCraft crates/engine/src/trim.rs and
@@ -203,7 +203,7 @@ public:
     // skipping the sides its edge does not have (a free tail stays on A).
     // Refused while a dynamic trim runs.
     TrimRefusal CycleSide(const Document& document);
-    // ON8 -- docs/roadmap/ONGLETS-2026-10.md. A side chosen outright, as
+    // ON8 -- a side chosen outright, as
     // the trim bar's A, Roll and B buttons choose it: every point takes it,
     // or none does (NoJunction) when one of them has no clip on that side.
     TrimRefusal SetSide(const Document& document, TrimSide side);

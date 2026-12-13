@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Edits of the
+// STRUCTURE-2026-11 ST4 -- edits of the
 // timeline asked from the window: paste and delete (ripple or not), the
 // range, markers and their notes, a carton's text, the Source insert,
 // multicam angles, the waveform alignment of a sound, retiming, tracks

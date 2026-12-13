@@ -950,7 +950,7 @@ std::string OperationTypeName(const Operation& operation) {
         operation);
 }
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. list_motifs names a project
+// MOTIF6 -- list_motifs names a project
 // entry as the journal writes it, without writing it.
 std::string ProjectOperationTypeName(const ProjectOperation& operation) {
     return std::visit(
@@ -978,7 +978,7 @@ bool DeserializeProjectOperation(const std::string& json,
         json, operation, "project operation", error, message);
 }
 
-// MOTIF1 -- docs/roadmap/MOTIF-2026-10.md. The motifs of a journal entry,
+// MOTIF1 -- the motifs of a journal entry,
 // and the names of their vocabulary, from the tables of OperationFormat.h.
 
 std::string SerializeEntryMotifs(const std::vector<EntryMotif>& motifs) {

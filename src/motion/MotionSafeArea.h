@@ -1,6 +1,6 @@
 #pragma once
 
-// M5 -- docs/roadmap/MOTION-2026-09.md. "No text outside the safe area, in
+// M5 -- "No text outside the safe area, in
 // 9:16 as in 16:9", and "a text that does not fit" refused rather than
 // broken:
 // read from the evaluated frame, where the engine has already measured every
@@ -10,7 +10,7 @@
 // width and of its height: 5 % by default, EBU R 95's graphics-safe area
 // (90 % of the frame).
 //
-// PRD38 -- docs/roadmap/PRODUIT-2026-10b.md. A uniform margin does not know
+// PRD38 -- a uniform margin does not know
 // a vertical app's interface: on 29 September 2026 the author judged "not in
 // the safe zone" a 9:16 text this check passed, because Reels and TikTok cover
 // the bottom with the caption and the call to action and the right edge with
@@ -30,7 +30,7 @@
 // per-unit transforms of animated words or characters, whose line is checked
 // instead.
 //
-// M5b -- docs/roadmap/MOTION-2026-09.md. A node marked `decor` in its
+// M5b -- a node marked `decor` in its
 // composition is drawn and not judged, nor are its descendants: the echoes
 // of a marquee that the frame cuts on purpose, a wall of words. The author saw
 // a marquee whose readable phrase was wider than the frame (6 November 2026);
@@ -95,7 +95,7 @@ MotionSafeZone SocialVerticalMotionSafeZone();
 // any other name.
 bool NamedMotionSafeZone(const std::string& name, MotionSafeZone& zone);
 
-// DEC34 -- docs/roadmap/MOTION-2026-09.md. Whether a timeline `width` by
+// DEC34 -- whether a timeline `width` by
 // `height` is 9:16 exactly (1080x1920, 2160x3840, 720x1280...), by cross
 // multiplication: no aspect is rounded into vertical.
 bool IsNineBySixteen(int64_t width, int64_t height);

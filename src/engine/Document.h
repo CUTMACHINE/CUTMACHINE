@@ -55,7 +55,7 @@ struct DocumentSource {
 inline constexpr int32_t kMinimumMediaWhiteBalance = 1000;
 inline constexpr int32_t kMaximumMediaWhiteBalance = 50000;
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. The colour input one media is read
+// G3 -- the colour input one media is read
 // as, in place of the project's: the names ColorManagementSettings uses for
 // its own input, and the same four together, so that a Rec.709 phone clip in
 // a project conformed to HLG does not inherit the project's BT.2020 matrix.
@@ -67,7 +67,7 @@ struct MediaColorInput {
     std::string transfer;
     std::string ycbcr_matrix = "auto";
     std::string range = "auto";
-    // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. The media is a
+    // DEC31, BH2 -- the media is a
     // graphic -- a logo, a packshot, a still -- whose code values are
     // display values, as a motion title's colours are: it is placed by the
     // rule of OpenColorIoCompositeDisplayReferred (ColorManagement.h), in
@@ -111,7 +111,7 @@ bool IsSupportedColorInput(const std::string& gamut,
 ColorManagementSettings WithMediaColorInput(
     const ColorManagementSettings& project, const MediaColorInput& input);
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. What one stretch of a rush shows,
+// PLANS-2026-10 PL1 -- what one stretch of a rush shows,
 // described once and kept: the picture's counterpart of the transcript. An
 // agent used to look at contact sheets again at every edit to find a
 // cutaway, pay for that perception each time, and lose it afterwards.
@@ -187,7 +187,7 @@ struct ShotDescription {
     // UTC, "YYYY-MM-DDTHH:MM:SSZ".
     std::string described_at;
 };
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. Where a media came from when a
+// GN3 -- where a media came from when a
 // paid generation service made it rather than a camera: the service, the
 // model, what it was asked, the seed it answered with, when, and the cost it
 // was announced at. Written by generate_media through SetMediaGeneration, in
@@ -253,7 +253,7 @@ struct LibraryMedia {
     std::string color_space;
     std::string color_transfer;
     std::string color_primaries;
-    // G7 -- docs/roadmap/GRADE-2026-09.md. The white balance the camera
+    // G7 -- the white balance the camera
     // recorded the picture at, in Kelvin: the neutral of color.temperature
     // for every clip of this media. Read at ingest from Sony's timed
     // metadata (the rtmd track, tag 0x810E), or set with
@@ -290,11 +290,11 @@ struct LibraryMedia {
     // to the library on load without fabricating values; a later ingest of the
     // same path replaces the incomplete entry with probed metadata.
     bool metadata_complete = true;
-    // PL1 -- docs/roadmap/PLANS-2026-10.md. The described stretches of this
+    // PLANS-2026-10 PL1 -- the described stretches of this
     // media, in increasing source_in, none overlapping another.
     std::vector<ShotDescription> shots;
 
-    // GN3 -- docs/roadmap/GENERATIF-2026-10.md. Set when a generation
+    // GN3 -- set when a generation
     // service made this media (MediaGeneration above); default otherwise.
     // Last (after shots), so that an entry spelled member by member keeps
     // its meaning.
@@ -332,7 +332,7 @@ struct DocumentBin {
 // position remains exact in the document time domain; color and category stay
 // textual so project files remain readable and extensible.
 //
-// D6 -- docs/roadmap/DIALOGUE-2026-10.md. `duration` makes a marker a span:
+// D6 -- `duration` makes a marker a span:
 // "from here to there" is what an editor says of a passage, and a marker
 // with only a time could not say it. Zero, the default, is a point, and is
 // what every marker was before this ticket: it is not written, so their
@@ -367,7 +367,7 @@ struct ClipEffect {
     std::map<std::string, EffectParamValue> params;
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md. How a clip's picture sits in the
+// R1 -- how a clip's picture sits in the
 // sequence frame. Everything here is an exact fraction, for the reason
 // EffectParamValue exists at all: a canonical document carries no
 // floating-point literal, and the single step to pixels belongs to the
@@ -411,7 +411,7 @@ struct ClipFraming {
     EffectParamValue crop_bottom{0, 1};
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md. A clip parameter that keyframes may
+// R2 -- a clip parameter that keyframes may
 // drive. Named rather than free-form, because each name has to reach a
 // field of this file and a consumer that knows what to do with it; a knob
 // nothing renders is a setting that lies. The two versions of the film
@@ -471,7 +471,7 @@ struct ClipParameterAnimation {
     std::vector<ClipKeyframe> keyframes;
 };
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A shape that cuts a clip's picture
+// PA8 -- a shape that cuts a clip's picture
 // out: what is inside is kept, what is outside lets the tracks below show
 // (or the reverse, `inverted`). A split screen, a picture in a circle, a
 // soft-edged window on a face.
@@ -582,7 +582,7 @@ struct DocumentClip {
     // composition's typed props. Kept as the motion format writes them,
     // decimals as their text, like a composition's definition.
     mcp_json::Value motion_props;
-    // R3 -- docs/roadmap/REEL-2026-09.md. Constant playback speed, as an
+    // R3 -- constant playback speed, as an
     // exact fraction: the clip consumes `duration * speed` of its source.
     // 1/2 is the slow motion all 31 shots of the film measured used, 2 plays
     // twice as fast. Which source frame that makes each output frame show is
@@ -590,7 +590,7 @@ struct DocumentClip {
     // rather than a float for the reason EffectParamValue exists at all: a
     // canonical document carries no floating-point literal.
     EffectParamValue speed{1, 1};
-    // R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. A speed that changes
+    // R3, criterion 4 -- a speed that changes
     // over the clip: keys of speed in the clip's own time, R2's ClipKeyframe
     // (an exact time, an exact value), each one held or linear up to the
     // next. The clip then keeps `speed` at 1/1 and reads the integral of
@@ -598,11 +598,11 @@ struct DocumentClip {
     // Empty on every clip that keeps one speed, which is how a project
     // without a ramp keeps its version and every byte it had.
     std::vector<ClipKeyframe> speed_ramp;
-    // R1 -- docs/roadmap/REEL-2026-09.md. Scale, position, crop and mode,
+    // R1 -- scale, position, crop and mode,
     // all exact. Written only when it differs from the default above, so a
     // project that frames nothing keeps its version and every byte it had.
     ClipFraming framing;
-    // R2 -- docs/roadmap/REEL-2026-09.md. The keys that drive the fields
+    // R2 -- the keys that drive the fields
     // above over the clip's own frames. Empty on every clip that does not
     // move, which is how a project that animates nothing keeps its version
     // and every byte it had. At most one entry per parameter; the value a
@@ -616,7 +616,7 @@ struct DocumentClip {
     // Written only when false, so a project that disables nothing keeps its
     // version and every byte it had.
     bool enabled = true;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A Gaussian blur of the clip's
+    // EF3 -- a Gaussian blur of the clip's
     // picture: its standard deviation (sigma) in sequence pixels, as an
     // exact fraction, 0 for none and at most kMaxClipBlur. In sequence
     // pixels rather than in the source's, so that the same shot blurs alike
@@ -628,7 +628,7 @@ struct DocumentClip {
     // when set, so a project that blurs nothing keeps its version and
     // every byte it had.
     EffectParamValue blur{0, 1};
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. When each word of
+    // PA4 -- when each word of
     // `caption_text` starts, on the carton's own clock: one time per word
     // (CaptionWordCount), or none for a carton that is not timed -- one
     // imported from an SRT, typed by hand or translated. A style that
@@ -647,7 +647,7 @@ struct DocumentClip {
     // clip's end. Last, so that clips spelled member by member keep their
     // meaning.
     std::vector<RationalTime> caption_word_times;
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. The shape that cuts this
+    // PA8 -- the shape that cuts this
     // clip's picture out (ClipMask above); none by default. Video-track
     // clips of a media only.
     ClipMask mask;
@@ -671,7 +671,7 @@ enum class TransitionAlignment { Center, StartAtCut, EndAtCut };
 // clips keep their original, non-overlapping edit rectangles while the
 // transition reads the media handles around their shared cut.
 //
-// R5 -- docs/roadmap/REEL-2026-09.md. A "dip_to_color" reads no handle: it
+// R5 -- a "dip_to_color" reads no handle: it
 // is a flat colour laid over the junction, so one of the two clip ids may
 // be empty and the transition then sits at the edge of the track, over a
 // single shot. That is the only way a film opens on black, because a shot
@@ -727,7 +727,7 @@ struct CaptionStyle {
     // face is matched as a composition's is (MOTION-WEB-2026-10 MW7). Last,
     // so that styles spelled member by member keep their meaning.
     int32_t font_weight = 400;
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. How a carton's words follow
+    // PA4 -- how a carton's words follow
     // the voice, for a carton that carries their times
     // (DocumentClip::caption_word_times): "" draws the carton whole,
     // "highlight" draws the word being said in `highlight_color`, "reveal"
@@ -815,7 +815,7 @@ struct DocumentTrack {
     bool solo = false;
 };
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The look LUT of one sequence: a
+// R6 -- the look LUT of one sequence: a
 // reference to an imported .cube, never its numbers.
 //
 // A .cube is floating-point data and a document refuses a float literal
@@ -891,7 +891,7 @@ inline constexpr int32_t kDocumentVersionWithCompositions = 8;
 // document without a motion clip at the version it had.
 inline constexpr int32_t kDocumentVersionWithMotionClips = 9;
 
-// R3 -- docs/roadmap/REEL-2026-09.md. The version that carries a clip speed.
+// R3 -- the version that carries a clip speed.
 // Version 9 cannot: its reader drops the key it does not know, so a binary
 // that predates R3 would read a shot slowed to 1/2 as a shot at 1/1 and
 // export twice the source it should -- a wrong montage under no error at
@@ -899,7 +899,7 @@ inline constexpr int32_t kDocumentVersionWithMotionClips = 9;
 // where every clip stays at 1/1 keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithClipSpeed = 10;
 
-// R1 -- docs/roadmap/REEL-2026-09.md. The version that carries a clip
+// R1 -- the version that carries a clip
 // framing, for the same reason version 10 carries a speed: a binary that
 // predates R1 drops the key it does not know, and would deliver a shot
 // fitted with black bars where the project says it fills the frame -- a
@@ -908,7 +908,7 @@ inline constexpr int32_t kDocumentVersionWithClipSpeed = 10;
 // framing keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithClipFraming = 11;
 
-// R2 -- docs/roadmap/REEL-2026-09.md. The version that carries animated
+// R2 -- the version that carries animated
 // clip parameters, for the same reason version 11 carries a framing: a
 // binary that predates R2 drops the key it does not know, and would play a
 // zoom as a still -- the rhythm of the film gone, under no error at all.
@@ -916,7 +916,7 @@ inline constexpr int32_t kDocumentVersionWithClipFraming = 11;
 // no clip animates keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithClipAnimation = 12;
 
-// R5 -- docs/roadmap/REEL-2026-09.md. The version that carries a colour
+// R5 -- the version that carries a colour
 // transition, and a transition at the edge of a track. A binary that
 // predates R5 does refuse both on its own -- its Validate knows only
 // "cross_dissolve" and demands two adjacent clips -- but it refuses them
@@ -926,7 +926,7 @@ inline constexpr int32_t kDocumentVersionWithClipAnimation = 12;
 // two-clip dissolves keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithColorTransition = 13;
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The version that carries a sequence
+// R6 -- the version that carries a sequence
 // look LUT. A binary that predates R6 drops the key it does not know and
 // would deliver the film ungraded -- the look the whole grade was built
 // around gone, under no error at all, which is the same class of silent
@@ -935,7 +935,7 @@ inline constexpr int32_t kDocumentVersionWithColorTransition = 13;
 // LUT keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithSequenceLut = 14;
 
-// G7 -- docs/roadmap/GRADE-2026-09.md. The version that carries a white
+// G7 -- the version that carries a white
 // balance: a clip's color.temperature, which is now a chromatic adaptation
 // to its media's as-shot white balance, or that as-shot white balance
 // itself. A binary that predates G7 reads color.temperature as the
@@ -946,7 +946,7 @@ inline constexpr int32_t kDocumentVersionWithSequenceLut = 14;
 // refused: it is read, and renders by the new rule, which is the point.
 inline constexpr int32_t kDocumentVersionWithWhiteBalance = 15;
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. The version that carries a media's
+// G3 -- the version that carries a media's
 // own colour input. A binary that predates G3 drops the key and reads the
 // media with the project's input: a Rec.709 clip in an S-Log3 project
 // decoded as S-Log3, under no error. Version 16 has that binary refuse the
@@ -954,7 +954,7 @@ inline constexpr int32_t kDocumentVersionWithWhiteBalance = 15;
 // bytes it had.
 inline constexpr int32_t kDocumentVersionWithMediaColorInput = 16;
 
-// GR6, GR8 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The version that
+// GR6, GR8 -- the version that
 // carries a grading stage, or a knob of one, that a binary before this lot
 // skips without a word: a color.contrast with its own `pivot` (the contrast
 // rendered about middle grey instead), a color.hue or a color.hue_curves
@@ -967,7 +967,7 @@ inline constexpr int32_t kDocumentVersionWithMediaColorInput = 16;
 // refuses the one it does not know.
 inline constexpr int32_t kDocumentVersionWithHueStages = 17;
 
-// R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. The version that carries
+// R3, criterion 4 -- the version that carries
 // a speed ramp. A binary before it drops the key it does not know and plays
 // the ramped shot at 1/1 -- the slow motion on the beat gone, and the shot
 // reading a different stretch of its rush, under no error at all, which is
@@ -976,28 +976,28 @@ inline constexpr int32_t kDocumentVersionWithHueStages = 17;
 // had.
 inline constexpr int32_t kDocumentVersionWithSpeedRamp = 18;
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. The version that carries described
+// PLANS-2026-10 PL1 -- the version that carries described
 // shots. A binary before it drops the key it does not know, and the next
 // save loses every description -- written by a model at a price, or by a
 // person, and not to be had again for free -- under no error at all.
 // Version 19 has that binary refuse the file instead, and a library without
 // a description keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithShotDescriptions = 19;
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. The version that carries a
+// GN3 -- the version that carries a
 // generated media's provenance. A binary before it drops the key it does
 // not know and, at its next save, writes the library without it: the
 // picture stays, the mark that a service made it is gone, under no error.
 // Version 20 has that binary refuse the file instead; a library of filmed
 // media keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithGeneratedMedia = 20;
-// DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. The version that carries
+// DEC31, BH2 -- the version that carries
 // a media declared a graphic. A binary before it drops the key it does not
 // know and reads the logo as a camera's picture: its white under the HLG
 // peak, its colours through the camera's input, under no error. Version 21
 // has that binary refuse the file instead, and a library without a graphic
 // keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithGraphicsInput = 21;
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The version that carries a
+// GR16 -- the version that carries a
 // color.resolve_primaries stage, a grade brought from DaVinci Resolve. A
 // binary before it skips the unregistered type and renders the clip
 // ungraded: the same film, another picture, under no error. Version 22 has
@@ -1011,7 +1011,7 @@ inline constexpr int32_t kDocumentVersionWithResolvePrimaries = 22;
 // document where every clip is enabled keeps the version and the bytes it
 // had.
 inline constexpr int32_t kDocumentVersionWithDisabledClips = 23;
-// EF2, EF3 -- docs/roadmap/EFFETS-2026-10.md. The version that carries the
+// EF2, EF3 -- the version that carries the
 // effects of the « Effets » tab: a cross fade on an audio track (EF2) or a
 // clip's Gaussian blur (EF3). A binary before it refuses the cross fade
 // anyway, but as a transition that "must reference a video track", which
@@ -1020,7 +1020,7 @@ inline constexpr int32_t kDocumentVersionWithDisabledClips = 23;
 // error. Version 24 says which is out of date; a document with neither keeps
 // the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithTimelineEffects = 24;
-// GN6b -- docs/roadmap/GENERATIF-2026-10.md. The version that carries the
+// GN6b -- the version that carries the
 // words a generated voice says (MediaGeneration::reference_text). A binary
 // before it drops the key it does not know and, at its next save, writes
 // the voice without them: the voice still plays, still marked, but can no
@@ -1028,13 +1028,13 @@ inline constexpr int32_t kDocumentVersionWithTimelineEffects = 24;
 // file instead; a library without a voice keeps the version and the bytes
 // it had.
 inline constexpr int32_t kDocumentVersionWithVoiceReference = 25;
-// PA8 -- docs/roadmap/PARITE-2026-11.md. The version that carries a clip's
+// PA8 -- the version that carries a clip's
 // mask. A binary before it reads a masked clip without its `mask` key and
 // delivers the whole picture over what the mask let show, under no error.
 // Version 26 has that binary refuse the file instead; a document without a
 // mask keeps the version and the bytes it had.
 inline constexpr int32_t kDocumentVersionWithClipMask = 26;
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The version that carries a mask
+// PA15 -- the version that carries a mask
 // of shape "person". A binary of version 26 knows masks but not this
 // shape, and would refuse the clip with an error about its shape; version
 // 27 has it say instead that the file is newer than it reads. A document
@@ -1142,7 +1142,7 @@ bool ClipHasFraming(const DocumentClip& clip);
 
 bool HoldsClipFraming(const DocumentSequence& sequence);
 
-// DEC36 -- docs/roadmap/GENERATIF-2026-10.md. Whether a clip plays a media
+// DEC36 -- whether a clip plays a media
 // that a generation service made (MediaGeneration, a non-empty service):
 // what its badge on the timeline says (ClipBadges.h) and what check_timeline
 // lists under `generated` (TimelineCheck.h). A motion clip plays a
@@ -1246,7 +1246,7 @@ inline bool HoldsCrossFade(const DocumentSequence& sequence) {
     return false;
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A clip whose blur is spelled
+// EF3 -- a clip whose blur is spelled
 // anything other than the default 0/1, for HoldsClipSpeed's reason: the
 // table omits the key only for the member's own default, so a blur written
 // 0/5 does carry a key an older reader would drop. set_clip_blur reduces
@@ -1294,8 +1294,8 @@ bool HoldsClipBlur(const DocumentSequence& sequence);
 
 bool HoldsClipMask(const DocumentSequence& sequence);
 
-// PL1 -- a library with at least one described shot: what version 19
-// holds.
+// PLANS-2026-10 PL1 -- a library with at least one described shot: what version
+// 19 holds.
 inline bool HoldsShotDescriptions(const std::vector<LibraryMedia>& library) {
     for (const LibraryMedia& media : library)
         if (!media.shots.empty()) return true;
@@ -1311,13 +1311,13 @@ inline bool HoldsShotDescriptions(const std::vector<LibraryMedia>& library) {
 // sequence look LUT the version after that. G7 -- a white balance the one
 // after, G3 -- a media's own colour input the one after that, GR6 -- a
 // contrast pivot or a hue stage the one after that again, R3's speed ramp
-// the one after that, PL1's described shots the one after that, GN3's
-// generated media the one after that, DEC31's graphics input the one after
-// that, GR16's Resolve primaries the one after that again, a disabled
-// clip (29 October 2026) the one after that, EF2's cross fade or EF3's
-// blur -- the effects of the « Effets » tab -- the one after that again, and
-// GN6b's voice with its reference words the one after that; PA8's clip mask,
-// PA15's mask of the people and #398's fade curve one after another again.
+// the one after that, PLANS-2026-10 PL1's described shots the one after that,
+// GN3's generated media the one after that, DEC31's graphics input the one
+// after that, GR16's Resolve primaries the one after that again, a disabled
+// clip (29 October 2026) the one after that, EF2's cross fade or EF3's blur --
+// the effects of the « Effets » tab -- the one after that again, and GN6b's
+// voice with its reference words the one after that; PA8's clip mask, PA15's
+// mask of the people and #398's fade curve one after another again.
 int32_t DocumentFormatVersion(
     bool hasCompositions, bool hasMotionClips = false,
     bool hasClipSpeed = false, bool hasClipFraming = false,

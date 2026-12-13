@@ -634,7 +634,7 @@ inline bool IsDefaultValue(int32_t member, int32_t fallback) {
     return member == fallback;
 }
 
-// DEC31 -- docs/roadmap/BLANC-HLG-2026-10.md. The first flag a table
+// DEC31 -- the first flag a table
 // omits (MediaColorInput::graphics): before it, no bool was marked, and
 // every bool is still written unless its table marks it.
 inline bool IsDefaultValue(bool member, bool fallback) {
@@ -651,7 +651,7 @@ inline bool IsDefaultValue(const EffectParamValue& member,
     return member.num == fallback.num && member.den == fallback.den;
 }
 
-// D6 -- docs/roadmap/DIALOGUE-2026-10.md. A time is default spelled as the
+// D6 -- a time is default spelled as the
 // struct declares it, value and rate, as the journal codec compares one
 // (OperationFormat.h, SameValue): a zero written 0/25 is a key, and is
 // written.
@@ -666,7 +666,7 @@ inline bool IsDefaultValue(const mcp_json::Value& member,
     return member.IsNull();
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. A framing is default when every one
+// R1 -- a framing is default when every one
 // of its fields is spelled as the struct declares it. Spelling and not
 // value, for the reason ClipHasFraming (Document.h) gives: a scale written
 // 2/2 is a key an older reader would drop, so it has to be written.
@@ -685,21 +685,21 @@ inline bool IsDefaultValue(const ClipFraming& member,
            same(member.crop_bottom, fallback.crop_bottom);
 }
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. An input is default spelled as the
+// G3 -- an input is default spelled as the
 // struct declares it, for ClipFraming's reason above.
 inline bool IsDefaultValue(const MediaColorInput& member,
                            const MediaColorInput& fallback) {
     return member == fallback;
 }
 
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. A provenance is default spelled
+// GN3 -- a provenance is default spelled
 // as the struct declares it: every member empty.
 inline bool IsDefaultValue(const MediaGeneration& member,
                            const MediaGeneration& fallback) {
     return member == fallback;
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. An animation is default when there is
+// R2 -- an animation is default when there is
 // none. No spelling subtlety here, unlike a framing: the list is either
 // empty or it is not, and Document::Validate refuses an entry with fewer
 // than two keys, so an empty entry never reaches the file.
@@ -715,7 +715,7 @@ inline bool IsDefaultValue(const std::vector<ClipKeyframe>& member,
     return member.empty();
 }
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. A media's described shots, and a
+// PLANS-2026-10 PL1 -- a media's described shots, and a
 // description's subjects and keywords, are default when there are none.
 inline bool IsDefaultValue(const std::vector<ShotDescription>& member,
                            const std::vector<ShotDescription>&) {
@@ -727,7 +727,7 @@ inline bool IsDefaultValue(const std::vector<std::string>& member,
     return member.empty();
 }
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A mask is default when every one
+// PA8 -- a mask is default when every one
 // of its fields is spelled as the struct declares it, for ClipFraming's
 // reason above: a shapeless mask that places something is a key, which
 // Document::Validate then refuses, rather than bytes dropped in silence.
@@ -745,14 +745,14 @@ inline bool IsDefaultValue(const ClipMask& member, const ClipMask& fallback) {
            same(member.feather, fallback.feather);
 }
 
-// PA4 -- docs/roadmap/PARITE-2026-11.md. A carton's word times are default
+// PA4 -- a carton's word times are default
 // when there are none: a clip that is not a timed carton keeps its bytes.
 inline bool IsDefaultValue(const std::vector<RationalTime>& member,
                            const std::vector<RationalTime>&) {
     return member.empty();
 }
 
-// R6 -- docs/roadmap/REEL-2026-09.md. A look is default when all three of
+// R6 -- a look is default when all three of
 // its strings are spelled as the struct declares them. Spelling and not
 // "has a digest", for the reason HoldsSequenceLut (Document.h) gives: a
 // sequence naming a space without a digest carries a key an older reader
@@ -1151,7 +1151,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold motion clips: they need version " +
                 std::to_string(kDocumentVersionWithMotionClips));
         }
-        // R3 -- docs/roadmap/REEL-2026-09.md. Nor can a version before 10
+        // R3 -- nor can a version before 10
         // hold a clip speed: read by an older binary the key disappears and
         // the shot silently plays at 1/1, so the file is refused instead.
         if (storedVersion < kDocumentVersionWithClipSpeed &&
@@ -1161,7 +1161,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold a clip speed: it needs version " +
                 std::to_string(kDocumentVersionWithClipSpeed));
         }
-        // R1 -- docs/roadmap/REEL-2026-09.md. Nor can a version before 11
+        // R1 -- nor can a version before 11
         // hold a clip framing: read by an older binary the key disappears
         // and the shot is delivered fitted, with the black bars the framing
         // existed to remove, so the file is refused instead.
@@ -1172,7 +1172,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold a clip framing: it needs version " +
                 std::to_string(kDocumentVersionWithClipFraming));
         }
-        // R2 -- docs/roadmap/REEL-2026-09.md. Nor can a version before 12
+        // R2 -- nor can a version before 12
         // hold an animated parameter: read by an older binary the key
         // disappears and the zoom is delivered as a still, so the rhythm
         // the edit is built on is gone under no error at all.
@@ -1183,7 +1183,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold an animated clip parameter: it needs version " +
                 std::to_string(kDocumentVersionWithClipAnimation));
         }
-        // R5 -- docs/roadmap/REEL-2026-09.md. Nor can a version before 13
+        // R5 -- nor can a version before 13
         // hold a colour transition or one at the edge of a track. A binary
         // that predates R5 refuses both anyway, but on the transition's
         // type or its missing neighbour; the version says the build is the
@@ -1195,7 +1195,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold a colour or edge transition: it needs version " +
                 std::to_string(kDocumentVersionWithColorTransition));
         }
-        // R6 -- docs/roadmap/REEL-2026-09.md. Nor can a version before 14
+        // R6 -- nor can a version before 14
         // hold a sequence look LUT: read by an older binary the key
         // disappears and the film is delivered ungraded, the look the whole
         // grade was built around gone under no error at all.
@@ -1206,7 +1206,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold a sequence look LUT: it needs version " +
                 std::to_string(kDocumentVersionWithSequenceLut));
         }
-        // R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. Nor can a
+        // R3, criterion 4 -- nor can a
         // version before 18 hold a speed ramp: read by an older binary the
         // key disappears and the shot plays at 1/1 over another stretch of
         // its rush, under no error at all.
@@ -1217,7 +1217,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold a speed ramp: it needs version " +
                 std::to_string(kDocumentVersionWithSpeedRamp));
         }
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. Nor can a version before
+        // EF3 -- nor can a version before
         // 23 hold a clip blur: read by an older binary the key disappears
         // and the shot is delivered sharp, under no error at all.
         if (storedVersion < kDocumentVersionWithTimelineEffects &&
@@ -1227,7 +1227,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
                 " cannot hold a clip blur: it needs version " +
                 std::to_string(kDocumentVersionWithTimelineEffects));
         }
-        // PA8 -- docs/roadmap/PARITE-2026-11.md. Nor can a version before
+        // PA8 -- nor can a version before
         // 26 hold a clip mask: read by an older binary the key disappears
         // and the whole picture is delivered, under no error at all.
         if (storedVersion < kDocumentVersionWithClipMask &&
@@ -1255,7 +1255,7 @@ bool ParseDocumentValue(const JsonValue& root, Document& output,
         }
         ReadItems(Require(root, "library", JsonValue::Type::Array, "document"),
                   parsed.library, "library", rules);
-        // PL1 -- docs/roadmap/PLANS-2026-10.md. Nor can a version before 19
+        // PLANS-2026-10 PL1 -- nor can a version before 19
         // hold a described shot: read by an older binary the key disappears
         // and the next save loses what a model or a person wrote.
         if (storedVersion < kDocumentVersionWithShotDescriptions &&
@@ -1517,8 +1517,9 @@ std::string Project::SaveToString() const {
     // G3 -- and version 16 as soon as one media declares its colour input.
     // GR6 -- and version 17 as soon as one timeline holds a contrast pivot
     // or a hue stage. R3 -- and version 18 as soon as one holds a speed
-    // ramp. PL1 -- and version 19 as soon as one media has a described
-    // shot. GN3 -- and version 20 as soon as one media was generated.
+    // ramp. PLANS-2026-10 PL1 -- and version 19 as soon as one media has a
+    // described shot. GN3 -- and version 20 as soon as one media was
+    // generated.
     // DEC31 -- and version 21 as soon as one media is declared a graphic.
     // GR16 -- and version 22 as soon as one timeline holds a Resolve node.
     // And version 23 as soon as one timeline holds a disabled clip.
@@ -1615,10 +1616,10 @@ std::string Document::SaveToString() const {
     // with a sequence look LUT, 15 with a white balance (G7), 16 with a
     // media's own colour input (G3), 17 with a contrast pivot or a hue
     // stage (GR6), 18 with a speed ramp (R3), 19 with a described shot
-    // (PL1), 20 with a generated media (GN3), 21 with a media declared a
-    // graphic (DEC31), 22 with a Resolve node (GR16), 23 with a disabled
-    // clip, 24 with a cross fade (EF2) or a blurred clip (EF3), 25 with a
-    // voice and its reference words (GN6b).
+    // (PLANS-2026-10 PL1), 20 with a generated media (GN3), 21 with a media
+    // declared a graphic (DEC31), 22 with a Resolve node (GR16), 23 with a
+    // disabled clip, 24 with a cross fade (EF2) or a blurred clip (EF3), 25
+    // with a voice and its reference words (GN6b).
     output
         << "{\n  \"version\": "
         << (compositions.empty() && !HoldsMotionClip(sequence) &&
@@ -1880,7 +1881,7 @@ std::string SerializeRunStepReceipt(const RunStepReceipt& receipt) {
     return SerializeRunRecord(receipt);
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The archive manifest, written
+// DEC44 -- the archive manifest, written
 // and read by its table: strict, as a delta's own records, then checked for
 // what no writer produces.
 std::string SerializeArchiveManifest(const ArchiveManifest& manifest) {

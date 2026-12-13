@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. A drag on the Charte panel's
+// CH5 -- a drag on the Charte panel's
 // preview, as values of the props a piece already declares
 // (CharterCanvas.h). One function says where a release lands -- the box,
 // and the values that put it there -- so that the outline drawn while the

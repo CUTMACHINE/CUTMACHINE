@@ -249,7 +249,7 @@ string(APPEND _out
 // design/tokens.json whole (design/README.md) and `cmake -P
 // cmake/UiTokens.cmake` writes this file again.
 //
-// JT2 -- docs/roadmap/JETONS-2026-11.md. The design system's tokens as C++:
+// JT2 -- the design system's tokens as C++:
 // each colour once per theme, an alias as a reference to the constant it
 // names, one Palette per theme, the other tokens in points, and every token
 // by its name for what checks them against the file

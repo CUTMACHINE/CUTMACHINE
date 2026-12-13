@@ -59,7 +59,7 @@
 #include <utility>
 #include <vector>
 
-// AX5 -- docs/roadmap/AX-2026-09.md. What the editor is looking at, in the
+// AX5 -- what the editor is looking at, in the
 // app an agent is relayed to (McpEndpoint.h): the timeline on screen, where
 // the playhead stands, which clips are selected. Interface state, read and
 // never written: nothing of it reaches the document.
@@ -67,14 +67,14 @@ struct EditorView {
     Ulid timeline_id;
     RationalTime playhead{0, 1};
     std::vector<Ulid> selected_clip_ids;
-    // D5 -- docs/roadmap/DIALOGUE-2026-10.md. The In and Out the editor set
+    // D5 -- the In and Out the editor set
     // on the timeline on screen (I, O), each absent until set: the range
     // delete_timeline_range takes as `in` and `out`, Out excluded.
     std::optional<RationalTime> mark_in;
     std::optional<RationalTime> mark_out;
 };
 
-// VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The same window as pixels,
+// VQA5 -- the same window as pixels,
 // drawn by the app itself without the screen (WindowCapture.h): what an
 // agent asked about the interface could not see, since a session has no
 // screen-recording permission. Interface state, read and never written.
@@ -140,7 +140,7 @@ public:
         message = "this backend cannot import stored projects";
         return false;
     }
-    // DB4 -- docs/roadmap/DONNEES-2026-10.md. A capture written as a new
+    // DB4 -- a capture written as a new
     // package; the open project, if any, is left as it is.
     virtual bool RestoreProjectArchive(const std::string&, const std::string&,
                                        const std::string&, bool, std::string&,
@@ -182,7 +182,7 @@ public:
         message = "this backend cannot ingest media";
         return false;
     }
-    // R10 -- docs/roadmap/REEL-2026-09.md. Reads a Resolve timeline manifest
+    // R10 -- reads a Resolve timeline manifest
     // into the open project's active timeline, the same plan/refuse/commit
     // path `--import-resolve-timeline` takes. DEC15 (GR15) -- the second
     // argument, when not empty, is the Resolve project's Project.db, whose
@@ -195,7 +195,7 @@ public:
         return false;
     }
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. Copies a .cube into the open
+    // R6 -- copies a .cube into the open
     // project's package, under its digest, and lays it on the selected
     // timeline through SetSequenceLutOperation. The copy is why this is a
     // backend capability and not a plain tool dispatch: the operation
@@ -209,7 +209,7 @@ public:
         return false;
     }
 
-    // R9 -- docs/roadmap/REEL-2026-09.md. Writes the selected timeline as a
+    // R9 -- writes the selected timeline as a
     // FCP7 XML (xmeml v5) file, the return trip that carries a speed and a
     // dissolve where AppendToTimeline carries neither. Read-only on the
     // project: it produces a file and changes no document.
@@ -320,7 +320,7 @@ public:
     virtual bool RequiresExplicitTimeline() const { return false; }
     virtual void SetRequireExplicitTimeline(bool) {}
 
-    // MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. Why the edits of the call
+    // MOTIF2 -- why the edits of the call
     // under way are made: the `motif` its caller gave, which
     // McpToolRegistry::Call sets for the call and clears after it, and which
     // a tool whose rule decides the cut replaces with its own for the
@@ -487,7 +487,7 @@ public:
         return false;
     }
 
-    // IA4 -- docs/roadmap/IA-2026-09.md. Renders an inspection window
+    // IA4 -- renders an inspection window
     // through the export's graph and reads it back (CutInspectionRender.h).
     // The engine has chosen every frame in `plan`; the backend resolves the
     // project's files and says where a reading of the mix runs.
@@ -498,7 +498,7 @@ public:
         return false;
     }
 
-    // G1b -- docs/roadmap/GRADE-2026-09.md. read_frame with `graded`: the
+    // G1b -- read_frame with `graded`: the
     // clip's frame at `time`, graded, with the sequence look
     // (CaptureGradedClipFrame, ColorMeasure.h).
     virtual bool CaptureGradedClipFrame(const Ulid&, const RationalTime&,
@@ -507,7 +507,7 @@ public:
         return false;
     }
 
-    // G7, G3 -- docs/roadmap/GRADE-2026-09.md. What ingest reads of a
+    // G7, G3 -- what ingest reads of a
     // media's file colour (ReadFileColorFacts): its camera's white balance
     // and the input it declares. Behind the backend because resolving a
     // media to its file is the project's.
@@ -517,7 +517,7 @@ public:
         return false;
     }
 
-    // G2 -- docs/roadmap/GRADE-2026-09.md. Reads two clips and solves the
+    // G2 -- reads two clips and solves the
     // correction matching one to the other (RenderColorMatch). Changes
     // nothing.
     virtual bool MatchClipColor(const ColorMatchPlan&, ColorMatchResult&,
@@ -526,7 +526,7 @@ public:
         return false;
     }
 
-    // AGENT-2026-09 A20 -- docs/roadmap/AGENT-2026-09.md. Reads every clip
+    // AGENT-2026-09 A20 -- reads every clip
     // of the plan on its face or on a patch and proposes its exposure and
     // balance (RenderGradeProposals). Changes nothing.
     virtual bool ProposeClipGrades(const GradeProposalPlan&,
@@ -536,7 +536,7 @@ public:
         return false;
     }
 
-    // CA3 -- docs/roadmap/CADRAGE-2026-10.md. The faces of one clip, every
+    // CA3 -- the faces of one clip, every
     // `everyFrames`-th frame, through the face finder the executable
     // installed (SampleClipFaces, SubjectTracking.h). Changes nothing.
     virtual bool SampleClipFaces(const Ulid&, int64_t,
@@ -546,7 +546,7 @@ public:
         return false;
     }
 
-    // PA7 -- docs/roadmap/PARITE-2026-11.md. The movement between every
+    // PA7 -- the movement between every
     // frame of one clip and the next, read from its rush (SampleClipMotion,
     // Stabilization.h). Changes nothing.
     virtual bool SampleClipMotion(const Ulid&,
@@ -556,7 +556,7 @@ public:
         return false;
     }
 
-    // G1 -- docs/roadmap/GRADE-2026-09.md. Decodes, grades and measures
+    // G1 -- decodes, grades and measures
     // one frame of each clip in `plan` (ColorMeasure.h). Behind the backend
     // for read_frame's reason: the media paths and the look's package
     // belong to the open project.
@@ -571,8 +571,8 @@ public:
     // read. Without it the tool catalog could report grades and never make
     // one, so an agent depended on a human running the CLI first -- the
     // engine-first rule broken at the last step (PHILOSOPHY.md principle 3).
-    // Long-running by nature: it decodes the whole source -- or, RT3
-    // (docs/roadmap/RETOURS-2026-12.md), only `ranges` of it when they are
+    // Long-running by nature: it decodes the whole source -- or, RT3,
+    // only `ranges` of it when they are
     // given (GenerateShotQualityRanges).
     virtual bool AnalyzeSourceShotQuality(const Ulid&,
                                           const std::vector<ShotQualityRange>&,
@@ -629,7 +629,7 @@ public:
                 "this backend has no project shot quality cache"};
     }
 
-    // R8 -- docs/roadmap/REEL-2026-09.md. The isolated-frame pass over the
+    // R8 -- the isolated-frame pass over the
     // source ranges the active timeline reads. One entry point for both
     // tools: `analyze` decodes and caches what no cache covers yet, and
     // without it the call only reports what is already measured. Behind the
@@ -645,7 +645,7 @@ public:
         return false;
     }
 
-    // REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where one
+    // REFERENCE-2026-11 RF3 -- where one
     // media cuts and how: a cache artifact of the open project, never
     // document state, measured by the command `--measure-cuts` runs.
     virtual bool MeasureCuts(const Ulid&, std::string&, std::string& message) {
@@ -667,7 +667,7 @@ public:
         return false;
     }
 
-    // PA3 -- docs/roadmap/PARITE-2026-11.md. The same pair for a rush's
+    // PA3 -- the same pair for a rush's
     // voices (SpeakerDiarization.h): the cache at
     // `.cutmachine/speakers/<media id>.json`, and the analysis that writes
     // it for the count of voices the caller gives.
@@ -735,7 +735,7 @@ public:
         return false;
     }
 
-    // AX2 -- docs/roadmap/AX-2026-09.md. MFA's word boundaries for these
+    // AX2 -- MFA's word boundaries for these
     // rushes (every rush Whisper has read when empty), `textsJson` an
     // optional {media id: text} object (AlignWordsCommand). Minutes of work:
     // a server runs it as a background task.
@@ -894,7 +894,7 @@ public:
     // then resolve against the process's own.
     virtual std::string MotionMediaDirectory() const { return {}; }
 
-    // PA9 -- docs/roadmap/PARITE-2026-11.md. What the selected timeline
+    // PA9 -- what the selected timeline
     // became since the state `sinceHash` names (ReadTimelineChanges,
     // EditLog.h), as list_changes answers it: read, never written.
     virtual bool ReadTimelineChangesJson(const std::string&, std::string&,
@@ -905,7 +905,7 @@ public:
         return false;
     }
 
-    // MOTIF4 -- docs/roadmap/MOTIF-2026-10.md. The selected timeline's
+    // MOTIF4 -- the selected timeline's
     // journal as list_motifs reads it (ListMotifsJson, EditMotif.h): read,
     // never written.
     virtual bool ReadTimelineMotifs(const std::optional<MotifReason>&,
@@ -926,7 +926,7 @@ public:
         message = "this backend keeps no project journal to read";
         return false;
     }
-    // GENERATIF-2026-10 GN3 -- docs/roadmap/GENERATIF-2026-10.md. The open
+    // GENERATIF-2026-10 GN3 -- the open
     // project's package directory (the folder of project.cutmachine.json),
     // absolute: where a generated file is written, so that the project
     // carries it and replays without the service, and what a library

@@ -1,6 +1,6 @@
 #pragma once
 
-// GN6a -- docs/roadmap/GENERATIF-2026-10.md. The engine runs the local
+// GN6a -- the engine runs the local
 // voice-over model itself.
 //
 // A voice-over is generated on this machine by Qwen3-TTS (Apache 2.0),

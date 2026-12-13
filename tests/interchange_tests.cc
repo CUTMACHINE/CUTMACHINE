@@ -1,4 +1,4 @@
-// PA1 -- docs/roadmap/PARITE-2026-11.md. Une timeline écrite en OTIO et en
+// PA1 -- une timeline écrite en OTIO et en
 // FCPXML, comparée à ce que chaque format demande, écrit ici à la main.
 // Rien ne touche un autre éditeur : ce qui est vérifié est le format, pas
 // un import.
@@ -192,7 +192,7 @@ void TestBuild() {
 
     Document graded = Film();
     DocumentClip& first = graded.sequence.tracks[0].clips[0];
-    // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A grade that changes the
+    // IE7 -- a grade that changes the
     // picture; a stage at its neutral is no grade, and nothing of it stays
     // behind (checked below).
     ClipEffect exposure;
@@ -202,7 +202,7 @@ void TestBuild() {
     first.effects.push_back(exposure);
     first.opacity = {1, 2};
     first.blur = {4, 1};
-    // PA8 -- docs/roadmap/PARITE-2026-11.md.
+    // PA8 -- a mask on the graded clip.
     first.mask.shape = kClipMaskEllipse;
     graded.sequence.tracks[2].clips[0].audio_gain_db = {-3, 1};
     graded.sequence.tracks[2].clips[0].audio_fade_in = {5, 25};

@@ -46,7 +46,7 @@ struct ExportVerificationSettings {
     int32_t thumbnail_dimension = 64;
     // Source frames searched on each side of the expected one.
     int32_t search_radius = 2;
-    // R8 -- docs/roadmap/REEL-2026-09.md. The isolated-frame pass runs on
+    // R8 -- the isolated-frame pass runs on
     // the delivered file with the same rule it runs on the rushes, off the
     // thumbnails this verification already decodes: no second decode, and
     // the mean of an area-downscaled plane is the mean of the original.
@@ -124,7 +124,7 @@ bool VerifyExport(const Document& document,
                   const ExportVerificationSettings& settings,
                   ExportVerificationReport& report, std::string& error);
 
-// PRD38 -- docs/roadmap/PRODUIT-2026-10b.md. What "exact" guarantees: the
+// PRD38 -- what "exact" guarantees: the
 // file holds exactly the frames the timeline asks for, every one of them was
 // compared with the picture expected there, and none diverges. A frame of a
 // still shot whose neighbours look alike was compared and counts; a

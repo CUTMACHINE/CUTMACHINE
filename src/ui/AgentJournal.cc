@@ -4,7 +4,7 @@
 #include <iterator>
 #include <utility>
 
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). See AgentJournal.h for
+// PRD25 (D3) -- see AgentJournal.h for
 // what this decides and why.
 
 namespace {
@@ -133,7 +133,7 @@ constexpr ToolTitle kToolTitles[] = {
     {"set_active_timeline", "changer de timeline active"},
     {"create_timeline_variants", "créer des variantes de timeline"},
     {"create_interview_short", "monter un short d'interview"},
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md.
+    // MOTIF6 -- the choice between two variants, kept in the journal.
     {"choose_timeline_variant", "noter le choix d'une variante"},
     // Files at the caller's path.
     {"archive_project", "archiver le projet en SQL"},
@@ -155,7 +155,7 @@ constexpr ToolTitle kToolTitles[] = {
     {"create_project", "créer un projet"},
     {"ingest_media", "importer des rushes"},
     {"save_motion_template", "enregistrer un modèle motion"},
-    // CH4 -- docs/roadmap/CHARTE-2026-11.md. A charter of the library.
+    // CH4 -- a charter of the library.
     {"save_motion_kit", "enregistrer une charte"},
     {"edit_motion_kit", "modifier une charte"},
     {"restore_motion_kit", "restaurer une version de charte"},

@@ -1,4 +1,4 @@
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC7 -- adapted from FilmCraft
 // crates/interchange/src/edl.rs (MIT OR Apache-2.0, commit 09aaf9b). See
 // Edl.h for what is carried, what is refused and what is counted.
 
@@ -621,7 +621,7 @@ bool BuildEdlExport(const Document& document, const EdlExportOptions& options,
                 error = "clip '" + clip.id + "' plays no source forward";
                 return false;
             }
-            // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its
+            // IE7 -- a stage at its
             // neutral grades nothing, and nothing of it stays behind.
             if (ClipGradeChangesPicture(document, clip))
                 built.losses.push_back({"grade", clip.id});
@@ -633,10 +633,10 @@ bool BuildEdlExport(const Document& document, const EdlExportOptions& options,
             if (clip.opacity.num != clip.opacity.den ||
                 ClipAnimates(clip, ClipAnimatedParameter::Opacity))
                 built.losses.push_back({"opacity", clip.id});
-            // EF3 -- docs/roadmap/EFFETS-2026-10.md. A CMX 3600 event has
+            // EF3 -- a CMX 3600 event has
             // no effect field: the blur stays behind, said by clip.
             if (ClipHasBlur(clip)) built.losses.push_back({"blur", clip.id});
-            // PA8 -- docs/roadmap/PARITE-2026-11.md. Nor a mask.
+            // PA8 -- nor a mask.
             if (ClipHasMask(clip)) built.losses.push_back({"mask", clip.id});
             placed.push_back(entry);
         }

@@ -1,6 +1,6 @@
 #pragma once
 
-// PERF13 -- docs/roadmap/PERF-2026-09.md. The sound of one rush, decoded
+// PERF13 -- the sound of one rush, decoded
 // whole for the monitor's mix (AudioPlayback.mm), and only its sound.
 //
 // The decode used to read every packet of the file and drop the ones that

@@ -34,7 +34,7 @@ public:
     int32_t FrameRateDenominator() const;
     int64_t FrameIndexForPts(int64_t pts) const;
 
-    // PERF14 -- docs/roadmap/PERF-2026-09.md. Asks the system to read into
+    // PERF14 -- asks the system to read into
     // its file cache, without waiting, the bytes that hold frames
     // `firstFrame` to `lastFrame` (F_RDADVISE): from the first one's sample
     // to the end of the last one's, by the container's index, with whatever

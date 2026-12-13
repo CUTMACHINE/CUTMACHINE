@@ -1,6 +1,6 @@
 #pragma once
 
-// PA7 -- docs/roadmap/PARITE-2026-11.md. A handheld shot steadied, written
+// PA7 -- a handheld shot steadied, written
 // as keys on the clip's framing.
 //
 // The engine already measured how the camera moves between two pictures

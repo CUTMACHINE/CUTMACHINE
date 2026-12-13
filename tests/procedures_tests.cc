@@ -1,4 +1,4 @@
-// PRD18 -- ROADMAP.md (ACP4, docs/roadmap/ACP-2026-09.md). The procedures
+// PRD18 -- ROADMAP.md (ACP4). The procedures
 // the binary carries (Procedures.h).
 //
 // The build embeds the repository's skills (cmake/EmbedProcedures.cmake).

@@ -1,4 +1,4 @@
-// AX1 -- docs/roadmap/AX-2026-09.md. An agent reaches the project the app
+// AX1 -- an agent reaches the project the app
 // holds: the app's endpoint (McpEndpoint) over a Unix socket, and the stdio
 // server Claude Code spawns relaying to it once open_project names that
 // project (ServeMcpStdio).
@@ -461,7 +461,7 @@ int main() {
                   recorder.SawSoon("rename_timeline"),
               "the app sees the agent connect and each call");
 
-        // PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). What an event
+        // PRD25 (D3) -- what an event
         // carries for the window's journal, read from the call and from its
         // answer, whatever the tool.
         {
@@ -565,7 +565,7 @@ int main() {
         Check(after == R"({"jsonrpc":"2.0","id":44,"result":{}})",
               "the next call gets its own answer: " + after);
 
-        // PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. A second
+        // PROFIL-2026-11 PF1 -- a second
         // agent whose server runs the motion profile: relayed to the app,
         // which serves the whole catalog, it is still shown and served the
         // profile alone.

@@ -1,4 +1,4 @@
-# JT4 -- docs/roadmap/JETONS-2026-11.md. src/ui/UiTokens.h is generated from
+# JT4 -- src/ui/UiTokens.h is generated from
 # design/tokens.json and committed: this test runs the generator in its check
 # mode, which writes nothing and fails unless the committed header is, byte
 # for byte, the one the committed file gives. Then it makes sure that check

@@ -1,19 +1,14 @@
-## Contexte
+<!--
+Thank you. This repository is published from the author's working copy, so
+a pull request is not merged as it is: when it is accepted, the change is
+made there and arrives here with the next update, which credits it. See
+CONTRIBUTING.md.
+-->
 
-<!-- Pourquoi ce changement ? Quel problème il résout. -->
+## What and why
 
-## Changements
+<!-- The problem this solves, and how. -->
 
-<!-- Ce qui a été modifié, fichier par fichier si utile. -->
+## How to check it
 
-## Notes
-
-<!-- Limitations connues, points à surveiller, décisions notables. -->
-
-## Checklist
-
-- [ ] `ctest --test-dir build --output-on-failure` passe sur le Mac (aucun job ne joue une PR sur macOS)
-- [ ] `CTest` (Linux, sans fenêtre) passe
-- [ ] `lint` (clang-format) passe ; clang-tidy lancé à la main sur les fichiers modifiés
-- [ ] `secrets-scan` passe
-- [ ] Pas de secret / credential dans le diff
+<!-- A test, a command, or the steps that show the problem and the fix. -->

@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // the frame the clips sit in: tracks, the sequence's format and colour
 // management, bins, markers and transitions. Moved out of McpTools.cc as they
 // were; what they share with the other files of the catalog is in
@@ -370,7 +370,7 @@ bool DispatchUpdateMarker(McpBackend& backend, const IdResolver& resolver,
     if (!ResolveMarkerColor(op.category, op.color, op.color, message)) {
         return Fail(errorName, message, message);
     }
-    // D6 -- docs/roadmap/DIALOGUE-2026-10.md. The four fields this tool
+    // D6 -- the four fields this tool
     // always took are replaced; the span came later and is kept when left
     // out, so that renaming a passage the editor marked does not quietly
     // turn it back into a point.
@@ -396,7 +396,7 @@ bool DispatchAddTransition(McpBackend& backend, const IdResolver& resolver,
         return Fail(errorName, message, message);
     AddTransitionOperation op;
     int64_t insertionIndex = -1;
-    // R5 -- docs/roadmap/REEL-2026-09.md. One side may be left out: a
+    // R5 -- one side may be left out: a
     // "dip_to_color" needs only the clip it covers, which is how a track
     // opens on black. Document::Validate refuses a cross dissolve, or a
     // dip whose alignment does not match, so an omission by mistake is a
@@ -419,7 +419,7 @@ bool DispatchAddTransition(McpBackend& backend, const IdResolver& resolver,
                    insertionIndex, message))
         return Fail(errorName, message, message);
     op.insertion_index = insertionIndex;
-    // EF2 -- docs/roadmap/EFFETS-2026-10.md. Left out, the type is the
+    // EF2 -- left out, the type is the
     // track's: a cross fade on a sound track, a dissolve on a picture one.
     if (!args.Find("type")) {
         Document document;

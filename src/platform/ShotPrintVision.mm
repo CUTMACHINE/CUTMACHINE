@@ -1,4 +1,4 @@
-// GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. Vision's image feature print
+// GF5 -- Vision's image feature print
 // as the engine's shot printer (ShotPrint.h). Runs on the Mac, without any
 // remote service, on the JPEG the engine renders of a shot.
 //

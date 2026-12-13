@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-// CH1 -- docs/roadmap/CHARTE-2026-11.md. The edits rebuild the tree level
+// CH1 -- the edits rebuild the tree level
 // by level rather than mutate it: mcp_json::Value has no erase and no
 // mutable access to a child, and a copy keeps what the panel cares about
 // for free -- every key in its rank, every number as its literal.

@@ -1,4 +1,4 @@
-// PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. What this machine lacks, said
+// PRD21 -- what this machine lacks, said
 // before a tool fails on it.
 //
 // Every item of the setup report in every state it can take, on a machine
@@ -645,7 +645,7 @@ void TestAgentKeyItem() {
     }
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The archive's daily copy: a
+// DEC44 -- the archive's daily copy: a
 // folder that exists, else nothing is copied, and the report never fails
 // for it.
 void TestArchiveBackupItem() {

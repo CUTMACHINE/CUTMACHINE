@@ -1,6 +1,6 @@
 #pragma once
 
-// MB10 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The machine's motion
+// MB10 -- the machine's motion
 // library kept in the user's personal SQLite base, beside the project
 // archive (ProjectArchive.h) but in a file of its own: the archive is
 // append-only and may be turned off, the library is where a user ranges
@@ -22,7 +22,7 @@
 // folder of a machine that had a library before MB10 is imported the same
 // way, on the first read.
 //
-// CH3 -- docs/roadmap/CHARTE-2026-11.md (DEC60). For kits only, the inbox is
+// CH3 (DEC60) -- for kits only, the inbox is
 // no longer one-way: the engine writes charters too, and keeps
 // kits/<name>.json equal to the latest version in both directions (rule R
 // and the write order, at the end of this file). Pieces keep MB10.
@@ -83,7 +83,7 @@ void ReadMotionLibraryBase(const MotionLibraryLocation& location,
                            const std::vector<MotionTemplateInfo>& shipped,
                            MotionLibraryContents& contents);
 
-// DEC6 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The latest version
+// DEC6 -- the latest version
 // of kit `name` in this user's library (the inbox read first), for a tool
 // that takes a brand's charter by name: add_caption_style, check_timeline.
 // False with `error` naming the kits the library holds, and why a file of
@@ -101,7 +101,7 @@ bool SaveMotionPieceVersion(const MotionLibraryLocation& location,
                             int64_t& version, bool& existed,
                             std::string& error);
 
-// CH3 -- docs/roadmap/CHARTE-2026-11.md. Charters written by the engine:
+// CH3 -- charters written by the engine:
 // by the panel (CH6), by the agent (CH4), and edited by hand in
 // kits/<name>.json all the same (DEC60). A charter is not state of the
 // project document (DEC6: a project keeps the values, not the kit), so

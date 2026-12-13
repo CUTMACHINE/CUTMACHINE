@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST2 -- docs/roadmap/STRUCTURE-2026-11.md. The failure
+// STRUCTURE-2026-11 ST2 -- the failure
 // counter, the check and the named test that 160 suites each wrote for
 // themselves, written once. The output is theirs: "PASS: <name>" on the
 // standard output when a test adds no failure, "FAIL: <message>" on the

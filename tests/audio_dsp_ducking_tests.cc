@@ -1,4 +1,4 @@
-// FC6 -- docs/roadmap/FILMCRAFT-2026-10.md. The proposed ducking
+// FC6 -- the proposed ducking
 // (AudioDspDucking.h) on synthetic voices whose answer is known to the
 // sample: a voice over a room at -60 dBFS, a gap short enough to be closed,
 // a cough short enough to be dropped, a dip inside a word that the

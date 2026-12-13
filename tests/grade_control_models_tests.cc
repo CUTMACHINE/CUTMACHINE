@@ -1,4 +1,4 @@
-// GR3 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The colour wheels and the
+// GR3 -- the colour wheels and the
 // curve editor of the Inspector, as policy: every gesture is checked on the
 // stack it gives, without a window.
 

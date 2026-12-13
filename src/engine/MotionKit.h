@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-// MB4 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. A client's charter as
+// MB4 -- a client's charter as
 // data: values for the props the pieces share by name, applied to a
 // neutral piece when it is added. The shipped pieces stay neutral; a kit
 // lives in the machine's library (kits/<name>.json), never in the
@@ -28,12 +28,12 @@ struct MotionKitRole {
 // accent, texte, fond (colors), police (text, bound to fontFamily).
 const std::vector<MotionKitRole>& MotionKitRoles();
 
-// DEC6 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md (MB4, decided on 23
-// October 2026). The kit grows into a brand's charter: one file per brand,
-// in the same kits/ folder and the same base, that covers the motion (its
-// props, as motion-kit.v1 does), the captions (a caption style, per format
-// when the sizes differ) and every colour and font the brand allows, so
-// that an export can be checked against it (TimelineCheck.h, `charter`).
+// DEC6 (MB4, decided on 23 October 2026) -- the kit grows into a brand's
+// charter: one file per brand, in the same kits/ folder and the same base,
+// that covers the motion (its props, as motion-kit.v1 does), the captions
+// (a caption style, per format when the sizes differ) and every colour and
+// font the brand allows, so that an export can be checked against it
+// (TimelineCheck.h, `charter`).
 // A new format rather than new fields in motion-kit.v1: a binary that
 // predates DEC6 refuses the file instead of applying half of it and never
 // checking the rest. A motion-kit.v1 file still reads, as a charter of its
@@ -71,7 +71,7 @@ struct MotionKitInfo {
     // delivered film), in sentences: a charter whose values cannot be traced
     // is a guess.
     std::vector<std::string> sources;
-    // M5b -- docs/roadmap/MOTION-2026-09.md. By piece name, the values the
+    // M5b -- by piece name, the values the
     // charter gives that piece's own props, beyond the shared roles: the
     // second line of `nom` in colour on white, the brand's logo file for
     // `logo` (the author, 6 November 2026). The shipped piece stays neutral;

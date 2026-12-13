@@ -1,6 +1,6 @@
 #pragma once
 
-// AGENT-2026-09 A20 -- docs/roadmap/AGENT-2026-09.md. Where the faces are in
+// AGENT-2026-09 A20 -- where the faces are in
 // a picture, for a grade that reads the skin rather than the frame.
 //
 // A colourist exposes and balances an interview on the face: the median of

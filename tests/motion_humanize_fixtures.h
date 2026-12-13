@@ -1,6 +1,6 @@
 #pragma once
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. What the humanize suites
+// MA6 -- what the humanize suites
 // build their compositions from.
 
 #include "MotionEvaluate.h"

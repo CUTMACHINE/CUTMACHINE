@@ -144,7 +144,7 @@ bool WriteNumberedSource(const std::filesystem::path& path, MediaRate rate,
     return encoded;
 }
 
-// VF1, VF2 -- docs/roadmap/VFR-2026-11.md. A numbered source whose pictures
+// VF1, VF2 -- a numbered source whose pictures
 // drift around the 1/30 s grid the way a phone's do: the first at zero,
 // then a hole of 1.6 frames, then a picture every 1/30 s give or take 3 ms.
 // Its timestamps are written exactly (VariableRateTicks, at 1/90000 s), so
@@ -1291,9 +1291,9 @@ void CheckWheelsAndCurvesExport(const std::filesystem::path& directory) {
 // unmanaged timeline reaches FFmpeg exactly as before, argument for
 // argument, filter graph included: same process, same file. Recorded from
 // the exporter at 27a3f88, with its temporary paths named. DEC28 --
-// docs/roadmap/REEL-2026-09.md: each clip's `overlay` now names the 10-bit
+// each clip's `overlay` now names the 10-bit
 // 4:4:4 format its canvas has, decided on 23 October 2026. VF1 --
-// docs/roadmap/VFR-2026-11.md: each picture is read on its source's grid
+// each picture is read on its source's grid
 // (SourceGrid.h) -- `-t` and `-copyts` on its input instead of `-ss`, and a
 // chain that anchors the grid, trims to the frames shown and starts at
 // zero -- decided on 15 November 2026; the sound keeps its `-ss`.
@@ -1620,14 +1620,14 @@ void CheckExportTaskSteps(const std::filesystem::path& directory) {
 
 }  // namespace
 
-// R3 -- docs/roadmap/REEL-2026-09.md, criterion 1. Four shots, one per
+// R3, criterion 1 -- four shots, one per
 // speed case the ticket names, exported and read back frame by frame
 // against ClipSpeed.h's rule. The graph reopens the source at an effective
 // cadence and lets `fps` pick; this is what says the two agree.
-// R4 -- docs/roadmap/REEL-2026-09.md, decided on 8 October 2026. A freeze
+// R4, decided on 8 October 2026 -- a freeze
 // is a clip at speed 0/1: a 2 s hold at 25 i/s exports 50 frames, every one
 // the source frame asked for, and the rush's very last frame can be held.
-// VF1, VF2 -- docs/roadmap/VFR-2026-11.md. A phone's rush, counted at its
+// VF1, VF2 -- a phone's rush, counted at its
 // nominal 30/1 by ingest, exported at unit speed, at 2/1 and frozen in a
 // 30 fps timeline, then at unit speed in a 25 fps one: every exported frame
 // shows the picture the rule names on the source's grid, and verify_export
@@ -1834,7 +1834,7 @@ void CheckFreezeExport(const std::filesystem::path& directory) {
               seen);
 }
 
-// R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. Two ramped shots, read
+// R3, criterion 4 -- two ramped shots, read
 // back frame by frame against ClipSpeed.h's rule. The first is the ticket's
 // own: 1 down to 1/4 over 10 frames, held, back to 1 over 10, from a 25 i/s
 // rush, opened inside a source frame (a ramp asks nothing of source_in).
@@ -2401,7 +2401,7 @@ void CheckFadeCurveExport(const std::filesystem::path& directory) {
     }
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md, criterion 1. A 1920x1080 rush filled
+// R1, criterion 1 -- a 1920x1080 rush filled
 // into a 1080x1920 sequence at three horizontal positions: no black bar,
 // and the picture delivered is the source region ClipFraming.h named,
 // compared pixel to pixel against that region rendered on its own.
@@ -2607,7 +2607,7 @@ void CheckFramingExport(const std::filesystem::path& directory) {
     }
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md, criterion 3. A zoom of 100 % to
+// R2, criterion 3 -- a zoom of 100 % to
 // 115 % in cubic-bezier over 12 frames exports, and reads back at three
 // frames, against the engine's own evaluation.
 //
@@ -2807,7 +2807,7 @@ void CheckAnimatedFramingExport(const std::filesystem::path& directory) {
     }
 }
 
-// IA4 -- docs/roadmap/IA-2026-09.md. A window of the timeline is rendered
+// IA4 -- a window of the timeline is rendered
 // by the same graph as the film, so it must BE the film on those frames: the
 // same bytes, not merely a close picture. Two layers, a translucent one that
 // zooms, a cross dissolve, a closing dip, a caption, and sound with a gain
@@ -3722,7 +3722,7 @@ void CheckAnimatedOpacityExport(const std::filesystem::path& directory) {
         }
     }
 
-    // VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The same fade on a clip
+    // VQA2 -- the same fade on a clip
     // whose zoom is animated too, so the picture changes size every frame.
     // The opacity used to go on through `alphamerge`, which crashed FFmpeg
     // 8.1 on exactly this clip six runs in six while either animation alone
@@ -3800,7 +3800,7 @@ void CheckAnimatedOpacityExport(const std::filesystem::path& directory) {
     }
 }
 
-// R5 -- docs/roadmap/REEL-2026-09.md, the acceptance criterion and the one
+// R5 -- the acceptance criterion and the one
 // added on 19 September. A film that opens on black, dips through white at
 // a cut and closes on black, exported for real and read back frame by
 // frame: the delivered luma at mid-fade has to be the blend the engine's
@@ -3964,7 +3964,7 @@ void CheckColorTransitionExport(const std::filesystem::path& directory) {
           "dip: the two fully veiled frames are the colours they name (" +
               std::to_string(black) + ", " + std::to_string(picture) + ", " +
               std::to_string(white) + ')');
-    // VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. And they are the video
+    // VQA2 -- and they are the video
     // levels of those colours, not merely darker and lighter: the references
     // above are measured from the file, so a veil that missed video black
     // would move them and the ramp together and pass unseen.
@@ -4101,7 +4101,7 @@ void CheckColorTransitionExport(const std::filesystem::path& directory) {
                   std::string::npos,
           "dip: the ramp's frames keep the report from reading exact: " +
               dipJson);
-    // VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. Rec.709-A, as DaVinci
+    // VQA2 -- Rec.709-A, as DaVinci
     // Resolve writes it (measured on two of its deliveries): colr 1-2-1 and
     // a gama atom of 2.4, in a .mov. An .mp4 has no gama atom and is shown as
     // 1-1-1, so it is refused rather than tagged in vain.
@@ -4242,7 +4242,7 @@ void CheckFramingVerification(const std::filesystem::path& directory) {
               error + ' ' + SerializeExportVerification(report));
 }
 
-// PRD38 -- docs/roadmap/PRODUIT-2026-10b.md. "exact" is true only when every
+// PRD38 -- "exact" is true only when every
 // expected frame was compared and none diverges. The report of the night it
 // was found -- 150 frames, 111 under a motion clip over a picture, 39
 // compared, none diverging -- used to read "exact": true.
@@ -4311,12 +4311,12 @@ void CheckExactVerdict() {
               SerializeExportVerification(empty));
 }
 
-// OR4 -- docs/roadmap/DONNEES-2026-10.md. check_timeline on a delivered
+// OR4 -- check_timeline on a delivered
 // file: the same film exported with and without a closing fade to black,
 // over a pale grey on which a plain white carton cannot be read. The file's
 // last frames are measured by FFmpeg as the bench measured them, and the
 // carton by check_caption_legibility's own measure.
-// PA2 -- docs/roadmap/PARITE-2026-11.md. A delivery brought to a loudness:
+// PA2 -- a delivery brought to a loudness:
 // the file comes out at the target as a meter reads it, its sound encoded
 // once, whether the film is rendered at once or by segments; without a
 // target it comes out as the mix stood, as it always did.
@@ -4660,7 +4660,7 @@ void CheckTimelineOnDeliveredFile(const std::filesystem::path& directory) {
             "check: white on pale grey is under 3:1: " + json);
     }
 
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. The same carton judged before
+    // RT4 -- the same carton judged before
     // any export, as check_timeline does without a file: measured on the
     // timeline, it fails the same way.
     {
@@ -4733,8 +4733,8 @@ void CheckCaptionFontAnswer() {
           "a substituted family is in the answer: " + said);
 }
 
-// DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md, and R4, criteria 1 and 2
-// -- docs/roadmap/REEL-2026-09.md. A PNG logo with alpha -- a red box and a
+// DEC31, BH2, and R4, criteria 1 and 2 -- a PNG logo with alpha -- a red box
+// and a
 // white one on transparency -- ingested as a still, held 50 frames at speed
 // 0/1 on V2 over a grey rush. Declared a graphic, its code values are what
 // the file shows, as a motion title's are: exactly without colour
@@ -5164,7 +5164,7 @@ int main() {
                   std::string::npos,
           "audio export applies exact clip gain and fade envelope");
 
-    // EF2 -- docs/roadmap/EFFETS-2026-10.md. A cross fade reads the sound
+    // EF2 -- a cross fade reads the sound
     // past its cut: the incoming clip starts two frames early, the outgoing
     // one ends two frames late, and both ramp over the four on a quarter
     // sine.
@@ -5203,7 +5203,7 @@ int main() {
                 fadedError);
     }
 
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred clip's chain draws
+    // EF3 -- a blurred clip's chain draws
     // `gblur` on its picture, at its size in the frame and before it is
     // laid there; the sigma is carried from sequence pixels into the
     // delivery's exactly, axis by axis, and every other chain keeps its
@@ -5878,7 +5878,7 @@ int main() {
         }
     }
 
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. A carton whose words are timed,
+    // PA4 -- a carton whose words are timed,
     // under a style that lights the word being said: one picture per word
     // in the plan, and in the file the lit word moves along the line on the
     // frames the words start on.
@@ -5975,7 +5975,7 @@ int main() {
               "without an animation the carton is one picture, drawn whole");
     }
 
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. A masked clip over another:
+    // PA8 -- a masked clip over another:
     // inside the shape the clip, outside it the clip below, and on a
     // feathered edge the two mixed -- in the delivered signal without
     // colour management, in linear light with it, which is brighter.
@@ -6465,7 +6465,7 @@ int main() {
         unsetenv("PATH");
     }
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. The sequence look: one .cube,
+    // R6 -- the sequence look: one .cube,
     // copied into the package under its digest, read at export from that
     // copy. What is checked here is the half the parity test cannot see --
     // the package, the digest and the refusals -- plus where the filter

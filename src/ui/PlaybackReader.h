@@ -1,6 +1,6 @@
 #pragma once
 
-// PERF15 -- docs/roadmap/PERF-2026-09.md. One reader that reads, in the
+// PERF15 -- one reader that reads, in the
 // order the picture is shown, the bytes of the pictures playback is about
 // to show, and nothing else.
 //

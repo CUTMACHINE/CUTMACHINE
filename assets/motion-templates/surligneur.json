@@ -10,8 +10,8 @@
       "feutre": { "type": "color", "default": "#ffe14d" },
       "encre": { "type": "color", "default": "#171717" },
       "fond": { "type": "color", "default": "#f5f1e8" },
-      "police": { "type": "text", "default": "Helvetica Neue" },
-      "corps": { "type": "number", "min": 16, "max": 240, "default": 96 },
+      "police": { "type": "text", "default": "Inter" },
+      "corps": { "type": "number", "min": 16, "max": 240, "default": 92 },
       "largeur": { "type": "number", "unit": "%", "min": 20, "max": 90, "default": 76 }
     },
     "formats": {

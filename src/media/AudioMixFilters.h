@@ -45,7 +45,7 @@ inline bool WantsEdgeFade(const DocumentClip& clip) {
     return clip.duration.compare(kAudioEdgeFade.add(kAudioEdgeFade)) > 0;
 }
 
-// EF2 -- docs/roadmap/EFFETS-2026-10.md. What one clip's sound reads and
+// EF2 -- what one clip's sound reads and
 // how its two edges ramp, decided once for the three mixes that must agree:
 // the export, the timeline transcription (IA1 above) and playback
 // (AudioPlayback.mm). A cross fade reads past the clip's own edges --

@@ -146,7 +146,7 @@ bool FrameFor(const Document& document, const VisibleSegment& segment,
         output.clip_id = segment.clip->id;
         output.source_id = segment.clip->source_id;
         output.timeline_position = timeline;
-        // R3 -- docs/roadmap/REEL-2026-09.md. The sheets read the same
+        // R3 -- the sheets read the same
         // source frame as the monitor and the export do (ClipSpeed.h), from
         // its first instant: that is the time the render seeks to.
         output.source_position = ClipSourceTimeAt(
@@ -240,7 +240,7 @@ std::string EscapeFilterPath(const std::filesystem::path& path) {
     return escaped;
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. The sequence frame as it fits in a
+// R1 -- the sequence frame as it fits in a
 // cell: a framed clip is composed into *that* rectangle, by the same
 // function the monitor and the export call.
 //
@@ -264,7 +264,7 @@ void CellFrameSize(const Document& document,
     height = std::max<int64_t>(2, height & ~int64_t{1});
 }
 
-// DEC29 -- docs/roadmap/GRADE-2026-09.md. The graded sheet: each cell graded
+// DEC29 -- the graded sheet: each cell graded
 // by the engine, pixel for pixel the chain read_frame graded uses
 // (RenderGradedSheetCells), laid in the grid the plain sheet lays, and the
 // grid encoded as that frame is (EncodeDisplayPictureAsJpeg). The cells are
@@ -453,7 +453,7 @@ bool BuildMediaSheetPlan(const Document& document,
         cell.source_id = take.id;
         cell.source_position = {frame * take.rate.den, take.rate.num};
         cell.role = "media";
-        // PL4 -- which cells are described already, and by what.
+        // PLANS-2026-10 PL4 -- which cells are described already, and by what.
         if (const ShotDescription* shot = ShotAt(
                 *document.FindLibraryMedia(take.id), cell.source_position))
             cell.shot_id = shot->id;
@@ -517,7 +517,7 @@ std::string SerializeTimelineSheetPlan(const TimelineSheetPlan& plan,
         value.Set("source_in", TimeValue(frame.source_position));
         if (frame.has_cut_position)
             value.Set("cut_position", TimeValue(frame.cut_position));
-        // PL4 -- docs/roadmap/PLANS-2026-10.md. A frame of a rush says
+        // PLANS-2026-10 PL4 -- a frame of a rush says
         // whether a description covers it: null, it is still to describe.
         if (plan.kind == TimelineSheetKind::Media)
             value.Set("shot_id", frame.shot_id.empty()
@@ -556,7 +556,7 @@ bool RenderTimelineSheet(const Document& document,
         temporaryDirectory / ("cutmachine-sheet-" + id + ".jpg");
     const std::filesystem::path lutPath =
         temporaryDirectory / ("cutmachine-sheet-" + id + ".cube");
-    // G3 -- docs/roadmap/GRADE-2026-09.md. Each frame is read with its
+    // G3 -- each frame is read with its
     // media's input. When they all share one, the whole sheet takes one
     // transform after the grid, as it always has; when they differ, each
     // cell takes its own before it is padded, one cube per input.
@@ -707,7 +707,7 @@ bool RenderTimelineSheet(const Document& document,
             int64_t displayedWidth = 0;
             int64_t displayedHeight = 0;
             ClipFramingGeometry framing;
-            // R2 -- docs/roadmap/REEL-2026-09.md. The sheet draws one
+            // R2 -- the sheet draws one
             // frame of the clip, so it draws the framing THAT frame has.
             // The clip's own frame number comes from the plan's timeline
             // position, and the values are sampled by the one function the
@@ -740,7 +740,7 @@ bool RenderTimelineSheet(const Document& document,
             }
             const std::string crop =
                 ClipFramingCropFilter(framing, displayedWidth, displayedHeight);
-            // EF3 -- docs/roadmap/EFFETS-2026-10.md. The blur in the cell's
+            // EF3 -- the blur in the cell's
             // pixels, on the picture before it is laid in the cell, as the
             // export draws it (ClipBlur.h).
             std::string blur;
@@ -758,7 +758,7 @@ bool RenderTimelineSheet(const Document& document,
                 blur = std::string(",format=") +
                        (rgb ? "gbrap16le" : "yuva444p16le") + ',' + blur;
             }
-            // PA8 -- docs/roadmap/PARITE-2026-11.md. The mask after the
+            // PA8 -- the mask after the
             // blur, as the export puts it, and what it cuts out brought
             // onto the cell's black: a sheet draws each clip alone.
             std::string mask = ClipMaskFilter(

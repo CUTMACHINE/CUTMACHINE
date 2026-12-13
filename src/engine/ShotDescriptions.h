@@ -1,6 +1,6 @@
 #pragma once
 
-// PL1 to PL4 -- docs/roadmap/PLANS-2026-10.md. Described shots: what one
+// PLANS-2026-10 PL1 to PL4 -- described shots: what one
 // stretch of a rush shows, written once by whoever looked at it (a model, a
 // person), kept in the document (Document.h, ShotDescription), and queried
 // afterwards instead of looked at again.
@@ -77,21 +77,21 @@ bool ValidateMediaShots(const LibraryMedia& media,
                         const std::vector<ShotDescription>& shots,
                         std::string& error);
 
-// PL2 -- describe_shots. `written` replaces the description of the same id
-// and adds the others; `removed` names descriptions to drop. The result is
-// sorted by source_in and validated as a whole: a new description that
-// overlaps one the call neither replaces nor removes is refused, naming it,
-// rather than silently cut.
+// PLANS-2026-10 PL2 -- describe_shots. `written` replaces the description of
+// the same id and adds the others; `removed` names descriptions to drop. The
+// result is sorted by source_in and validated as a whole: a new description
+// that overlaps one the call neither replaces nor removes is refused, naming
+// it, rather than silently cut.
 bool MergeShotDescriptions(const LibraryMedia& media,
                            const std::vector<ShotDescription>& written,
                            const std::vector<Ulid>& removed,
                            std::vector<ShotDescription>& merged,
                            std::string& error);
 
-// PL3 -- search_shots. Every filter given must hold; within a filter, any of
-// its values. `text` is split into words, and every word must appear in the
-// free fields (subjects, action, place, keywords, reserve), ignoring case
-// and French accents, as a substring: "velo" finds "vélos".
+// PLANS-2026-10 PL3 -- search_shots. Every filter given must hold; within a
+// filter, any of its values. `text` is split into words, and every word must
+// appear in the free fields (subjects, action, place, keywords, reserve),
+// ignoring case and French accents, as a substring: "velo" finds "vélos".
 struct ShotQuery {
     std::vector<Ulid> media_ids;
     std::vector<ShotSize> sizes;
@@ -118,7 +118,7 @@ std::vector<ShotMatch> SearchShots(const std::vector<LibraryMedia>& library,
 // tests and for whoever wants to say why a word matched.
 std::string FoldShotText(const std::string& text);
 
-// PL4 -- what is not described yet.
+// PLANS-2026-10 PL4 -- what is not described yet.
 //
 // The description covering `time` (source_in <= time < end), or null.
 const ShotDescription* ShotAt(const LibraryMedia& media,

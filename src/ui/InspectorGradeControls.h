@@ -19,19 +19,18 @@
 // (PHILOSOPHY.md principle 3, "aucune surface n'est privilégiée").
 //
 // F1.3 wheels and curves (18 September 2026) are sliders too, one per
-// component, in the style of the eight above. Since GR4 and GR5
-// (docs/roadmap/GRADE-RESOLVE-2026-10.md) the Inspector also draws the
-// wheels and an editable curve (GradeWheelModel.h, GradeCurveModel.h): the
-// sliders below stay, folded under them, as the bars that show each knob on
-// its own. A wheel is four sliders (red, green, blue, master) per lift,
-// gamma, gain and offset -- its sixteen params exactly. A curve
-// channel is three sliders: the curve through (0, 0) and (1, 1) and three
-// points at x = 1/4, 1/2 and 3/4, each slider setting how far its point
-// sits above or below the diagonal. Curves an agent wrote with other points
-// are shown (the value of the curve at those x) but not editable by these
-// sliders: an edit would have to replace them, and nothing would say so.
-// The curve editor takes them as they are. LUTs remain out of scope: the
-// engine does not render them.
+// component, in the style of the eight above. Since GR4 and GR5 the Inspector
+// also draws the wheels and an editable curve (GradeWheelModel.h,
+// GradeCurveModel.h): the sliders below stay, folded under them, as the bars
+// that show each knob on its own. A wheel is four sliders (red, green, blue,
+// master) per lift, gamma, gain and offset -- its sixteen params exactly. A
+// curve channel is three sliders: the curve through (0, 0) and (1, 1) and three
+// points at x = 1/4, 1/2 and 3/4, each slider setting how far its point sits
+// above or below the diagonal. Curves an agent wrote with other points are
+// shown (the value of the curve at those x) but not editable by these sliders:
+// an edit would have to replace them, and nothing would say so. The curve
+// editor takes them as they are. LUTs remain out of scope: the engine does not
+// render them.
 
 #include "ClipFraming.h"
 #include "ColorEffects.h"
@@ -219,7 +218,7 @@ inline float CurrentClipOpacity(const EffectParamValue& opacity) {
                            : 1.0f;
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. The Inspector's « Flou »: the
+// EF3 -- the Inspector's « Flou »: the
 // clip's Gaussian blur in sequence pixels, a slider from 0 to
 // kInspectorBlurMaximum. Half the engine's bound (kMaxClipBlur): past 100 a
 // 1080p shot is a wash of colour, and a slider twice as long would give the
@@ -314,7 +313,7 @@ inline const ClipEffect* FindFirstEffect(const std::vector<ClipEffect>& effects,
     return nullptr;
 }
 
-// GR1 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The stage of `type` a
+// GR1 -- the stage of `type` a
 // control writes to: the clip's first, or a new one at its canonical place.
 // The reference stays valid until `effects` changes again.
 inline ClipEffect& AddGradeStage(std::vector<ClipEffect>& effects,

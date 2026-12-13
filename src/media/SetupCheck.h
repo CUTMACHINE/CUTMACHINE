@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. What this machine lacks, said
+// PRD21 -- what this machine lacks, said
 // before a tool fails on it.
 //
 // A new machine could ask `--check-ffmpeg` (PRD2), and nothing else.

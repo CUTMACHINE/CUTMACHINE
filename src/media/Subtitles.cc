@@ -591,7 +591,7 @@ bool SubtitleCuesForClip(const Transcript& transcript, const DocumentClip& clip,
         return false;
     }
 
-    // R3 -- docs/roadmap/REEL-2026-09.md, guard rail 5. A cue is a source
+    // R3, guard rail 5 -- a cue is a source
     // time placed on the timeline; on a clip that is not at 1/1 that
     // placement stretches, and a cue written at the speed it was spoken
     // would drift away from the picture. Refused by name.
@@ -883,7 +883,7 @@ bool WordSubtitleCuesForClip(const Transcript& transcript,
         return false;
     }
 
-    // R3 -- docs/roadmap/REEL-2026-09.md, guard rail 5. A cue is a source
+    // R3, guard rail 5 -- a cue is a source
     // time placed on the timeline; on a clip that is not at 1/1 that
     // placement stretches, and a cue written at the speed it was spoken
     // would drift away from the picture. Refused by name.

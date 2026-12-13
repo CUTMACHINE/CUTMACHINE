@@ -102,7 +102,7 @@ bool ResolveSourceFrame(const Document& document, const Ulid& mediaId,
     for (const DocumentTrack& track : document.sequence.tracks) {
         for (const DocumentClip& clip : track.clips) {
             if (clip.source_id != mediaId) continue;
-            // R3 -- docs/roadmap/REEL-2026-09.md, guard rail 5. This turns a
+            // R3, guard rail 5 -- this turns a
             // source frame into a timeline position, which on a clip that is
             // not at 1/1 lands between two sequence frames as often as not.
             // Refused by name rather than answered to the nearest frame: a
@@ -160,7 +160,7 @@ bool ResolveClipSourceFramePosition(const Document& document,
         error = "clip '" + clipId + "' reads from an unmounted source";
         return false;
     }
-    // R3 -- docs/roadmap/REEL-2026-09.md, guard rail 5. A source frame maps
+    // R3, guard rail 5 -- a source frame maps
     // back to a timeline position through the clip's speed, and on a clip
     // that is not at 1/1 it lands between two sequence frames as often as
     // not. Refused by name rather than rounded.
@@ -199,7 +199,7 @@ bool ResolveClipSourceFrameTrim(const Document& document, const Ulid& clipId,
         error = "clip '" + clipId + "' reads from an unmounted source";
         return false;
     }
-    // R3 -- docs/roadmap/REEL-2026-09.md, guard rail 5. A source frame maps
+    // R3, guard rail 5 -- a source frame maps
     // back to a timeline position through the clip's speed, and on a clip
     // that is not at 1/1 it lands between two sequence frames as often as
     // not. Refused by name rather than rounded.

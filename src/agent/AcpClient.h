@@ -1,6 +1,6 @@
 #pragma once
 
-// ACP1 -- docs/roadmap/ACP-2026-09.md. The Agent panel as a client of any
+// ACP1 -- the Agent panel as a client of any
 // coding agent that speaks the Agent Client Protocol: Claude Code and Codex
 // through their adapters (@agentclientprotocol/claude-agent-acp,
 // @agentclientprotocol/codex-acp), Gemini CLI natively, or whatever the
@@ -51,7 +51,7 @@ public:
     virtual ~AcpTransport() = default;
     // One message, without its newline.
     virtual bool WriteLine(const std::string& line, std::string& error) = 0;
-    // FI7 -- docs/roadmap/FIABILITE-2026-10.md. Follows the prompt in order;
+    // FI7 -- follows the prompt in order;
     // a process transport also bounds its delivery if the agent stops
     // reading. Scripted transports can deliver it like any other line.
     virtual bool WriteCancellation(const std::string& line,

@@ -151,7 +151,7 @@ int main() {
                   QuantizeClipOpacity(2.0f).num == 1000,
               "clip opacity clamps to the canonical [0, 1] range");
     }
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. The « Flou » slider's value
+    // EF3 -- the « Flou » slider's value
     // crosses into the document at a tenth of a pixel, reduced.
     {
         const EffectParamValue blur = ui::inspector::QuantizeClipBlur(12.34f);
@@ -729,7 +729,7 @@ int main() {
               "and the keys a keyed row's drag would commit");
     }
 
-    // R2c -- docs/roadmap/REEL-2026-09.md. The diamond of a row, the value
+    // R2c -- the diamond of a row, the value
     // an animated slider shows, and what a click or a release commits.
     {
         using ui::inspector::KeyedControl;

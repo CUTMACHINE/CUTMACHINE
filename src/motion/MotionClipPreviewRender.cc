@@ -15,7 +15,7 @@ bool RenderMotionPreview(const MotionPreviewRequest& request,
     MotionComposition composition;
     MotionComposition resolved;
     mcp_json::Value props;
-    MotionCoreTextMeasurer measurer(mediaDirectory);
+    PortableTextMeasurer measurer(mediaDirectory);
     MotionReach reach;
     MotionFrame frame;
     MotionRaster raster;

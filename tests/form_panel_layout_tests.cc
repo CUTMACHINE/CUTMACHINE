@@ -1,4 +1,4 @@
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The form panel of the window
+// PRD26 -- the form panel of the window
 // (FormPanelLayout.h): the keys its buttons answer, what each button does to
 // the panel, where everything goes, how a refusal grows it, and whether its
 // texts read on its surface.

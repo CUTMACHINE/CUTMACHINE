@@ -1,9 +1,9 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM3 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM3.
 // Where an evaluated node lands in the frame once its transforms and its
 // ancestors' are applied, computed the way the painter applies them
-// (MotionRender.mm): translate, rotate and scale around the centre of the
+// (MotionRender.cc): translate, rotate and scale around the centre of the
 // box, the order of CSS individual transforms, an instance's canvas mapped
 // into its box. One geometry for what is drawn, what an effect covers
 // (REM3) and what a click selects (REM5): the contract's constraint 6, no

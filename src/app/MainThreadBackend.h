@@ -3,7 +3,7 @@
 // ObjC++ only: the methods below hand their work to the main queue with
 // dispatch_sync and a block.
 //
-// AX1 -- docs/roadmap/AX-2026-09.md. Moved out of ChatPanelView.mm, where
+// AX1 -- moved out of ChatPanelView.mm, where
 // the chat panel was its only user: the endpoint an external agent reaches
 // (McpEndpoint.h) runs the same catalog over the same live backend from its
 // connection threads, and needs exactly this seam. One adapter, so that a
@@ -386,7 +386,9 @@ public:
             errorName = "InvalidExport";
             return false;
         }
-        if (!Exporter::Run(plan, {}, nullptr, message)) {
+        // #423 -- RunPlan, not Run: a call relayed from a client that can
+        // cancel it is followed (MediaTaskWatch).
+        if (!Exporter::RunPlan(plan, MediaTaskRunner{}, {}, message)) {
             errorName = "ExportFailed";
             return false;
         }
@@ -509,7 +511,7 @@ public:
         return true;
     }
 
-    // R9 -- docs/roadmap/REEL-2026-09.md. Same split: the snapshot of the
+    // R9 -- same split: the snapshot of the
     // montage on the main thread, the writing of the file on the chat worker.
     bool ExportResolveXml(const std::string& xmlPath,
                           const std::string& resolveScaling,
@@ -550,7 +552,7 @@ public:
             resultJson, errorName, message, scaling);
     }
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. The .cube is read, digested and
+    // R6 -- the .cube is read, digested and
     // copied on the worker; only the snapshot and the operation cross to
     // the main queue, where the window's project lives.
     bool ImportSequenceLut(const std::string& cubePath,
@@ -665,7 +667,7 @@ public:
                                                     message);
     }
 
-    // CA3 -- docs/roadmap/CADRAGE-2026-10.md. The faces of one clip, read
+    // CA3 -- the faces of one clip, read
     // on the chat worker from a copy of the document taken on the main
     // thread, as propose_grade reads its frames.
     bool SampleClipFaces(const Ulid& clipId, int64_t everyFrames,
@@ -676,7 +678,7 @@ public:
                                                   samples, message);
     }
 
-    // PA7 -- docs/roadmap/PARITE-2026-11.md. A clip's every frame is
+    // PA7 -- a clip's every frame is
     // decoded: on the chat worker, from a copy taken on the main thread.
     bool SampleClipMotion(const Ulid& clipId,
                           std::vector<StabilizationSample>& motion,
@@ -695,7 +697,7 @@ public:
                                                          jpegBytes, message);
     }
 
-    // G1 -- docs/roadmap/GRADE-2026-09.md. Decoding and measuring take a
+    // G1 -- decoding and measuring take a
     // moment per clip: a copy of the document taken on the main thread,
     // the work on the chat worker, as for read_frame.
     bool MeasureClipColors(const ColorMeasurePlan& plan,
@@ -772,7 +774,7 @@ public:
         });
     }
 
-    // PA3 -- docs/roadmap/PARITE-2026-11.md. The cache is read on the main
+    // PA3 -- the cache is read on the main
     // thread, as the beats'; the analysis freezes only the project path and
     // runs on the chat worker, in the task bar.
     bool ReadSourceSpeakers(const Ulid& sourceId, SpeakerDiarization& speakers,
@@ -814,7 +816,7 @@ public:
             target, sourceId, ranges, resultJson, message);
     }
 
-    // R8 -- docs/roadmap/REEL-2026-09.md. Decodes every frame of the ranges
+    // R8 -- decodes every frame of the ranges
     // the timeline uses, so it takes the same split as the analyses above.
     bool ScanIsolatedFrames(bool analyze, const std::vector<Ulid>& mediaIds,
                             std::string& resultJson,

@@ -1,6 +1,6 @@
 #pragma once
 
-// MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md (DEC43). An After
+// MB7 (DEC43) -- an After
 // Effects composition, read through the bridge (read_comp.jsx,
 // after-comp.v1), becomes a composition of the format (docs/MOTION_FORMAT.md)
 // that a person can read: one node per layer, named after it, never one per

@@ -1,6 +1,6 @@
 #pragma once
 
-// VFR-2026-11 -- docs/roadmap/VFR-2026-11.md. The source grid: how a frame
+// VFR-2026-11 -- the source grid: how a frame
 // number names a picture of a rush.
 //
 // THE RULE (ClipSpeed.h) gives a frame number, floor(source time * R). This

@@ -1,6 +1,6 @@
 #pragma once
 
-// HEADLESS-2026-10 H1 -- docs/roadmap/HEADLESS-2026-10.md. The command line
+// HEADLESS-2026-10 H1 -- the command line
 // of every cutmachine executable, read in one place.
 //
 // main.mm read the commands, then opened the editor when none matched. The
@@ -22,9 +22,10 @@
 // empty member is a capability the executable does not have.
 struct CliHost {
     // Called before the first command that may draw or look at a picture
-    // (MotionFrameRenderer.h, CaptionRenderer.h, FaceFinder.h): Core Text,
-    // Core Graphics and Vision in the macOS executable. Empty: the tools
-    // that need one find none installed and refuse by name.
+    // (MotionFrameRenderer.h, CaptionRenderer.h, FaceFinder.h): the motion
+    // and caption renderers in every executable (TX7), Vision in the macOS
+    // one. Empty: the tools that need one find none installed and refuse by
+    // name.
     std::function<void()> install_renderers;
     // The local preference for strict timeline mode (UiPreferences.h,
     // requiresExplicitTimelineForAgentEdits), read by --call-tool,
@@ -32,12 +33,21 @@ struct CliHost {
     // `--mcp-serve --require-timeline` and open_project's require_timeline
     // still turn it on.
     std::function<bool()> require_explicit_timeline;
-    // The motion commands (CliSection::kMotion, MotionCli.h), which draw
-    // with Core Text. Empty: each is refused as UnsupportedOperation.
+    // The motion commands (CliSection::kMotion, MotionCli.h). Empty: each
+    // is refused as UnsupportedOperation.
     std::function<int(const std::string& command,
                       const std::vector<std::string>& arguments,
                       std::string& output)>
         motion_command;
+    // H9 -- false in the slim engine, which links neither FFmpeg's
+    // libraries nor whisper.cpp: --help says it ingests and transcribes
+    // nothing. The commands themselves fail on their own.
+    bool reads_media = true;
+    // HEADLESS-2026-10 H9 -- the tool profile (McpToolProfiles.h) that
+    // --mcp-serve serves and --tools lists when no --profile is given: the
+    // slim engine's own, which can run nothing else. Empty: the whole
+    // catalog.
+    std::string default_profile;
 };
 
 // Runs the command `argv` names, writes its answer to stdout and returns its

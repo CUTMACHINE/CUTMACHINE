@@ -410,7 +410,7 @@ void TestRefusals() {
     Refused("instance props on a media clip", Base(),
             SetClipMotionPropsOperation{kClip, Json(R"({"titre":"x"})")},
             EditError::InvalidOperation, "not a composition");
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A composition blurs its own
+    // EF3 -- a composition blurs its own
     // nodes; a clip blur on it would be a second blur nothing else draws.
     Refused("a clip blur on a motion clip", WithMotion(),
             SetClipBlurOperation{kMotion, {10, 1}}, EditError::InvalidOperation,

@@ -1,4 +1,4 @@
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. The round trip of a gesture on the
+// CH6 -- the round trip of a gesture on the
 // Charte panel, wave 2: the outline drawn while the mouse is down
 // (DragOutline), the edits written at the release (DragEdits), the charter
 // they make (EditMotionKit, then ParseMotionKit of its written form), and

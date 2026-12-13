@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The timeline
+// STRUCTURE-2026-11 ST4 -- the timeline
 // under the hand (TimelineEventTarget): the mouse, the scroll and the
 // pinch, the keys, the drops of media and effects, the context menu, and
 // the tool and its cursor. TimelineView.h says what a point hits; these
@@ -20,7 +20,7 @@
     return self.state->spaceHand ? TimelineTool::Hand : self.state->tool;
 }
 
-// FC2 -- docs/roadmap/FILMCRAFT-2026-10.md. What is under the pointer, for
+// FC2 -- what is under the pointer, for
 // the hover and the click alike (TimelineHitAt, TimelineView.h).
 - (TimelinePointerTarget)timelineTargetAt:(NSPoint)point event:(NSEvent*)event {
     TimelinePointerTool tool = TimelinePointerTool::Select;
@@ -140,7 +140,7 @@
                             atViewPoint:(NSPoint)point {
     ui::effects::DropTarget target = [self effectDropTargetForId:effectId
                                                      atViewPoint:point];
-    // IE1 -- docs/roadmap/INSPECTEUR-2026-11.md. What the drop will do, or
+    // IE1 -- what the drop will do, or
     // why not, said while the pointer hovers; only a target the drop takes
     // is highlighted.
     const ui::effects::Effect* effect =
@@ -408,7 +408,7 @@
     [self dismissAgentMarks];  // PRD25
     const TimelinePointerTarget target = [self timelineTargetAt:point
                                                           event:event];
-    // FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. What the press took: a click
+    // FC4 -- what the press took: a click
     // on an edge that moves nothing selects its point at the release. Any
     // other press in the tracks leaves trim mode, as a click elsewhere drops
     // Resolve's edit selection; Shift on an edge adds to it instead.
@@ -512,7 +512,7 @@
         }
         return;
     }
-    // D2 -- docs/roadmap/DIALOGUE-2026-10.md. A click on a marker's flag
+    // D2 -- a click on a marker's flag
     // sends the playhead to its exact time, whatever the tool; a double
     // click opens its note. Hit by the geometry the flag is drawn from.
     if (target.kind == TimelinePointerTargetKind::Marker) {
@@ -634,7 +634,7 @@
     const bool selectionHit =
         target.kind == TimelinePointerTargetKind::ClipBody ||
         target.kind == TimelinePointerTargetKind::ClipEdge;
-    // D7 -- docs/roadmap/DIALOGUE-2026-10.md. A double click on a carton
+    // D7 -- a double click on a carton
     // puts the keyboard in its text, in the Inspector. Its edges count as
     // the carton: one word long, it is little more than its two edges.
     // Nothing is dragged by this click -- the first one selected the carton.
@@ -703,7 +703,7 @@
             ? std::optional<RationalTime>(self.state->requestedPosition)
             : std::nullopt);
     self.state->interaction->SetPlayhead(self.state->requestedPosition);
-    // FC1 -- docs/roadmap/FILMCRAFT-2026-10.md. The timeline's In and Out
+    // FC1 -- the timeline's In and Out
     // hold the magnet too; the window keeps them, never the document.
     self.state->interaction->SetInOutSnapTargets(self.state->timelineIn,
                                                  self.state->timelineOut);
@@ -1691,7 +1691,7 @@
         }
         return YES;
     }
-    // D7 -- docs/roadmap/DIALOGUE-2026-10.md. Return puts the keyboard in
+    // D7 -- Return puts the keyboard in
     // the text of the one carton selected; on any other selection the key
     // stays unhandled.
     if ((event.keyCode == 36 || event.keyCode == 76) &&
@@ -1826,7 +1826,7 @@
             self.state->interaction->SelectClips(selection);
         }
         [self updateSelectionInfo];
-        // D7 -- docs/roadmap/DIALOGUE-2026-10.md. On a carton, its text
+        // D7 -- on a carton, its text
         // first: it has no source to open.
         if (ui::media_panel::CartonTextAccess(self.state->document,
                                               hit->clip_id) !=

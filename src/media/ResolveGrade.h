@@ -1,6 +1,6 @@
 #pragma once
 
-// DEC15 (GR15) -- docs/roadmap/GRADE-RESOLVE-2026-10.md. What was graded in
+// DEC15 (GR15) -- what was graded in
 // a DaVinci Resolve project, read clip by clip from a copy of its database,
 // without Resolve.
 //
@@ -110,7 +110,7 @@ struct ResolveDatabaseTimeline {
     ResolveGrade grade;
 };
 
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The two project settings a
+// GR16 -- the two project settings a
 // node's contrast depends on, read from the project's own configuration
 // (SM_Config.FieldsBlob): its field SetupBA, a 0x81 byte and a zstd frame
 // of protobuf that names nothing. Which field holds which setting was found

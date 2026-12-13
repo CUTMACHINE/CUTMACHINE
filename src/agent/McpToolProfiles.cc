@@ -40,7 +40,7 @@ const std::vector<McpToolProfile>& McpToolProfiles() {
           // delivery
           "check_timeline", "export_timeline", "export_timelines",
           "verify_export"}},
-        // PA10 -- docs/roadmap/PARITE-2026-11.md. For an agent that edits
+        // PA10 -- for an agent that edits
         // an interview: speech, captions and the session whole, and from
         // the others what the monter-une-itw procedure names
         // (tests/mcp_tools_tests.cc checks it) with the plain edits, the
@@ -120,6 +120,75 @@ const std::vector<McpToolProfile>& McpToolProfiles() {
           // speech and captions, for a face to camera
           "get_timeline_transcript", "generate_captions", "add_caption_style",
           "check_caption_legibility"}},
+        // H9 -- the slim engine (headless/CMakeLists.txt, CUTMACHINE_SLIM):
+        // what reads nothing but the project package -- its document, and
+        // the transcripts, word timings and analyses already stored in it.
+        // Nothing here decodes a picture or a sound, transcribes, exports a
+        // film or drives another program: the project is transcribed and
+        // aligned where the rushes are, edited here, and checked and
+        // delivered there again. TX7 -- text is measured and drawn by the
+        // engine itself, in the fonts it carries: a motion frame and the
+        // captions' lines are its own work, not a rush's. Read from each
+        // dispatcher's backend calls (McpBackend.h), by name for the domains
+        // that mix the two.
+        {"slim",
+         "edits on a project prepared elsewhere: timelines, word cuts on "
+         "its stored transcripts, captions, motion frames, plans and "
+         "exchange formats, without reading a picture or a sound",
+         false,
+         {kEdit, kSequence, kSession},
+         {// project: the package and its archive, never a rush
+          "get_procedure", "create_project", "open_project", "describe",
+          "list_timelines", "add_timeline", "clone_timeline", "remove_timeline",
+          "rename_timeline", "set_active_timeline", "set_timeline_bin",
+          "choose_timeline_variant", "create_timeline_variants",
+          "archive_project", "backup_project_archive", "import_project_archive",
+          "project_archive_status", "query_project_archive",
+          "restore_project_archive", "sync_project_archive",
+          // speech: the stored transcripts, word timings and onsets
+          "get_timeline_transcript", "list_source_words", "list_timeline_words",
+          "list_speech_blocks", "list_speech_onsets", "list_speakers",
+          "inspect_speech_selection", "list_disfluencies", "clean_disfluencies",
+          "remove_words", "remove_source_ranges", "create_interview_short",
+          "tighten_pauses", "trim_boundary_air", "close_junction_air",
+          // captions: their text and styles, and since TX7 the cartons cut
+          // from the stored words, measured by the engine's own caption
+          // renderer (CaptionRenderer.h). Not train_caption_breaks, which
+          // runs its own trainer, nor check_caption_legibility, which reads
+          // the picture under them.
+          "import_srt", "set_clip_caption", "add_caption_style",
+          "update_caption_style", "remove_caption_style", "generate_captions",
+          "translate_captions",
+          // clip settings
+          "list_clip_framing", "set_clip_framing", "set_clip_mask",
+          "set_clip_animation", "set_clip_audio", "set_clip_blur",
+          "set_clip_effects", "set_clip_enabled", "set_clip_link",
+          "set_clip_opacity", "set_clip_speed", "split_link_groups",
+          "paste_clip_attributes", "paste_clip_grade",
+          // picture: the stored shot analyses and descriptions
+          "describe_shots", "search_shots", "list_shot_quality",
+          "list_stable_windows", "locate_source_frame",
+          // colour: the document's settings and decision lists
+          "apply_cdl", "export_cdl", "conform_color_management",
+          // sound: the stored beats and tempo
+          "list_audio_beats", "list_tempo_grid", "list_music_structure",
+          "list_clip_tempo_beats", "place_sound_stem",
+          // delivery: exchange formats, written from the document
+          "timeline_stats", "export_edl", "export_edl_markers",
+          "import_edl_markers", "export_fcpxml", "export_otio",
+          "export_resolve_xml", "import_resolve_timeline",
+          // motion: compositions as data, and since TX7 their frames and
+          // their texts measured -- a picture or a video they show is read
+          // by FFmpeg, which this engine lacks, and refused by name. Not
+          // render_motion_video, which needs an ffmpeg program to encode.
+          "render_motion_frame", "check_motion_safe_area",
+          "humanize_motion_composition", "list_fonts", "list_motion_templates",
+          "add_motion_template", "save_motion_template",
+          "list_motion_compositions", "add_motion_composition",
+          "describe_motion_composition", "edit_motion_composition",
+          "remove_motion_composition", "read_motion_kit", "save_motion_kit",
+          "edit_motion_kit", "restore_motion_kit", "insert_motion_clip",
+          "set_clip_motion_props"}},
     };
     return profiles;
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. A composition as After shows
+// MA6 -- a composition as After shows
 // it once exported: numbered, named scenes and named layers. The names are
 // the export's own (MotionAfterExport.cc calls these functions), so the
 // panel of CUTMACHINE and the timeline of After say the same thing -- the

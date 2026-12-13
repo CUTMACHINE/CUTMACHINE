@@ -1,4 +1,4 @@
-// FC8 -- docs/roadmap/FILMCRAFT-2026-10.md. Random sequences of timeline
+// FC8 -- random sequences of timeline
 // operations, from a fixed seed, on a document shaped like a real edit.
 //
 // WHY THIS SUITE EXISTS. Every operation has its hand-written round trip in

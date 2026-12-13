@@ -1,4 +1,4 @@
-// GN6b -- docs/roadmap/GENERATIF-2026-10.md. design_voice and
+// GN6b -- design_voice and
 // generate_voice_over, on a project package.
 //
 // /bin/sh stands in for the model's Python (as in voice_over_tests.cc): it

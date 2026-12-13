@@ -1,6 +1,6 @@
 #pragma once
 
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel: a floating
+// CH6 -- the Charte panel: a floating
 // window, opened on demand (Affichage > Charte... and the shortcut
 // panel.charter, DEC63), where a brand's charter (kits/<name>.json,
 // brand-kit.v1) is set with its pieces in sight. The charters of the

@@ -96,7 +96,7 @@ bool ImportLookLutIntoPackage(const std::string& projectPath,
                 pathError.message();
         return false;
     }
-    // FI13 -- docs/roadmap/FIABILITE-2026-10.md. Check the bytes, not just
+    // FI13 -- check the bytes, not just
     // their name. Repair a damaged copy by rename so an existing reader
     // retains its file; a healthy copy keeps its inode and modification time.
     pathError.clear();

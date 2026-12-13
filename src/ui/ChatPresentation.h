@@ -1,6 +1,6 @@
 #pragma once
 
-// ACP8 -- docs/roadmap/ACP-2026-09.md. A delivery report has two readers:
+// ACP8 -- a delivery report has two readers:
 // the person reviewing the film and the next agent reading its trace. Keep
 // the machine report reachable without making it the conversation's body.
 // This policy is portable; AppKit only renders the two parts.

@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // pictures: shot quality, contact and cut sheets, cut inspection and review,
 // frames, shot descriptions, stable windows and isolated frames. Moved out of
 // McpTools.cc as they were; what they share with the other files of the catalog
@@ -89,7 +89,7 @@ bool DispatchTimelineSheet(McpBackend& backend, const Value& args,
     // PRD39 -- ROADMAP.md. The engine's default, the one the command line
     // reads too (TimelineSheets.h).
     int32_t maximumImages = TimelineSheetSettings{}.maximum_images;
-    // DEC29 -- docs/roadmap/GRADE-2026-09.md. The edit as it is delivered,
+    // DEC29 -- the edit as it is delivered,
     // each cell graded with the sequence look, as read_frame graded shows
     // one clip.
     bool graded = false;
@@ -148,7 +148,7 @@ bool DispatchMediaSheet(McpBackend& backend, const IdResolver& resolver,
                         std::string& errorName, std::string& message) {
     static const std::vector<std::string> kAllowed = {"media_id", "media_ids",
                                                       "max_images"};
-    // DEC29 -- docs/roadmap/GRADE-2026-09.md. Said by name rather than as an
+    // DEC29 -- said by name rather than as an
     // unknown key: the sheets of an edit take it, and a rush has nothing
     // for it to show.
     if (args.IsObject() && args.Find("graded") != nullptr)
@@ -216,7 +216,7 @@ bool DispatchCutSheet(McpBackend& backend, const IdResolver&, const Value& args,
                                  "cut_sheet", resultJson, errorName, message);
 }
 
-// IA4 -- docs/roadmap/IA-2026-09.md. The engine resolves the window and the
+// IA4 -- the engine resolves the window and the
 // frames (CutInspection.h); the backend renders them through the export's
 // graph and reads them back. What the agent receives is the report as text
 // beside the pictures, like a sheet.
@@ -253,7 +253,7 @@ bool DispatchInspectCut(McpBackend& backend, const IdResolver& resolver,
                   message) ||
         !ReadString(args, "language", "inspect_cut", false, "auto",
                     settings.language, message) ||
-        // RC2 -- docs/roadmap/RACCORDS-2026-10.md.
+        // RC2 -- the picture as a cut band rather than a grid.
         !ReadBool(args, "band", "inspect_cut", false, settings.cut_band,
                   message))
         return Fail(errorName, message, message);
@@ -284,7 +284,7 @@ bool DispatchInspectCut(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// RC1 -- docs/roadmap/RACCORDS-2026-10.md. Every junction of the timeline,
+// RC1 -- every junction of the timeline,
 // or those named, rendered by the backend's InspectCut one window at a time
 // and measured by the engine (CutReview.h); the bands come back stacked in
 // one picture beside the report. The project is read once before and once
@@ -360,7 +360,7 @@ bool DispatchReviewCuts(McpBackend& backend, const IdResolver& resolver,
                             "' does not start on a frame of the timeline");
         request.frames.push_back(frame);
     }
-    // RT1, RT5 -- docs/roadmap/RETOURS-2026-12.md. The montage's words, as
+    // RT1, RT5 -- the montage's words, as
     // list_timeline_words and check_timeline read them: they place the
     // film's speech edges and the words whose sentence end is measured. A
     // project without them is still reviewed, and the report says why
@@ -434,7 +434,7 @@ bool DispatchReadFrame(McpBackend& backend, const IdResolver& resolver,
         return Fail(errorName, message,
                     "'read_frame' takes exactly one of 'clip_id' or "
                     "'media_id'");
-    // G1b -- docs/roadmap/GRADE-2026-09.md. The frame as the sequence
+    // G1b -- the frame as the sequence
     // delivers the clip: its grade and the sequence look.
     bool graded = false;
     if (!ReadBool(args, "graded", "read_frame", false, graded, message))
@@ -451,7 +451,7 @@ bool DispatchReadFrame(McpBackend& backend, const IdResolver& resolver,
     }
     Ulid sourceId;
     RationalTime time;
-    // R1 -- docs/roadmap/REEL-2026-09.md. Set when the frame belongs to a
+    // R1 -- set when the frame belongs to a
     // clip: the backend then composes it as the sequence does.
     Ulid framedClipId;
     if (hasClip) {
@@ -536,7 +536,7 @@ bool DispatchReadFrame(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. The parts of rushes to analyse:
+// RT3 -- the parts of rushes to analyse:
 // `ranges` as given, then what `timeline_id`'s pictures read widened by
 // `margin` (PlanTimelineShotQualityRanges), per media in the order they
 // first come.
@@ -652,7 +652,7 @@ bool DispatchAnalyzeShotQuality(McpBackend& backend, const IdResolver& resolver,
         resultJson, errorName, message);
 }
 
-// R8 -- docs/roadmap/REEL-2026-09.md. The two halves of the isolated-frame
+// R8 -- the two halves of the isolated-frame
 // pass: one that measures and one that only reads, sharing a backend entry
 // point so the ranges they work on cannot differ.
 bool DispatchScanIsolatedFrames(McpBackend& backend, const IdResolver& resolver,
@@ -691,7 +691,7 @@ bool DispatchListIsolatedFrames(McpBackend& backend, const IdResolver& resolver,
                                       errorName, message);
 }
 
-// REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md. Where a
+// REFERENCE-2026-11 RF3 -- where a
 // media cuts and how, measured from its pictures.
 bool DispatchMeasureCuts(McpBackend& backend, const IdResolver& resolver,
                          const Value& args, std::string& resultJson,
@@ -708,7 +708,7 @@ bool DispatchMeasureCuts(McpBackend& backend, const IdResolver& resolver,
 }
 
 // ITW6 -- ROADMAP.md. Where a rush holds still, in its own frames.
-// PL2 -- docs/roadmap/PLANS-2026-10.md. Now, in UTC, as a described shot
+// PLANS-2026-10 PL2 -- now, in UTC, as a described shot
 // records it. Read here, at the surface: the operation carries the text, so
 // replaying the journal gives the same document whatever the clock says.
 std::string ShotTimestampNow() {
@@ -811,8 +811,8 @@ Value ShotValue(const LibraryMedia& media, const ShotDescription& shot) {
              Value::MakeString(ShotAuthorKindName(shot.author_kind)));
     item.Set("author", Value::MakeString(shot.author));
     item.Set("described_at", Value::MakeString(shot.described_at));
-    // PL3 -- where to look, in the arguments the two tools take: the
-    // middle frame of the stretch for read_frame, the rush for media_sheet.
+    // PLANS-2026-10 PL3 -- where to look, in the arguments the two tools take:
+    // the middle frame of the stretch for read_frame, the rush for media_sheet.
     if (media.rate.num > 0 && media.rate.den > 0) {
         const int64_t first =
             shot.source_in.to_frames(media.rate.num, media.rate.den);
@@ -834,7 +834,7 @@ Value ShotValue(const LibraryMedia& media, const ShotDescription& shot) {
     return item;
 }
 
-// PL2 -- docs/roadmap/PLANS-2026-10.md. Describe stretches of one rush once,
+// PLANS-2026-10 PL2 -- describe stretches of one rush once,
 // keep them in the document. One operation, one undo step.
 bool DispatchDescribeShots(McpBackend& backend, const IdResolver& resolver,
                            const Value& args, std::string& resultJson,
@@ -945,7 +945,7 @@ bool ReadClosedNames(const Value& args, const std::string& key,
     return true;
 }
 
-// PL3 -- docs/roadmap/PLANS-2026-10.md. The described shots that answer a
+// PLANS-2026-10 PL3 -- the described shots that answer a
 // question, read from the document: no picture is decoded, no model asked.
 bool DispatchSearchShots(McpBackend& backend, const IdResolver& resolver,
                          const Value& args, std::string& resultJson,
@@ -1020,8 +1020,8 @@ bool DispatchSearchShots(McpBackend& backend, const IdResolver& resolver,
          index < matches.size() && index < static_cast<size_t>(limit); ++index)
         shots.Push(ShotValue(*matches[index].media, *matches[index].shot));
     reply.Set("shots", std::move(shots));
-    // PL4 -- what the search could not see: a rush with a picture and no
-    // description answers nothing, whatever it shows.
+    // PLANS-2026-10 PL4 -- what the search could not see: a rush with a picture
+    // and no description answers nothing, whatever it shows.
     Value undescribed = Value::MakeArray();
     for (const LibraryMedia& media : document.library) {
         if (!query.media_ids.empty() &&
@@ -1122,7 +1122,7 @@ bool DispatchListStableWindows(McpBackend& backend, const IdResolver& resolver,
     rush.Set("unmeasured_intervals",
              Value::MakeInt(stillness.unmeasured_intervals));
     root.Set("rush", std::move(rush));
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. What the windows were looked
+    // RT3 -- what the windows were looked
     // for in: the whole rush, or the stretches an analysis of ranges
     // measured, each from its first sample to its last.
     root.Set("complete", Value::MakeBool(report.complete));
@@ -1158,7 +1158,7 @@ bool DispatchListStableWindows(McpBackend& backend, const IdResolver& resolver,
         item.Set("peak_speed", Value::MakeInt(window.peak_speed));
         item.Set("lowest_sharpness_percent",
                  Value::MakeInt(window.lowest_sharpness_percent));
-        // PL4 -- docs/roadmap/PLANS-2026-10.md. The descriptions this
+        // PLANS-2026-10 PL4 -- the descriptions this
         // window already has; empty, it is still to describe.
         const RationalTime windowIn{window.first_frame * media->rate.den,
                                     media->rate.num};
@@ -1271,7 +1271,7 @@ void RegisterPictureTools(const McpToolAdder& add) {
             .Build("media_sheet arguments"),
         DispatchMediaSheet);
 
-    // IA4 -- docs/roadmap/IA-2026-09.md.
+    // IA4 -- one cut, as it is delivered.
     add("inspect_cut",
         "Look at the montage AS IT IS DELIVERED around one cut: a short window "
         "is rendered by the export's own graph, sound included, and read back. "
@@ -1322,7 +1322,7 @@ void RegisterPictureTools(const McpToolAdder& add) {
             .Build("inspect_cut arguments"),
         DispatchInspectCut);
 
-    // RC1 -- docs/roadmap/RACCORDS-2026-10.md.
+    // RC1 -- every junction of the montage.
     add("review_cuts",
         "Watch and listen to every junction of the montage -- where a clip of "
         "a visible video track or an audible audio track meets the next one, "
@@ -1447,7 +1447,7 @@ void RegisterPictureTools(const McpToolAdder& add) {
             .Build("analyze_shot_quality arguments"),
         DispatchAnalyzeShotQuality);
 
-    // PL2 -- docs/roadmap/PLANS-2026-10.md.
+    // PLANS-2026-10 PL2 -- stretches of one rush, described once.
     add("describe_shots",
         "Write down, once, what stretches of one rush show, so that no later "
         "edit has to look at them again: search_shots then finds a cutaway in "
@@ -1505,7 +1505,7 @@ void RegisterPictureTools(const McpToolAdder& add) {
             .Build("describe_shots arguments"),
         DispatchDescribeShots);
 
-    // PL3 -- docs/roadmap/PLANS-2026-10.md.
+    // PLANS-2026-10 PL3 -- the described shots that answer a query.
     add("search_shots",
         "Find described shots (describe_shots) without looking at a single "
         "frame: filter on the closed fields (sizes, movements, qualities, "
@@ -1624,7 +1624,7 @@ void RegisterPictureTools(const McpToolAdder& add) {
             .Build("analyze_isolated_frames arguments"),
         DispatchAnalyzeIsolatedFrames);
 
-    // REFERENCE-2026-11 RF3 -- docs/roadmap/REFERENCE-2026-11.md.
+    // REFERENCE-2026-11 RF3 -- where a video cuts and how.
     add("measure_cuts",
         "Measure where a video cuts and how, from its pictures alone: a "
         "reference film ingested into the project, or any rush. Gives its "

@@ -339,7 +339,6 @@ std::optional<int64_t> CameraSpeed(const ShotQualityReport& report,
                                              report.samples_per_second));
 }
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md.
 int64_t ShotQualitySampleIndex(const ShotQualityReport& report,
                                const ShotQualitySample& sample) {
     if (sample.time.rate <= 0 || report.samples_per_second == 0) return 0;
@@ -673,7 +672,7 @@ std::vector<SourceShot> DetectSourceShots(
     // measurement, so it can never be a detected boundary itself. For the
     // same reason it is left out of every neighbourhood below.
     std::vector<size_t> starts = {0};
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. On a partial report, each
+    // RT3 -- on a partial report, each
     // measured span opens a shot of its own: what lies between two spans was
     // never seen, so no shot runs across it, and no neighbourhood either.
     std::vector<bool> spanStart(report.samples.size(), false);
@@ -792,7 +791,7 @@ std::vector<SourceShot> DetectSourceShots(
 // still reads plainly in a text editor. There is no float literal anywhere
 // in the file.
 //
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. A partial analysis is version 5:
+// RT3 -- a partial analysis is version 5:
 // the same arrays, holding the measured samples only, with `coverage`
 // saying which grid spans they fill, in order, and `end_sample` when an
 // analysis reached the end of the media. A complete one keeps writing
@@ -1378,7 +1377,7 @@ bool GenerateShotQuality(const std::string& inputPath,
     return PublishShotQuality(report, destination, error);
 }
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. Input seeking (-ss before -i)
+// RT3 -- input seeking (-ss before -i)
 // shifts every timestamp by the time sought, which is a grid time, so the
 // `fps` filter assigns each source frame to the same grid sample as in a
 // whole pass: checked byte for byte on the analysis planes of H.264

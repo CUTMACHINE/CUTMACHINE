@@ -59,6 +59,14 @@ struct MotionTextCluster {
     size_t length = 0;
     double x = 0.0;
     double width = 0.0;
+    // TX3 -- where the cluster's first glyph is drawn, from `x`. Zero unless
+    // the text is spaced or kerned: a caret stands in the middle of the
+    // letter or word spacing before it, so the box (x, width) is centred on
+    // the glyphs while they start half that spacing further right. Kerning
+    // (TX2) moves it the other way, by half the pair; when the style changes
+    // one of the font's own features (ligatures off where it has them,
+    // figures it has, TX4), Core Text puts the caret at the glyph.
+    double glyph_offset = 0.0;
 };
 
 // Positions are relative to the text node's border box. A measurer fills
@@ -198,6 +206,9 @@ struct MotionTextSpan {
     double width = 0.0;
     double height = 0.0;
     double baseline = 0.0;
+    // TX3 -- its first glyph is drawn at x + glyph_offset (a word: its first
+    // character's), as MotionTextCluster says.
+    double glyph_offset = 0.0;
 };
 
 // M1b -- how one unit is painted: the text's colour, then the ranges that
@@ -217,7 +228,7 @@ struct MotionTextUnitState {
     MotionColor background;
 };
 
-// MB3 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. One band of a
+// MB3 -- one band of a
 // highlight (MotionTextHighlight), on one line: `box` is the whole band,
 // relative to the text node's border box like a span; `painted` is the width
 // filled from its left at this frame, the highlight's progress spread over
@@ -473,7 +484,7 @@ bool EvaluateMotionFrame(const MotionComposition& composition,
                          const MotionEvaluationContext& context,
                          MotionFrame& output, MotionError& error);
 
-// MB11 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The composition as
+// MB11 -- the composition as
 // the instance `props` plays it: every animated key and media time bound to
 // a prop holds that instance's value, and nothing is bound any more. For a
 // reader that takes keys as written instead of evaluating them (the After
@@ -536,7 +547,7 @@ std::string DescribeMotionWeightSubstitutions(
 std::string MotionTimecodeText(int64_t frame, int64_t fpsNumerator,
                                int64_t fpsDenominator);
 
-// MA11 -- docs/roadmap/MOTION-AFTER-2026-09.md. A clip-path shape against a
+// MA11 -- a clip-path shape against a
 // border box, and two colours mixed, exactly as the evaluator does: what
 // the After export reads a mask and a colour key from.
 MotionResolvedClip ResolveMotionClip(const MotionClipShape& shape,

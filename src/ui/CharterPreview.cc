@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. What the Charte panel renders, at
+// CH5 -- what the Charte panel renders, at
 // which size and frame (CharterPreview.h). The piece is dressed exactly as
 // add_motion_template dresses it, so that the preview never shows a
 // charter the export would apply otherwise.

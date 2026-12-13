@@ -25,7 +25,7 @@ namespace ui {
 
 enum class PanelSlot { Inspector, Media, Chat };
 
-// ON3 -- docs/roadmap/ONGLETS-2026-10.md. Floating: a window of the slot's
+// ON3 -- Floating: a window of the slot's
 // own, over the editor, shown and hidden from any page (AgentWindow.h). No
 // tab host is built for it.
 enum class PanelDock { Left, Right, Floating };

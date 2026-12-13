@@ -1,6 +1,6 @@
 #pragma once
 
-// DB1 -- docs/roadmap/DONNEES-2026-10.md. Keep complete canonical project
+// DB1 -- keep complete canonical project
 // states for later SQL/JSON analysis, independently of the undo journal.
 // Archiving never edits a project. Callers choose a local database and a
 // capture boundary; ProjectStorage implements automatic capture (DB2).
@@ -72,7 +72,7 @@ bool Query(const std::string& databasePath, const std::string& sql,
            size_t maxRows, mcp_json::Value& result, std::string& errorName,
            std::string& message);
 
-// DB4 -- docs/roadmap/DONNEES-2026-10.md. One capture read back whole, for
+// DB4 -- one capture read back whole, for
 // RestoreArchivedProject (ProjectStorage.h): its context as stored, and the
 // document it was, byte for byte. Read-only, through project_snapshots, so
 // an archive of schema 1, 2 or 3 is read as it is, never migrated.

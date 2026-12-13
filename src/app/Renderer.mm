@@ -71,7 +71,7 @@ struct Renderer::Impl {
     // and the pipeline that mixes a motion frame in it
     // (compositeDisplayReferred in shader.metal).
     id<MTLTexture> ocioMotionViewLut = nil;
-    // R6 -- docs/roadmap/REEL-2026-09.md. The sequence's look, uploaded
+    // R6 -- the sequence's look, uploaded
     // when its digest changes. `lookLutFallback` is a 2^3 texture bound
     // whenever there is no look: the fragment shader never samples it
     // (lookLutEdge is then zero), but a texture argument has to be bound.
@@ -79,10 +79,10 @@ struct Renderer::Impl {
     std::string lookLutKey;
     id<MTLTexture> lookLutFallback = nil;
     id<MTLRenderPipelineState> displayReferredPipeline = nil;
-    // R5 -- docs/roadmap/REEL-2026-09.md. A colour dip under colour
+    // R5 -- a colour dip under colour
     // management, mixed in the same SDR view as a motion frame.
     id<MTLRenderPipelineState> solidDisplayReferredPipeline = nil;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred layer: drawn alone
+    // EF3 -- a blurred layer: drawn alone
     // into `blurSource` (decodeLayerPipeline), blurred into `blurResult` by
     // `blurKernel`, then laid by blurredWorkingPipeline, or mixed in the
     // graphics view by blurredDisplayReferredPipeline. The textures are the
@@ -181,7 +181,7 @@ struct SolidShaderParameters {
     int32_t colorManagementEnabled;
     int32_t outputTransfer;
     int32_t colorPadding[2];
-    // FO1 -- docs/roadmap/FORMES-2026-11.md. In drawable pixels; all zero
+    // FO1 -- in drawable pixels; all zero
     // is the hard-edged rectangle of before.
     float clipRect[4];
     float cornerRadius;
@@ -221,7 +221,7 @@ bool Renderer::Initialize(NSView* view) {
         return false;
     }
 
-    // VQA2 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. BT.709 primaries and
+    // VQA2 -- BT.709 primaries and
     // white, decoded by a pure 2.4 gamma: the reference monitor's picture,
     // and the one ColorSync shows for a Rec.709-A file (colr 1-2-1, gama
     // 2.4; Export.h). The named kCGColorSpaceITUR_709 decodes with the
@@ -324,7 +324,7 @@ bool Renderer::Initialize(NSView* view) {
                      error.localizedDescription.UTF8String);
         return false;
     }
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred layer's passes:
+    // EF3 -- a blurred layer's passes:
     // drawn alone into a texture of its own, unblended; laid in the
     // graphics view, unblended, as the display-referred pipeline above; laid
     // over the composite, blended, as the working pipeline.
@@ -658,7 +658,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
             impl_->ocioLutKey = lutKey;
         }
     }
-    // G3 -- docs/roadmap/GRADE-2026-09.md. A frame whose media declares
+    // G3 -- a frame whose media declares
     // its own input is decoded with that input's range and matrix, and
     // reaches the working space through that input's LUT.
     std::vector<ColorManagementSettings> frameColors(frames.size(),
@@ -741,7 +741,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
             impl_->ocioMotionLutKey = lutKey;
         }
     }
-    // R6 -- docs/roadmap/REEL-2026-09.md. The sequence's look, uploaded
+    // R6 -- the sequence's look, uploaded
     // when its digest changes and left alone otherwise. The samples were
     // read and checked by LoadSequenceLookLut; nothing here parses a file
     // or decides where the look applies.
@@ -1022,7 +1022,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
             } else {
                 canvasWidth = canvasHeight * sequenceAspect;
             }
-            // R1 -- docs/roadmap/REEL-2026-09.md. A framed clip is placed
+            // R1 -- a framed clip is placed
             // at the rectangle ClipFraming.h resolved, mapped from sequence
             // pixels into the canvas: no scale of this file's own, so the
             // monitor and the export cannot answer differently (guard rail
@@ -1132,7 +1132,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
                     ? std::clamp(timeline.video_opacities[frameIndex], 0.0f,
                                  1.0f)
                     : 1.0f;
-            // PA8 -- docs/roadmap/PARITE-2026-11.md. The mask, handed over
+            // PA8 -- the mask, handed over
             // as the framing is: the renderer evaluates the rule, it does
             // not read the document.
             const MonitorMask mask = frameIndex < timeline.video_masks.size()
@@ -1211,7 +1211,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
                     ? PackColorGradeForGpu(
                           timeline.video_color_grades[frameIndex])
                     : GpuClipGradeParameters{};
-            // EF3 -- docs/roadmap/EFFETS-2026-10.md. A blurred layer is
+            // EF3 -- a blurred layer is
             // drawn in three passes, and the composite's pass is split
             // around the first two: Metal Performance Shaders encode on the
             // command buffer, never inside a render pass. The picture is
@@ -1396,7 +1396,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
                                    vertexStart:0
                                    vertexCount:6];
             }
-            // R5 -- docs/roadmap/REEL-2026-09.md. The colour dip over this
+            // R5 -- the colour dip over this
             // layer, painted straight after it and before the layer above,
             // because a transition belongs to one track. The rectangle is
             // the one this frame was just drawn into, so the veil covers
@@ -1752,7 +1752,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
         [histogram endEncoding];
     }
 
-    // G5 -- docs/roadmap/GRADE-2026-09.md. The graticule's marks and the
+    // G5 -- the graticule's marks and the
     // false-colour bands, rebuilt when the presentation changes.
     const std::string guideKey =
         std::string(presentationColor.enabled ? "managed|" : "display|") +
@@ -1788,7 +1788,7 @@ bool Renderer::Render(const std::vector<AVFrame*>& frames,
         impl_->scopeGuideKey = guideKey;
     }
 
-    // G6 -- docs/roadmap/GRADE-2026-09.md. The reference still, uploaded
+    // G6 -- the reference still, uploaded
     // when it changes, and its rectangle: the left part of the sequence
     // frame, placed by the canvas a framed clip is placed by above.
     struct ReferenceParameters {  // shader.metal's

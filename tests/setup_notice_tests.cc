@@ -1,4 +1,4 @@
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. What the window says of
+// PRD21 (window) -- what the window says of
 // the setup report (SetupNotice.h): the welcome screen's line, and the
 // diagnosis in French, entry by entry, with the window's own two settings
 // (its Whisper model, a key in the Keychain) taken into account.
@@ -530,7 +530,7 @@ void TestMfaEntry() {
           "nothing of it: absent, the three variables: " + entry.repair);
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md.
+// DEC44 -- the archive's backup in the setup notice.
 void TestArchiveBackupEntry() {
     FakeMachine machine = CompleteMachine();
     const WindowFacts facts = Facts();

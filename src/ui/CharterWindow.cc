@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md (DEC63). Where the Charte panel
+// CH5 (DEC63) -- where the Charte panel
 // opens (CharterWindow.h): the Agent window's rule for a remembered place,
 // and a first place in the middle of the editor, where three previews side
 // by side have the room.

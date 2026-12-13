@@ -1,4 +1,4 @@
-// G6 -- docs/roadmap/GRADE-2026-09.md. The Record monitor's comparison,
+// G6 -- the Record monitor's comparison,
 // without a GPU: where the split puts the reference, and a still's planes
 // on the way in from the monitor and out to a file and back.
 #include "MonitorCompare.h"

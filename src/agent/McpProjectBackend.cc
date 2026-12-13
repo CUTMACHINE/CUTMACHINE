@@ -280,7 +280,7 @@ bool McpProjectBackend::IngestMedia(const std::string& mediaPath,
                               message);
 }
 
-// R10 -- docs/roadmap/REEL-2026-09.md. Same shape as IngestMedia: an absolute
+// R10 -- same shape as IngestMedia: an absolute
 // path in, the headless command's own refusal out, under the lock this
 // backend already holds.
 bool McpProjectBackend::ImportResolveTimeline(
@@ -311,7 +311,7 @@ bool McpProjectBackend::ImportResolveTimeline(
                               message);
 }
 
-// R9 -- docs/roadmap/REEL-2026-09.md. Goes through the same headless
+// R9 -- goes through the same headless
 // command `--export-resolve-xml` takes, so the file an agent asks for and
 // the file the CLI writes cannot drift apart. It reads the project and
 // writes one file outside it: no edit rights, no cache to drop.
@@ -344,7 +344,7 @@ bool McpProjectBackend::ExportResolveXml(const std::string& xmlPath,
                               message);
 }
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The bytes go into the package first
+// R6 -- the bytes go into the package first
 // and the reference into the document second, so a document can never name
 // a LUT the package does not hold. The declared space is checked before
 // anything is written (ImportLookLutIntoPackage), by the same function
@@ -750,7 +750,7 @@ bool McpProjectBackend::ReadSourceAudioBeats(const Ulid& sourceId,
     return LoadAudioBeats(path.string(), result, message);
 }
 
-// PA3 -- docs/roadmap/PARITE-2026-11.md.
+// PA3 -- who speaks when in one rush, from its cache in the package.
 bool McpProjectBackend::ReadSourceSpeakers(const Ulid& sourceId,
                                            SpeakerDiarization& speakers,
                                            std::string& message) {
@@ -1120,7 +1120,7 @@ bool McpProjectBackend::ProposeClipGrades(const GradeProposalPlan& plan,
         ColorMeasureSettings{}, proposals, message);
 }
 
-// CA3 -- docs/roadmap/CADRAGE-2026-10.md. The committed project, read as
+// CA3 -- the committed project, read as
 // propose_grade reads it. In the build without a window no finder is
 // installed, and SampleClipFaces refuses by name.
 bool McpProjectBackend::SampleClipFaces(const Ulid& clipId, int64_t everyFrames,
@@ -1137,7 +1137,7 @@ bool McpProjectBackend::SampleClipFaces(const Ulid& clipId, int64_t everyFrames,
         everyFrames, 512, "", samples, message);
 }
 
-// PA7 -- docs/roadmap/PARITE-2026-11.md. The committed project, read as
+// PA7 -- the committed project, read as
 // SampleClipFaces reads it.
 bool McpProjectBackend::SampleClipMotion(
     const Ulid& clipId, std::vector<StabilizationSample>& motion,
@@ -1281,7 +1281,7 @@ bool LoadSelectedTimelineLog(const std::string& projectPath,
 
 }  // namespace
 
-// MOTIF4 -- docs/roadmap/MOTIF-2026-10.md.
+// MOTIF4 -- why the timeline is as it is.
 bool McpProjectBackend::ReadTimelineMotifs(
     const std::optional<MotifReason>& reason, const std::string& rule,
     std::string& json, std::string& errorName, std::string& message) {
@@ -1300,7 +1300,7 @@ bool McpProjectBackend::ReadTimelineMotifs(
     return true;
 }
 
-// PA9 -- docs/roadmap/PARITE-2026-11.md. The selected timeline as the
+// PA9 -- the selected timeline as the
 // package holds it, against its journal.
 bool McpProjectBackend::ReadTimelineChangesJson(const std::string& sinceHash,
                                                 std::string& json,
@@ -1327,7 +1327,7 @@ bool McpProjectBackend::ReadTimelineChangesJson(const std::string& sinceHash,
     return true;
 }
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The project's journal, as the
+// MOTIF6 -- the project's journal, as the
 // package stores it, named with the project this backend holds.
 bool McpProjectBackend::ReadProjectMotifs(
     const std::optional<MotifReason>& reason, const std::string& rule,

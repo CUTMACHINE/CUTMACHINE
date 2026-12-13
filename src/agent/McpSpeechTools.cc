@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // speech: transcripts and words, disfluencies, pauses, onsets and hesitations,
 // alignment and transcription. Moved out of McpTools.cc as they were; what they
 // share with the other files of the catalog is in McpToolsInternal.h.
@@ -23,7 +23,7 @@ void SetCutWords(std::string& resultJson, Value view) {
     resultJson = result.Dump();
 }
 
-// IA3 -- docs/roadmap/IA-2026-09.md. The rendered transcript view with the
+// IA3 -- the rendered transcript view with the
 // revision its ids belong to. Computed here from the view's own spans, the
 // way every tool that takes an id recomputes it, so no backend can hand out
 // a revision that the tools would then disagree with.
@@ -298,7 +298,7 @@ bool DispatchListSourceWords(McpBackend& backend, const IdResolver& resolver,
     std::string envelopeError;
     const bool hasEnvelope =
         backend.ReadSourceSpeechOnset(mediaId, envelope, envelopeError);
-    // PA3 -- docs/roadmap/PARITE-2026-11.md. The voice of each word, when
+    // PA3 -- the voice of each word, when
     // analyze_speakers has read the rush.
     SpeakerDiarization speakers;
     std::string speakersError;
@@ -2241,7 +2241,7 @@ bool DispatchAlignTranscript(McpBackend& backend, const IdResolver&,
                : Fail(errorName, message, message);
 }
 
-// AX2 -- docs/roadmap/AX-2026-09.md. MFA's boundaries, run by the engine
+// AX2 -- MFA's boundaries, run by the engine
 // instead of by an agent's shell. `texts` keys are resolved like any media
 // reference, so an alias from describe names a rush here too.
 bool DispatchAlignWords(McpBackend& backend, const IdResolver& resolver,
@@ -2277,7 +2277,7 @@ bool DispatchAlignWords(McpBackend& backend, const IdResolver& resolver,
                : Fail(errorName, message, message);
 }
 
-// PA3 -- docs/roadmap/PARITE-2026-11.md. Who speaks when in one rush. The
+// PA3 -- who speaks when in one rush. The
 // count of voices is the caller's: the model groups, it does not count.
 bool DispatchAnalyzeSpeakers(McpBackend& backend, const IdResolver& resolver,
                              const Value& args, std::string& resultJson,

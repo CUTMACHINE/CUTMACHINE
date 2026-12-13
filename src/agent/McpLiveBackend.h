@@ -75,7 +75,7 @@ public:
                                bool keepProjectId, std::string& resultJson,
                                std::string& errorName,
                                std::string& message) override;
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The window journals the
+    // MOTIF6 -- the window journals the
     // project edit with the call's motifs (ProjectEditLog::Apply).
     using ProjectApplyCallback =
         std::function<bool(ProjectOperation, std::vector<EntryMotif>,
@@ -172,7 +172,7 @@ public:
     }
     void SetProjectPath(std::string path) { project_path_ = std::move(path); }
     std::string ProjectPath() const override { return project_path_; }
-    // AX1 -- docs/roadmap/AX-2026-09.md. An agent relayed to the app
+    // AX1 -- an agent relayed to the app
     // (McpEndpoint.h) opens the project it means to edit, which can only be
     // the one this window holds: answered as the MCP server answers it,
     // `app: true` added. Any other path is refused, the window keeping its
@@ -397,7 +397,7 @@ public:
                                   const audio_dsp::DuckingSettings& settings,
                                   std::string& resultJson,
                                   std::string& errorName, std::string& message);
-    // R8 -- docs/roadmap/REEL-2026-09.md. Same split: the project path is
+    // R8 -- same split: the project path is
     // read on the main thread, the pass runs on the chat worker and decodes
     // on the runner, because it decodes every frame of the ranges the
     // timeline uses.
@@ -408,7 +408,7 @@ public:
     // REFERENCE-2026-11 RF3. Same split: every picture of the media decoded.
     static bool RunMeasureCuts(const CacheTarget& target, const Ulid& mediaId,
                                std::string& resultJson, std::string& message);
-    // PA3 -- docs/roadmap/PARITE-2026-11.md. The frozen project path.
+    // PA3 -- the frozen project path.
     static bool RunAnalyzeSourceSpeakers(const CacheTarget& target,
                                          const Ulid& sourceId, int32_t speakers,
                                          std::string& resultJson,
@@ -433,22 +433,22 @@ public:
                                       const RationalTime& time,
                                       std::string& jpegBytes,
                                       std::string& message);
-    // G7, G3 -- docs/roadmap/GRADE-2026-09.md. The frozen document and path.
+    // G7, G3 -- the frozen document and path.
     static bool RunReadMediaFileColor(const PictureTarget& target,
                                       const Ulid& mediaId,
                                       MediaFileColor& color,
                                       std::string& message);
-    // G2 -- docs/roadmap/GRADE-2026-09.md. The frozen document and path.
+    // G2 -- the frozen document and path.
     static bool RunMatchClipColor(const PictureTarget& target,
                                   const ColorMatchPlan& plan,
                                   ColorMatchResult& result,
                                   std::string& message);
-    // CA3 -- docs/roadmap/CADRAGE-2026-10.md. The frozen document and path.
+    // CA3 -- the frozen document and path.
     static bool RunSampleClipFaces(const PictureTarget& target,
                                    const Ulid& clipId, int64_t everyFrames,
                                    std::vector<SubjectSample>& samples,
                                    std::string& message);
-    // PA7 -- docs/roadmap/PARITE-2026-11.md. The frozen document and path.
+    // PA7 -- the frozen document and path.
     static bool RunSampleClipMotion(const PictureTarget& target,
                                     const Ulid& clipId,
                                     std::vector<StabilizationSample>& motion,
@@ -458,13 +458,13 @@ public:
                                      const GradeProposalPlan& plan,
                                      std::vector<GradeProposal>& proposals,
                                      std::string& message);
-    // G1b -- docs/roadmap/GRADE-2026-09.md. The frozen document and path.
+    // G1b -- the frozen document and path.
     static bool RunCaptureGradedClipFrame(const PictureTarget& target,
                                           const Ulid& clipId,
                                           const RationalTime& time,
                                           std::string& jpegBytes,
                                           std::string& message);
-    // G1 -- docs/roadmap/GRADE-2026-09.md. The frozen document and path.
+    // G1 -- the frozen document and path.
     static bool RunMeasureClipColors(const PictureTarget& target,
                                      const ColorMeasurePlan& plan,
                                      std::vector<ColorClipMeasurement>& results,
@@ -498,14 +498,14 @@ public:
     bool VerifyExportedFile(const std::string& exportPath,
                             std::string& resultJson, std::string& errorName,
                             std::string& message) override;
-    // R9 -- docs/roadmap/REEL-2026-09.md. Writes the montage the window is
+    // R9 -- writes the montage the window is
     // showing, unsaved edits included, rather than the package on disk: the
     // chat panel asks for the timeline in front of it.
     bool ExportResolveXml(const std::string& xmlPath,
                           const std::string& resolveScaling,
                           std::string& resultJson, std::string& errorName,
                           std::string& message) override;
-    // R6 -- docs/roadmap/REEL-2026-09.md.
+    // R6 -- a .cube copied into the package as the sequence's look.
     bool ImportSequenceLut(const std::string& cubePath,
                            const std::string& space, std::string& resultJson,
                            std::string& errorName,

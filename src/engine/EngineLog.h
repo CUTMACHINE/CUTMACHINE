@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD35 -- ROADMAP.md (docs/roadmap/PRODUIT-2026-10b.md). The engine log:
+// PRD35 -- ROADMAP.md. The engine log:
 // one line of text per event in ~/Library/Logs/CUTMACHINE/cutmachine.log.
 // When a server or the app misbehaved on someone's machine, nothing said
 // which binary ran, which tools were called, which one failed, nor that the

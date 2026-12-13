@@ -32,7 +32,7 @@
       },
       "police": {
         "type": "text",
-        "default": "Helvetica Neue"
+        "default": "Inter"
       },
       "corps": {
         "type": "number",

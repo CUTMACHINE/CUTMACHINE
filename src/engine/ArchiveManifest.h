@@ -1,6 +1,6 @@
 #pragma once
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. "Git in SQLite": how a capture
+// DEC44 -- "Git in SQLite": how a capture
 // of the project archive is cut into chunks stored once each.
 //
 // Schema 2 kept every capture as the whole canonical project JSON. A save

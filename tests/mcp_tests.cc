@@ -24,6 +24,7 @@
 #include "McpEndpoint.h"
 #include "McpLiveBackend.h"
 #include "McpProjectBackend.h"
+#include "McpRequest.h"
 #include "McpServer.h"
 #include "McpTools.h"
 #include "MediaTaskManager.h"
@@ -1384,7 +1385,7 @@ void CheckChatAnalysisParity(const std::filesystem::path& directory) {
               tool + " renders the same JPEG from both: " + chatted.message +
                   served.message);
     }
-    // G1 -- docs/roadmap/GRADE-2026-09.md. The colour measure, decoded
+    // G1 -- the colour measure, decoded
     // from the same file through the same document on both sides.
     const std::string measureArguments =
         "{\"clip_ids\":[\"01K32000000000000000000012\"],"
@@ -2186,7 +2187,7 @@ void CheckBackgroundTasksAndReplays(const std::filesystem::path& directory) {
 // schema before the catalog put them in its own vocabulary, so a rush named
 // `source_id` was refused by every analysis that declares `media_id`, while
 // the same call without `async` went through.
-// DEC10 -- docs/roadmap/AX-2026-09.md (AX7). The app's endpoint gives its
+// DEC10 (AX7) -- the app's endpoint gives its
 // session the editor's task manager: an agent relayed to the window has its
 // background tasks in the window's task bar, named for it, cancelled there,
 // and still read and cancelled by get_task and cancel_task.
@@ -2441,7 +2442,7 @@ void CheckBackgroundTaskSynonyms(const std::filesystem::path& directory) {
           "the refused call left no task behind: " + tasks.Dump());
 }
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. A speech task asked for while a
+// RT3 -- a speech task asked for while a
 // picture analysis of several rushes runs starts after the rush being
 // analysed, not after all of them; the analysis then goes on.
 void CheckSpeechBeforeNextPictureMedium(
@@ -2571,7 +2572,7 @@ void CheckSpeechBeforeNextPictureMedium(
               std::to_string(seen.size()) + " steps");
 }
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. analyze_shot_quality over parts
+// RT3 -- analyze_shot_quality over parts
 // of rushes: ranges, or what a timeline's pictures read. The media work is
 // a stand-in, so what is checked is what the tool asks for and refuses.
 void CheckShotQualityPartsOverMcp(const std::filesystem::path& directory) {
@@ -3203,7 +3204,7 @@ void CheckBackgroundExports(const std::filesystem::path& directory) {
             std::filesystem::exists(folder / "real.mp4") && stale != nullptr &&
             !stale->AsBool(),
         "a real background export carries its verification: " + handle.Dump());
-    // DEC19 -- docs/roadmap/PRODUIT-2026-10b.md. The cartons of that file
+    // DEC19 -- the cartons of that file
     // are measured by the name export_timeline was given: a relative path
     // is the project folder's, as for verify_export, and no longer this
     // process's working directory, where no real.mp4 is.
@@ -3300,6 +3301,74 @@ private:
     std::thread thread_;
     int status_ = -1;
 };
+
+// #423 -- McpRequest::Progress. A fraction above the last one sent goes out
+// as it comes; a report that does not move it -- the same frame count
+// again, the next piece of a call starting over at 0 -- only once the
+// keep-alive interval has passed, a hair above the last, so that progress
+// still increases; a fraction is held below 1; nothing goes out once the
+// request is cancelled, nor without a token.
+void CheckRequestProgress() {
+    std::vector<std::string> lines;
+    const auto notify = [&lines](const std::string& line) {
+        lines.push_back(line);
+    };
+    const auto sent = [&lines](size_t index, std::string& message) {
+        mcp_json::Value parsed;
+        std::string failure;
+        message.clear();
+        if (index >= lines.size() ||
+            !mcp_json::Value::Parse(lines[index], parsed, failure))
+            return -1.0;
+        const mcp_json::Value* params = parsed.Find("params");
+        const mcp_json::Value* progress =
+            params != nullptr ? params->Find("progress") : nullptr;
+        const mcp_json::Value* said =
+            params != nullptr ? params->Find("message") : nullptr;
+        if (said != nullptr && said->IsString()) message = said->AsString();
+        return progress != nullptr && progress->IsNumber()
+                   ? std::stod(progress->Dump())
+                   : -1.0;
+    };
+    const auto pause = [] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    };
+    McpRequest request("1", mcp_json::Value::MakeString("tok"), notify,
+                       std::chrono::milliseconds(50));
+    std::string message;
+    request.Progress(0.2, "frames 20/100");
+    request.Progress(0.2, "frames 20/100");
+    request.Progress(0.1, "rush 2");
+    Check(lines.size() == 1 && sent(0, message) == 0.2 &&
+              message == "frames 20/100",
+          "a progress goes out once; what does not move it waits");
+    pause();
+    request.Progress(0.1, "rush 2");
+    const double kept = sent(1, message);
+    Check(lines.size() == 2 &&
+              lines[1].find("\"progress\":0.200001") != std::string::npos &&
+              kept > 0.2 && message == "rush 2",
+          "past the keep-alive interval, a report that does not move the "
+          "fraction goes out a hair above the last, with its message");
+    request.Progress(0.15, "rush 2");
+    Check(lines.size() == 2, "and no sooner than the interval again");
+    request.Progress(1.0, "done");
+    Check(lines.size() == 3 && sent(2, message) == 0.99,
+          "a fraction is held below 1");
+    pause();
+    request.Progress(0.0, "rush 3");
+    Check(lines.size() == 4 &&
+              lines[3].find("\"progress\":0.990001") != std::string::npos,
+          "which leaves room for the pieces that follow, one millionth, the "
+          "smallest step written, at a time");
+    request.Cancel();
+    pause();
+    request.Progress(0.5, "after");
+    Check(lines.size() == 4, "nothing goes out once the request is cancelled");
+    McpRequest tokenless("2", mcp_json::Value(), notify);
+    tokenless.Progress(0.5, "anything");
+    Check(lines.size() == 4, "nor for a request without a progressToken");
+}
 
 // #423 -- the checks that render frames for minutes, as background tasks,
 // over the real project backend and HTTP. A real run first: the task's
@@ -3642,6 +3711,141 @@ void CheckBackgroundChecks(const std::filesystem::path& directory) {
         client.Send(ping(100));
         Check(answers(client.Receive(), 100),
               "stdio reuses the ID of a discarded cancelled call");
+
+        // #423 -- the export a direct call waits on is encoded as a task of
+        // its own (WatchedMediaTaskRunner): its frames reach the client's
+        // token, and the client's cancellation stops the encoder and takes
+        // the partial file away.
+        const auto partials = [&] {
+            size_t count = 0;
+            for (const auto& entry :
+                 std::filesystem::directory_iterator(folder))
+                if (entry.path().filename().string().find(".part.") !=
+                    std::string::npos)
+                    ++count;
+            return count;
+        };
+        const auto progressMessage = [](const std::string& line,
+                                        const std::string& token) {
+            mcp_json::Value message;
+            std::string failure;
+            if (!mcp_json::Value::Parse(line, message, failure))
+                return std::string();
+            const mcp_json::Value* method = message.Find("method");
+            const mcp_json::Value* params = message.Find("params");
+            const mcp_json::Value* given =
+                params != nullptr ? params->Find("progressToken") : nullptr;
+            const mcp_json::Value* said =
+                params != nullptr ? params->Find("message") : nullptr;
+            if (method == nullptr || !method->IsString() ||
+                method->AsString() != "notifications/progress" ||
+                given == nullptr || !given->IsString() ||
+                given->AsString() != token || said == nullptr ||
+                !said->IsString())
+                return std::string();
+            return said->AsString();
+        };
+        // The next line that is not a progress notification.
+        const auto nextAnswer = [&client] {
+            std::string line = client.Receive();
+            while (line.find("\"notifications/progress\"") != std::string::npos)
+                line = client.Receive();
+            return line;
+        };
+        const std::string directPath = (folder / "direct.mp4").string();
+        client.Send(
+            "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"export_timeline\",\"arguments\":{"
+            "\"timeline_id\":\"" +
+            timeline +
+            "\",\"output_path\":\"direct.mp4\",\"software\":true},"
+            "\"_meta\":{\"progressToken\":\"export-14\"}}}");
+        const std::string started =
+            progressMessage(client.Receive(), "export-14");
+        const std::string encoding =
+            progressMessage(client.Receive(), "export-14");
+        Check(started.rfind("frames 0/", 0) == 0 &&
+                  encoding.rfind("frames 12/", 0) == 0 &&
+                  encoding.find(" of " + directPath) != std::string::npos &&
+                  partials() == 1,
+              "a direct export reports its frames to the client's token: '" +
+                  started + "', '" + encoding + "'");
+        const auto exportStart = std::chrono::steady_clock::now();
+        client.Send(cancel(14));
+        Check(waitFor([&] { return partials() == 0 && !standIns(); }),
+              "the client's cancellation stops a direct export's encoder and "
+              "removes its partial file");
+        const auto exportStopped =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - exportStart);
+        std::cout << "#423 a cancelled direct export stopped in "
+                  << exportStopped.count() << " ms\n";
+        Check(exportStopped.count() < 2000 &&
+                  !std::filesystem::exists(directPath),
+              "within two seconds, and no file takes the destination's name");
+        client.Send(ping(15));
+        const std::string afterExport = nextAnswer();
+        Check(answers(afterExport, 15),
+              "the cancelled export is not answered; the next call is: " +
+                  afterExport);
+
+        // A get_task wait the client gives up on ends: the calls behind it
+        // waited up to wait_seconds.
+        client.Send(
+            "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"export_timeline\",\"arguments\":{"
+            "\"timeline_id\":\"" +
+            timeline +
+            "\",\"output_path\":\"waited.mp4\",\"software\":true,"
+            "\"async\":true}}}");
+        const std::string queued = nextAnswer();
+        mcp_json::Value queuedAnswer;
+        mcp_json::Value queuedTask;
+        std::string failure;
+        const mcp_json::Value* queuedResult =
+            mcp_json::Value::Parse(queued, queuedAnswer, failure)
+                ? queuedAnswer.Find("result")
+                : nullptr;
+        if (queuedResult != nullptr && queuedResult->Find("content") != nullptr)
+            mcp_json::Value::Parse(queuedResult->Find("content")
+                                       ->AsArray()[0]
+                                       .Find("text")
+                                       ->AsString(),
+                                   queuedTask, failure);
+        const std::string waitedId = text(queuedTask, "task_id");
+        Check(answers(queued, 16) && !waitedId.empty() &&
+                  waitFor([&] { return partials() == 1; }),
+              "a background export runs: " + queued);
+        client.Send(
+            "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"get_task\",\"arguments\":{"
+            "\"task_id\":\"" +
+            waitedId + "\",\"wait_seconds\":60}}}");
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const auto waitStart = std::chrono::steady_clock::now();
+        client.Send(cancel(17));
+        client.Send(ping(18));
+        const std::string afterWait = nextAnswer();
+        const auto waitStopped =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - waitStart);
+        std::cout << "#423 a cancelled get_task wait ended in "
+                  << waitStopped.count() << " ms\n";
+        Check(answers(afterWait, 18) && waitStopped.count() < 2000,
+              "a get_task wait the client cancels ends within two seconds, "
+              "unanswered, and the next call is answered: " +
+                  afterWait);
+        client.Send(
+            "{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"tools/call\","
+            "\"params\":{\"name\":\"cancel_task\",\"arguments\":{"
+            "\"task_id\":\"" +
+            waitedId + "\"}}}");
+        const std::string stoppedTask = nextAnswer();
+        Check(answers(stoppedTask, 19) &&
+                  waitFor([&] { return partials() == 0; }),
+              "the background export the wait was for runs on, until "
+              "cancel_task stops it: " +
+                  stoppedTask);
         Check(client.Close() == 0, "the stdio server ends with its client");
     }
 
@@ -4623,7 +4827,7 @@ void CheckMotionCompositionsOverMcp(const std::filesystem::path& directory) {
     server.Stop();
 }
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. humanize_motion_composition
+// MA6 -- humanize_motion_composition
 // over MCP: shown without being applied, then applied as one edit, proved
 // by rendering every frame, and taken back whole by one undo.
 void CheckHumanizeOverMcp(const std::filesystem::path& directory) {
@@ -4702,7 +4906,7 @@ void CheckHumanizeOverMcp(const std::filesystem::path& directory) {
     server.Stop();
 }
 
-// M5 -- docs/roadmap/MOTION-2026-09.md. A template added at the timeline's
+// M5 -- a template added at the timeline's
 // size, posed on a clip by anchor with the real fonts, refused when its text
 // does not fit or leaves the safe area; the clip after it on its track does
 // not move, and one undo takes it off.
@@ -4711,7 +4915,7 @@ void CheckHumanizeOverMcp(const std::filesystem::path& directory) {
 // That is only right if the project it keeps is the one the package now
 // holds: after every kind of edit, the cache, the revision and every
 // timeline must equal a fresh parse of the files just written.
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The project's edits say why,
+// MOTIF6 -- the project's edits say why,
 // through the catalog, on a real package: a clone, a timeline created and
 // activated, a rename left without a reason, the person's choice between
 // timelines (DEC41) -- refused without its reason or its author -- read back
@@ -5207,7 +5411,7 @@ void CheckEditCacheMatchesPackage(const std::filesystem::path& directory) {
           "the task's copy of the cache follows the edit: " + message);
 }
 
-// MB1 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The shelf over MCP,
+// MB1 -- the shelf over MCP,
 // both ways: a composition of a project goes to this machine's library,
 // the catalog lists it beside the shipped templates with what it says of
 // itself, and a project takes it back as a composition of its own. The
@@ -5405,7 +5609,7 @@ void CheckMotionLibraryOverMcp(const std::filesystem::path& directory) {
               text(issues->AsArray()[0], "message")
                       .find("unknown field 'width'") != std::string::npos,
           "and names the file that is not one: " + ToolText(listed));
-    // DEC11 -- docs/roadmap/MOTION-WEB-2026-10.md. A search of the shelf:
+    // DEC11 -- a search of the shelf:
     // the library piece by its use, a shipped one by its description, and
     // nothing at all, each with the size of the whole shelf.
     const auto names = [&](const mcp_json::Value& result) {
@@ -5695,7 +5899,7 @@ void CheckMotionLibraryOverMcp(const std::filesystem::path& directory) {
     server.Stop();
 }
 
-// CH4 -- docs/roadmap/CHARTE-2026-11.md. A charter written by the agent over
+// CH4 -- a charter written by the agent over
 // MCP, the way the panel writes it (DEC60): kits/<name>.json follows every
 // version, the pieces take the new value at the size it was given for, a
 // stale write and a broken hand edit are refused, and an older version comes
@@ -6231,7 +6435,8 @@ void CheckMotionTemplatesOverMcp(const std::filesystem::path& directory) {
     Check(!ToolOk(split) &&
               ToolText(split).find("\"error\":\"TextDoesNotFit\"") !=
                   std::string::npos &&
-              ToolText(split).find("Anticonstitution") != std::string::npos,
+              ToolText(split).find("one word broken across two lines") !=
+                  std::string::npos,
           "a word broken between two letters is refused: " + ToolText(split));
     const mcp_json::Value outside = ToolCall(
         port, 5, "place_motion_clip",
@@ -6260,7 +6465,7 @@ void CheckMotionTemplatesOverMcp(const std::filesystem::path& directory) {
               ToolText(social).find("bottom edge") != std::string::npos,
           "in the social zone the default name is refused by its bottom: " +
               ToolText(social));
-    // DEC34 -- docs/roadmap/MOTION-2026-09.md. The same name without a
+    // DEC34 -- the same name without a
     // zone: on this 9:16 timeline the social zone is the default, and the
     // refusal says it chose it.
     const mcp_json::Value unnamed =
@@ -6648,7 +6853,7 @@ void CheckStdioTransport(const std::filesystem::path& directory) {
           "--stdio with --port is refused: " + Read(answers));
 }
 
-// PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. `--profile` through
+// PROFIL-2026-11 PF1 -- `--profile` through
 // the binary, as a client's configuration starts it: the server lists and
 // serves the profile, says so on stderr, and a name no profile has stops it
 // from starting. `--tools --profile` prints what it lists.
@@ -6724,8 +6929,9 @@ void CheckProfileThroughBinary(const std::filesystem::path& directory) {
               "--mcp-serve " + options + " does not start: " + Read(log));
     };
     refusedStart("--profile nope",
-                 "takes one of: full, motion, itw, reel; 'nope'");
-    refusedStart("--profile", "needs a value: one of full, motion, itw, reel");
+                 "takes one of: full, motion, itw, reel, slim; 'nope'");
+    refusedStart("--profile",
+                 "needs a value: one of full, motion, itw, reel, slim");
 
     const std::filesystem::path listing = directory / "profile-tools.json";
     Check(std::system((executable + " --tools --profile motion > '" +
@@ -8590,6 +8796,7 @@ int main() {
     // PRD16 -- ROADMAP.md.
     CheckBackgroundExports(directory);
     // #423 -- the long checks, in the background.
+    CheckRequestProgress();
     CheckBackgroundChecks(directory);
     // PRD17 -- ROADMAP.md.
     CheckSeriesOverOneServer(directory);
@@ -8602,12 +8809,12 @@ int main() {
     CheckMotionKitsOverMcp(directory);
     CheckHumanizeOverMcp(directory);
     CheckEditCacheMatchesPackage(directory);
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md.
+    // MOTIF6 -- the project's motifs over the server.
     CheckProjectMotifs(directory);
     // BINS_SPEC.md -- a timeline filed in a bin by its tool.
     CheckTimelineBins(directory);
     CheckStdioTransport(directory);
-    // PF1 -- docs/roadmap/PROFIL-2026-11.md.
+    // PF1 -- a tool profile through the binary.
     CheckProfileThroughBinary(directory);
     CheckProceduresOverStdio(directory);
     CheckLocalRequestsOverServer(directory);

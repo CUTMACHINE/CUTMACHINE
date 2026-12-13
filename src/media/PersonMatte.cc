@@ -1,4 +1,4 @@
-// PA15 -- docs/roadmap/PARITE-2026-11.md. The roto's matte: its file, its
+// PA15 -- the roto's matte: its file, its
 // reading, and its computation through the segmenter the executable
 // installs (PersonMatte.h).
 

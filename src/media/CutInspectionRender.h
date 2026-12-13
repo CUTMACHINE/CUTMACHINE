@@ -1,6 +1,6 @@
 #pragma once
 
-// IA4 -- docs/roadmap/IA-2026-09.md. The rendering half of an inspection
+// IA4 -- the rendering half of an inspection
 // (CutInspection.h has the portable half): the window is rendered by the
 // export's own graph, without loss (Export.h, LosslessInspection), and read
 // back -- the frames CutInspectionPlan::shown names as one JPEG strip, the
@@ -36,7 +36,7 @@ struct CutInspectionRenderSettings {
     // Where the reading runs; empty, a private manager the call waits on.
     MediaTaskRunner runner;
 
-    // RC2 -- docs/roadmap/RACCORDS-2026-10.md. The frames of the plan's
+    // RC2 -- the frames of the plan's
     // `shown` the picture holds, ascending; empty, all of them. A review
     // keeps frames for its measures that it does not need to show.
     std::vector<int64_t> strip_frames;
@@ -105,7 +105,7 @@ struct TimelineFramesFollow {
 };
 inline constexpr char kTimelineFramesCancelled[] = "cancelled";
 
-// RT4 -- docs/roadmap/RETOURS-2026-12.md. Frames of the timeline as a
+// RT4 -- frames of the timeline as a
 // delivery composes them, for a measure that must read what the file will
 // hold before there is a file (CheckCaptionLegibilityOnTimeline). The
 // frames go through the export's graph, without loss, in windows: frames

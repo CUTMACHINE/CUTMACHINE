@@ -5,14 +5,20 @@
 #include "Loudness.h"
 #include "MotionAudio.h"
 #include "MotionEvaluate.h"
+#include "MotionMedia.h"
 #include "MotionRender.h"
+#include "PortableTextMeasurer.h"
 #include "Ulid.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -54,49 +60,115 @@ struct FrameDirectory {
 // PRD16 -- ROADMAP.md. On a background task, drawing is the first half of a
 // file's share of the task, encoding the second; and a cancellation stops
 // the drawing at the next frame.
+//
+// TX7 -- the frames are drawn on every core, as the timeline export draws a
+// motion clip's (MotionParallelRender.h): the portable painter is slower
+// than Core Graphics was, and a motion-blurred film drawn one frame after
+// the other took three times as long. Each worker has its own measurer;
+// the pictures are decoded once for all (SharedMotionImages), and the
+// video pictures in the order the frames were handed out (PERF11). A frame
+// draws the same bytes whichever worker draws it.
 bool DrawFrames(const MotionVideoItem& item, const MotionVideoRequest& request,
                 const std::filesystem::path& directory, MotionError& error,
                 const ExportTaskStep& step, MediaTaskContext* context) {
-    MotionCoreTextMeasurer measurer(request.media_directory);
-    measurer.SetMediaPaths(request.reach.media_paths);
-    for (int64_t index = 0; index < item.composition.duration; ++index) {
-        if (context != nullptr) {
-            if (context->Cancelled()) {
-                error = {"Cancelled", "output", "render cancelled"};
-                return false;
+    const int64_t total = item.composition.duration;
+    if (total <= 0) {
+        return true;
+    }
+    // One per core, twelve at most, as MotionParallelRender: memory is the
+    // limit past that.
+    const size_t workers = std::min<size_t>(
+        {std::max<size_t>(std::thread::hardware_concurrency(), 1), 12,
+         static_cast<size_t>(total)});
+    const auto images = std::make_shared<SharedMotionImages>();
+    MotionMediaTurns turns;
+    std::atomic<int64_t> next{0};
+    std::atomic<int64_t> drawn{0};
+    std::atomic_bool failed{false};
+    std::mutex mutex;
+    // The failure of the earliest frame, whatever the order they end in.
+    int64_t failedAt = total;
+    MotionError failure;
+    const auto fail = [&](int64_t index, const MotionError& frameError) {
+        std::lock_guard<std::mutex> lock(mutex);
+        failed = true;
+        if (index < failedAt) {
+            failedAt = index;
+            failure = frameError;
+        }
+    };
+    const auto work = [&]() {
+        PortableTextMeasurer measurer(request.media_directory);
+        measurer.SetMediaPaths(request.reach.media_paths);
+        measurer.ShareImages(images);
+        for (int64_t index = next++; index < total; index = next++) {
+            const auto ordinal = static_cast<size_t>(index);
+            // Every ordinal leaves, whatever becomes of its frame.
+            struct TurnLeft {
+                MotionMediaTurns& turns;
+                size_t ordinal;
+                ~TurnLeft() { turns.Leave(ordinal); }
+            } const left{turns, ordinal};
+            if (failed.load() || (context != nullptr && context->Cancelled())) {
+                return;
             }
-            context->SetProgress(
-                Exporter::TaskFraction(
-                    step, 0.5 * static_cast<double>(index) /
-                              static_cast<double>(item.composition.duration)),
-                (step.files > 1 ? "file " + std::to_string(step.file + 1) +
-                                      "/" + std::to_string(step.files) + " (" +
-                                      std::to_string(step.file) + " complete): "
-                                : std::string()) +
-                    "drawing frame " + std::to_string(index + 1) + "/" +
-                    std::to_string(item.composition.duration) + " of " +
-                    item.output_path);
-        }
-        MotionFrame frame;
-        MotionRaster raster;
-        if (!EvaluateMotionFrame(item.composition, item.props, index, measurer,
-                                 request.reach.Context(), frame, error) ||
-            !RenderMotionFrame(frame, measurer, raster, error)) {
-            return false;
-        }
-        if (!request.options.alpha) {
-            // Premultiplied colour is the frame composited over black: an
-            // opaque alpha is all flattening takes. Dropping alpha from a
-            // straight-alpha PNG instead would turn every antialiased edge
-            // to full colour.
-            for (size_t at = 3; at < raster.pixels.size(); at += 4) {
-                raster.pixels[at] = 255;
+            measurer.SetMediaTurns(&turns, ordinal);
+            MotionFrame frame;
+            MotionRaster raster;
+            MotionError frameError;
+            if (!EvaluateMotionFrame(item.composition, item.props, index,
+                                     measurer, request.reach.Context(), frame,
+                                     frameError) ||
+                !RenderMotionFrame(frame, measurer, raster, frameError)) {
+                fail(index, frameError);
+                return;
+            }
+            if (!request.options.alpha) {
+                // Premultiplied colour is the frame composited over black:
+                // an opaque alpha is all flattening takes. Dropping alpha
+                // from a straight-alpha PNG instead would turn every
+                // antialiased edge to full colour.
+                for (size_t at = 3; at < raster.pixels.size(); at += 4) {
+                    raster.pixels[at] = 255;
+                }
+            }
+            if (!WriteMotionPng(raster, (directory / FrameName(index)).string(),
+                                frameError)) {
+                fail(index, frameError);
+                return;
+            }
+            const int64_t done = ++drawn;
+            if (context != nullptr) {
+                std::lock_guard<std::mutex> lock(mutex);
+                context->SetProgress(
+                    Exporter::TaskFraction(step,
+                                           0.5 * static_cast<double>(done) /
+                                               static_cast<double>(total)),
+                    (step.files > 1
+                         ? "file " + std::to_string(step.file + 1) + "/" +
+                               std::to_string(step.files) + " (" +
+                               std::to_string(step.file) + " complete): "
+                         : std::string()) +
+                        "drawing frame " + std::to_string(done) + "/" +
+                        std::to_string(total) + " of " + item.output_path);
             }
         }
-        if (!WriteMotionPng(raster, (directory / FrameName(index)).string(),
-                            error)) {
-            return false;
-        }
+    };
+    std::vector<std::thread> threads;
+    for (size_t at = 1; at < workers; ++at) {
+        threads.emplace_back(work);
+    }
+    work();
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    if (failed.load()) {
+        error = failure;
+        return false;
+    }
+    if (context != nullptr && context->Cancelled()) {
+        error = {"Cancelled", "output", "render cancelled"};
+        return false;
     }
     return true;
 }
@@ -157,7 +229,7 @@ Value ItemReport(const MotionVideoItem& item, const MotionVideoOptions& options,
 bool WriteSound(const MotionVideoItem& item, const MotionVideoRequest& request,
                 const std::filesystem::path& directory, Value& sound,
                 MotionError& error) {
-    MotionCoreTextMeasurer measurer(request.media_directory);
+    PortableTextMeasurer measurer(request.media_directory);
     measurer.SetMediaPaths(request.reach.media_paths);
     MotionPcm mix;
     if (!MixMotionAudio(item.composition, item.props, request.reach.Context(),
@@ -318,7 +390,7 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
     std::vector<std::vector<MotionWeightSubstitution>> weights(items.size());
     for (size_t at = 0; at < items.size(); ++at) {
         const MotionVideoItem& item = items[at];
-        MotionCoreTextMeasurer measurer(request.media_directory);
+        PortableTextMeasurer measurer(request.media_directory);
         measurer.SetMediaPaths(request.reach.media_paths);
         for (int64_t index = 0; index < item.composition.duration; ++index) {
             MotionFrame frame;
@@ -365,28 +437,31 @@ bool RenderMotionVideos(const MotionVideoRequest& request, std::string& report,
             return false;
         }
     }
+    // #423 -- with no runner, a call whose client can cancel it still has
+    // each file rendered as a task, so that the cancellation stops it.
+    const MediaTaskRunner runner = WatchedMediaTaskRunner(request.runner);
     size_t completed = 0;
     for (size_t at = 0; at < items.size(); ++at) {
         const MotionVideoItem& item = items[at];
         const ExportTaskStep step{at, items.size()};
         std::string failure;
         Value sound;
-        if (!request.runner) {
+        if (!runner) {
             failure =
                 RenderItem(item, request, audible[at], step, nullptr, sound);
         } else {
             // PRD16 -- one piece of the task's media work per file. A file
             // committed as the cancellation came is complete: it is there.
             bool ran = false;
-            const MediaTaskSnapshot finished = request.runner(
-                MediaTaskKind::Export, "Rendu " + item.output_path,
-                [&](MediaTaskContext& context, std::string& reason) {
-                    ran = true;
-                    failure = RenderItem(item, request, audible[at], step,
-                                         &context, sound);
-                    reason = failure;
-                    return failure.empty();
-                });
+            const MediaTaskSnapshot finished =
+                runner(MediaTaskKind::Export, "Rendu " + item.output_path,
+                       [&](MediaTaskContext& context, std::string& reason) {
+                           ran = true;
+                           failure = RenderItem(item, request, audible[at],
+                                                step, &context, sound);
+                           reason = failure;
+                           return failure.empty();
+                       });
             if (finished.state == MediaTaskState::Cancelled &&
                 (!ran || !failure.empty())) {
                 failure = "render cancelled";

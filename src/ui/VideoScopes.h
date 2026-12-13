@@ -14,7 +14,7 @@ enum class VideoScopeMode : int32_t {
     Waveform = 1,
     ParadeRgb = 2,
     Vectorscope = 3,
-    // G5 -- docs/roadmap/GRADE-2026-09.md. The picture itself repainted by
+    // G5 -- the picture itself repainted by
     // what each pixel's level means (VideoScopeGuides below) rather than a
     // panel over it.
     FalseColor = 4,
@@ -28,7 +28,7 @@ enum class VideoScopeMode : int32_t {
 VideoScopeMode VideoScopeModeFromPreference(int32_t value);
 size_t VideoScopeHistogramBinCount(VideoScopeMode mode);
 
-// DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The displayed picture's
+// DEC42 -- the displayed picture's
 // RGB distribution, before diagnostic overlays and outside letterboxing.
 // The renderer bins the display signal on the GPU; AppKit only draws the
 // normalized bins under the Inspector's curves. This is local monitoring
@@ -63,7 +63,7 @@ VideoScopePanel LayoutVideoScopePanel(double drawable_width,
                                       double drawable_height,
                                       double bottom_inset);
 
-// G5 -- docs/roadmap/GRADE-2026-09.md. What the scopes mark, computed here
+// G5 -- what the scopes mark, computed here
 // and handed to shader.metal, which only draws: the graticule a colourist
 // reads against, in the terms measure_color reports (ColorMeasure.h), so a
 // number and a mark never disagree.

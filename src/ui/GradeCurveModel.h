@@ -1,6 +1,6 @@
 #pragma once
 
-// GR3 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The curve editor of the
+// GR3 -- the curve editor of the
 // Inspector, as policy: the points a channel shows, the one under the
 // pointer, and the stack a gesture gives. Portable, no framework:
 // GradeCurveView.mm draws what this says and turns mouse events into calls

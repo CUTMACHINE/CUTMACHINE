@@ -1,4 +1,4 @@
-// AGENT-2026-09 A4 -- docs/roadmap/AGENT-2026-09.md. The skill's rules for
+// AGENT-2026-09 A4 -- the skill's rules for
 // entering and leaving on a word, now in the engine: read against a
 // synthetic envelope where every frame's voice is known, so each rule is
 // checked on the case it was written for.

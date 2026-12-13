@@ -243,7 +243,7 @@ bool ClipAnimationIsValid(const std::vector<ClipParameterAnimation>& animation,
             error = "parameter '" + what + "' is animated twice";
             return false;
         }
-        // R2c -- docs/roadmap/REEL-2026-09.md. One key is allowed, and holds
+        // R2c -- one key is allowed, and holds
         // its value over the whole clip. R2 refused it -- a constant has a
         // field, and two spellings of one state is what the format rules of
         // this project exist to prevent -- until the Inspector posed keys

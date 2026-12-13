@@ -80,7 +80,7 @@ ExactClipTimes ProposedTimes(const DocumentClip& clip, TrimEdge edge,
                              const RationalTime& delta) {
     ExactClipTimes result{clip.source_in, clip.duration, clip.timeline_in};
     if (edge == TrimEdge::Head) {
-        // R3 -- docs/roadmap/REEL-2026-09.md. A head trim of one timeline
+        // R3 -- a head trim of one timeline
         // frame advances the source by that frame times the clip's speed,
         // which is what ApplyTrim stores: the preview has to say the same
         // thing the edit will do. (The drag limits below still measure the
@@ -629,7 +629,7 @@ namespace {
 // FC2 -- the clip a press takes hold of, for PointerDown and TimelineHitAt
 // alike: a slip takes an edge for the body. FC4 -- the window sets Slip
 // only for a press TimelineHitAt found on a body.
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. The whole sequence frames of
+// FC3 -- the whole sequence frames of
 // `delta`, toward zero; false for a rate that is not a positive fraction.
 bool SequenceFramesOf(const Document& document, const RationalTime& delta,
                       int64_t& frames) {

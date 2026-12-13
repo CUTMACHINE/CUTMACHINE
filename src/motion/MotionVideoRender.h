@@ -1,7 +1,7 @@
 #pragma once
 
-// MOTION-2026-09 M6 -- ROADMAP.md. The macOS half of a motion video: every
-// frame evaluated, drawn by Core Graphics and handed to FFmpeg as a PNG
+// MOTION-2026-09 M6 -- ROADMAP.md. The drawing half of a motion video: every
+// frame evaluated, drawn (MotionRender.h) and handed to FFmpeg as a PNG
 // sequence, one file of the batch at a time. MotionVideo.h plans the batch
 // and the encoding; this only draws what the plan asks for.
 

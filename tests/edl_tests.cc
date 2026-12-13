@@ -1,4 +1,4 @@
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. Les listes CMX 3600 d'une
+// FC7 -- les listes CMX 3600 d'une
 // timeline et de ses marqueurs, comparées à des EDL écrites à la main
 // (tests/fixtures/edl), et les marqueurs relus en opérations. Rien ici ne
 // touche Resolve : ce qui est vérifié est le format, pas un import.
@@ -370,9 +370,9 @@ void TestLosses() {
     graded.effects = {exposure};
     graded.framing.scale = {3, 2};
     graded.opacity = {1, 2};
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md.
+    // EF3 -- a blur, which no EDL carries.
     graded.blur = {10, 1};
-    // PA8 -- docs/roadmap/PARITE-2026-11.md.
+    // PA8 -- a mask, which no EDL carries.
     graded.mask.shape = kClipMaskEllipse;
     DocumentClip& ramped = document.sequence.tracks[0].clips[1];
     ClipKeyframe first;

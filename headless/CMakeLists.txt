@@ -9,12 +9,22 @@
 # substitutions:
 #   - src/app/main.mm (AppKit) -> HeadlessMain.cc, over the same command line
 #     (CliMain.h, H1)
-# The renderers that need Core Text, Core Graphics or Vision
-# (cutmachine_motion_render) are not built: the tools that need one find
-# none installed and say so. SQLite is the system's.
+# Vision's face finder (cutmachine_vision) is not built: the tools that need
+# it find none installed and say so. Motion and captions are drawn by the
+# model itself (TX7). SQLite is the system's.
 #
 #   cmake -S headless -B build-headless -G Ninja
 #   cmake --build build-headless
+#
+# H9 -- with -DCUTMACHINE_SLIM=ON, the slim engine: the same model, command
+# line and MCP server, without FFmpeg's libraries or whisper.cpp, linked
+# statically on Linux. One file a sandbox copies and runs at once, serving
+# the tools that need nothing but a project package (the "slim" profile,
+# McpToolProfiles.cc): an edit on a project transcribed and aligned
+# elsewhere. FFmpeg's and whisper.cpp's headers are still read; the
+# functions of theirs the model calls answer a failure (slim/NullFfmpeg.c,
+# slim/NullWhisper.cc), so a tool outside the profile that reaches one fails
+# instead of reading a picture or a sound.
 cmake_minimum_required(VERSION 3.24)
 project(CUTMACHINE_HEADLESS VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -23,6 +33,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CUTMACHINE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 cmake_path(NORMAL_PATH CUTMACHINE_ROOT)
 file(READ "${CUTMACHINE_ROOT}/CMakeLists.txt" _main_cmake)
+
+option(CUTMACHINE_SLIM
+       "Build the slim engine: no FFmpeg libraries, no whisper.cpp" OFF)
+# H9 -- a static executable runs on any Linux of its architecture, whatever
+# its libraries: the slim engine's point. Every library below is then looked
+# for as an archive.
+if(CUTMACHINE_SLIM AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(_cutmachine_static_default ON)
+else()
+    set(_cutmachine_static_default OFF)
+endif()
+option(CUTMACHINE_STATIC "Link the executable statically (Linux)"
+       ${_cutmachine_static_default})
+if(CUTMACHINE_STATIC)
+    set(CMAKE_FIND_LIBRARY_SUFFIXES .a)
+    set(OPENSSL_USE_STATIC_LIBS TRUE)
+endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
@@ -73,10 +100,17 @@ set(GGML_CUDA OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
 cutmachine_pinned_dependency(whispercpp)
 FetchContent_MakeAvailable(whispercpp)
+if(CUTMACHINE_SLIM)
+    # H9 -- its headers only: nothing of it is built or linked.
+    set_property(DIRECTORY "${whispercpp_SOURCE_DIR}"
+                 PROPERTY EXCLUDE_FROM_ALL TRUE)
+endif()
 
 # OpenColorIO -- the pinned version; what the system already has (yaml-cpp,
 # expat, pystring, Imath, zlib) is reused, the rest is built. The main build
-# builds all of them (ALL): here they are the distribution's.
+# builds all of them (ALL): here they are the distribution's, except in the
+# slim engine (H9), which builds them like the main build so that each is an
+# archive its static executable takes.
 set(OCIO_BUILD_APPS OFF CACHE BOOL "" FORCE)
 set(OCIO_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(OCIO_BUILD_GPU_TESTS OFF CACHE BOOL "" FORCE)
@@ -85,7 +119,11 @@ set(OCIO_BUILD_NUKE OFF CACHE BOOL "" FORCE)
 set(OCIO_BUILD_OPENFX OFF CACHE BOOL "" FORCE)
 set(OCIO_BUILD_PYTHON OFF CACHE BOOL "" FORCE)
 set(OCIO_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(OCIO_INSTALL_EXT_PACKAGES MISSING CACHE STRING "" FORCE)
+if(CUTMACHINE_SLIM)
+    set(OCIO_INSTALL_EXT_PACKAGES ALL CACHE STRING "" FORCE)
+else()
+    set(OCIO_INSTALL_EXT_PACKAGES MISSING CACHE STRING "" FORCE)
+endif()
 cutmachine_pinned_dependency(opencolorio)
 set_property(DIRECTORY PROPERTY EP_UPDATE_DISCONNECTED TRUE)
 FetchContent_MakeAvailable(opencolorio)
@@ -107,6 +145,13 @@ endif()
 cutmachine_pinned_dependency(zstd)
 FetchContent_MakeAvailable(zstd)
 include("${CUTMACHINE_ROOT}/cmake/CutmachineZstd.cmake")
+
+# HarfBuzz and libunibreak -- TX4: the portable text measurer, from the same
+# recipe as the main build (cmake/CutmachineText.cmake).
+cutmachine_pinned_dependency(harfbuzz)
+cutmachine_pinned_dependency(libunibreak)
+FetchContent_MakeAvailable(harfbuzz libunibreak)
+include("${CUTMACHINE_ROOT}/cmake/CutmachineText.cmake")
 
 # Strudel -- SN9: Node reads its pattern engine to write a pattern as a
 # partition (the sound suite runs it); nothing of it is built.
@@ -197,22 +242,135 @@ target_compile_definitions(cutmachine_model PRIVATE
     CUTMACHINE_MFA_SCRIPT_DEFAULT="${CUTMACHINE_ROOT}/scripts/mfa_align.py"
     CUTMACHINE_VOICE_PYTHON_DEFAULT="${CMAKE_BINARY_DIR}/voice/env/bin/python"
     CUTMACHINE_VOICE_SCRIPT_DEFAULT="${CUTMACHINE_ROOT}/scripts/voice_over.py"
-    CUTMACHINE_VOICE_MODELS_DEFAULT="${CMAKE_BINARY_DIR}/voice/models")
-target_link_libraries(cutmachine_model PUBLIC
-    PkgConfig::FFMPEG OpenColorIO whisper Threads::Threads SQLite::SQLite3
-    OpenSSL::Crypto)
-target_link_libraries(cutmachine_model PRIVATE yogacore cutmachine_zstd)
+    CUTMACHINE_VOICE_MODELS_DEFAULT="${CMAKE_BINARY_DIR}/voice/models"
+    # TX4 -- the fonts the engine carries, read where the sources keep them;
+    # none in the slim engine, which has them inside (below).
+    CUTMACHINE_BUNDLED_FONTS="$<IF:$<BOOL:${CUTMACHINE_SLIM}>,,${CUTMACHINE_ROOT}/assets/fonts>")
+if(CUTMACHINE_SLIM)
+    # TX7 -- the slim engine is one file a sandbox copies alone: the fonts
+    # under assets/fonts (Inter, DEC73) are assembled into it by .incbin,
+    # and FontFaceIndex.cc reads their table when no fonts folder is chosen
+    # (CUTMACHINE_FONTS) or beside the executable.
+    file(GLOB _embedded_fonts CONFIGURE_DEPENDS
+         "${CUTMACHINE_ROOT}/assets/fonts/*/*.otf"
+         "${CUTMACHINE_ROOT}/assets/fonts/*/*.ttf")
+    list(SORT _embedded_fonts)
+    set(_embedded_asm "")
+    set(_embedded_externs "")
+    set(_embedded_table "")
+    set(_embedded_index 0)
+    foreach(_font IN LISTS _embedded_fonts)
+        file(RELATIVE_PATH _font_path "${CUTMACHINE_ROOT}/assets/fonts"
+             "${_font}")
+        set(_symbol "cutmachine_font_${_embedded_index}")
+        string(APPEND _embedded_asm
+            "        \".p2align 4\\n\" CM_FONT_LABEL(${_symbol}_begin)\n"
+            "        \".incbin \\\"${_font}\\\"\\n\" CM_FONT_LABEL(${_symbol}_end)\n")
+        string(APPEND _embedded_externs
+            "extern const unsigned char ${_symbol}_begin[];\n"
+            "extern const unsigned char ${_symbol}_end[];\n")
+        string(APPEND _embedded_table
+            "    {\"${_font_path}\", ${_symbol}_begin, ${_symbol}_end},\n")
+        math(EXPR _embedded_index "${_embedded_index} + 1")
+    endforeach()
+    if(_embedded_index GREATER 0)
+        set(_embedded_include "${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFonts.inc")
+        file(CONFIGURE OUTPUT "${_embedded_include}" @ONLY CONTENT
+"// Written by headless/CMakeLists.txt (TX7): the fonts the slim engine
+// carries, read by FontFaceIndex.cc. Not to be edited.
+#if defined(__APPLE__)
+#define CM_FONT_SYMBOL(name) \"_\" #name
+#define CM_FONT_ENTER \".section __TEXT,__const\\n\"
+#define CM_FONT_HIDE(name) \".private_extern \" CM_FONT_SYMBOL(name) \"\\n\"
+#define CM_FONT_LEAVE \".text\\n\"
+#else
+#define CM_FONT_SYMBOL(name) #name
+#define CM_FONT_ENTER \".pushsection .rodata\\n\"
+#define CM_FONT_HIDE(name) \".hidden \" CM_FONT_SYMBOL(name) \"\\n\"
+#define CM_FONT_LEAVE \".popsection\\n\"
+#endif
+#define CM_FONT_LABEL(name)                                \\
+    \".globl \" CM_FONT_SYMBOL(name) \"\\n\" CM_FONT_HIDE(name) \\
+        CM_FONT_SYMBOL(name) \":\\n\"
+
+__asm__(CM_FONT_ENTER
+@_embedded_asm@        CM_FONT_LEAVE);
+
+extern \"C\" {
+@_embedded_externs@}
+
+namespace {
+const EmbeddedFontFile kEmbeddedFonts[] = {
+@_embedded_table@};
+}  // namespace
+")
+        set_source_files_properties(
+            "${CUTMACHINE_ROOT}/src/media/FontFaceIndex.cc" PROPERTIES
+            COMPILE_DEFINITIONS
+                "CUTMACHINE_EMBEDDED_FONTS=\"${_embedded_include}\""
+            OBJECT_DEPENDS "${_embedded_fonts};${_embedded_include}")
+    endif()
+endif()
+if(CUTMACHINE_SLIM)
+    # H9 -- FFmpeg's and whisper.cpp's headers, and the functions of theirs
+    # the model calls, each answering a failure.
+    set(_cutmachine_slim_includes
+        ${FFMPEG_INCLUDE_DIRS}
+        "${whispercpp_SOURCE_DIR}/include"
+        "${whispercpp_SOURCE_DIR}/ggml/include")
+    add_library(cutmachine_slim_null STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/slim/NullFfmpeg.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/slim/NullWhisper.cc")
+    target_include_directories(cutmachine_slim_null PRIVATE
+        ${_cutmachine_slim_includes})
+    target_include_directories(cutmachine_model SYSTEM PUBLIC
+        ${_cutmachine_slim_includes})
+    target_link_libraries(cutmachine_model PUBLIC
+        cutmachine_slim_null OpenColorIO Threads::Threads SQLite::SQLite3
+        OpenSSL::Crypto)
+else()
+    target_link_libraries(cutmachine_model PUBLIC
+        PkgConfig::FFMPEG OpenColorIO whisper Threads::Threads
+        SQLite::SQLite3 OpenSSL::Crypto)
+endif()
+# TX7 -- zlib for the PNG of a motion frame and a carton (PngEncode.cc): the
+# one OpenColorIO builds or finds already.
+if(NOT TARGET ZLIB::ZLIB)
+    find_package(ZLIB REQUIRED)
+endif()
+target_link_libraries(cutmachine_model PRIVATE yogacore cutmachine_zstd
+                      cutmachine_harfbuzz cutmachine_unibreak ZLIB::ZLIB)
 
 include("${CUTMACHINE_ROOT}/cmake/CutmachineModelModules.cmake")
 cutmachine_partition_model(cutmachine_model "${CUTMACHINE_ROOT}")
 
 add_executable(cutmachine "${CUTMACHINE_ROOT}/src/agent/HeadlessMain.cc")
 target_link_libraries(cutmachine PRIVATE cutmachine_model)
+if(CUTMACHINE_SLIM)
+    # H9 -- the slim engine serves its own profile unless told otherwise.
+    target_compile_definitions(cutmachine PRIVATE CUTMACHINE_SLIM=1)
+endif()
+if(CUTMACHINE_STATIC)
+    target_link_options(cutmachine PRIVATE -static)
+endif()
 
 # The suites the main build labels "portable", declared again from its
-# CMakeLists.txt (portable_tests.py lists what it cannot carry over).
+# CMakeLists.txt (portable_tests.py lists what it cannot carry over). The
+# slim engine cannot run them -- they read media -- and is tested as a whole
+# instead: its command line and an MCP session on a project it creates.
 include(CTest)
-if(BUILD_TESTING)
+if(BUILD_TESTING AND CUTMACHINE_SLIM)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    set(_slim_test_options)
+    if(CUTMACHINE_STATIC)
+        set(_slim_test_options --static)
+    endif()
+    add_test(NAME slim_engine
+             COMMAND "${Python3_EXECUTABLE}" -I
+                     "${CMAKE_CURRENT_SOURCE_DIR}/slim/slim_engine_test.py"
+                     "$<TARGET_FILE:cutmachine>" ${_slim_test_options})
+    set_tests_properties(slim_engine PROPERTIES LABELS "slim" TIMEOUT 120)
+elseif(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     # Variables the main build's test declarations name.
     find_program(FFMPEG_EXECUTABLE NAMES ffmpeg REQUIRED)

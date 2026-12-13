@@ -1,6 +1,6 @@
 #pragma once
 
-// DB3, OR2 -- docs/roadmap/DONNEES-2026-10.md. A graph checkpoint cannot
+// DB3, OR2 -- a graph checkpoint cannot
 // prove that an edit landed. The package commits this receipt together with
 // the montage, its journals and its archive outbox. Retrying compares the
 // request and the saved state instead of applying a second edit.

@@ -1,4 +1,4 @@
-// DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. One Whisper model setting,
+// DEC23 -- one Whisper model setting,
 // the engine's.
 //
 // The settings file is written now (local_env::WriteFileValue): by the

@@ -34,7 +34,7 @@ uint64_t Fnv1a(const std::string& text) {
     return hash;
 }
 
-// PRD12 -- docs/roadmap/PRODUIT-2026-10.md. The eight scalar stages, as an
+// PRD12 -- the eight scalar stages, as an
 // unmanaged clip grade resolves them.
 std::vector<ClipEffect> EightScalarStages() {
     return {
@@ -188,7 +188,7 @@ std::array<double, 3> WheelReference(
 
 }  // namespace
 
-// GR16 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. color.resolve_primaries,
+// GR16 -- color.resolve_primaries,
 // held to the cubes DaVinci Resolve 21.1 exported on 25 October 2026
 // (tests/fixtures/resolve_primaries, written by make_fixture.py).
 EffectParamValue ParseFraction(const std::string& text) {

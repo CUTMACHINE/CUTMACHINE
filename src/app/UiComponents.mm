@@ -18,7 +18,7 @@ CGFloat CGF(double value) { return static_cast<CGFloat>(value); }
 @interface CMIndustrialButton : NSButton
 @end
 
-// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A click turns an NSButton's
+// IE7 -- a click turns an NSButton's
 // state, whatever its type: AppKit's cell calls -setNextState at the end of
 // every click, a push button's included (measured on 25 November 2026 with
 // performClick: and a default button). CMIndustrialButton draws an « on »
@@ -473,7 +473,7 @@ NSColor* CMCaptionColor(const std::string& text, NSColor* fallback) {
 
 void CMFillCaptionFontPopup(NSPopUpButton* popup) {
     [popup removeAllItems];
-    [popup addItemWithTitle:@"Système (Helvetica Neue)"];
+    [popup addItemWithTitle:@"Système (Inter)"];
     popup.lastItem.representedObject = @"system";
     [popup.menu addItem:NSMenuItem.separatorItem];
     for (NSString* family in

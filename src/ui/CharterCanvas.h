@@ -1,6 +1,6 @@
 #pragma once
 
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. Dragging the logo, the name or the
+// CH5 -- dragging the logo, the name or the
 // subtitle on the Charte panel's preview edits the charter, in the format
 // shown only (DEC62): moving the logo in 9:16 writes
 // `pieces.logo.formats.9x16.*`, and 16:9 keeps its own place. This is the

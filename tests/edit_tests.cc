@@ -195,7 +195,7 @@ int main() {
                        "an update of an unknown style");
     });
 
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. A carton's words are timed on
+    // PA4 -- a carton's words are timed on
     // its own clock, and stay where they are said through the edits that
     // resize it.
     Test("a carton's word times follow a trim, a roll and a cut", [] {
@@ -367,7 +367,7 @@ int main() {
               "the animation is written; a default colour is not");
     });
 
-    // PA8 -- docs/roadmap/PARITE-2026-11.md. A clip's mask is one
+    // PA8 -- a clip's mask is one
     // reversible edit, reduced when stored, refused where it has no place.
     Test("a clip mask applies, reduces, declares its version and undoes", [] {
         Document document = EditDocument();
@@ -768,7 +768,7 @@ int main() {
                        "transition cannot be added to a locked track");
     });
 
-    // EF2 -- docs/roadmap/EFFETS-2026-10.md. A cross fade is the sound's
+    // EF2 -- a cross fade is the sound's
     // transition: exact, serializable, undoable byte for byte, refused on a
     // picture track as a dissolve is refused on a sound one; and the edges
     // the mixes read from it say the same handles and the same ramps.
@@ -865,7 +865,7 @@ int main() {
                        "a cross fade refuses a picture track");
     });
 
-    // R5 -- docs/roadmap/REEL-2026-09.md. A colour dip at the edge of a
+    // R5 -- a colour dip at the edge of a
     // track: the shape the first film measured needs, and the one a
     // dissolve cannot take. Round trip apply -> undo, byte for byte, and
     // the colour carried through the operation's own JSON.
@@ -939,7 +939,7 @@ int main() {
                        "a cross dissolve refuses the edge of a track");
     });
 
-    // R6 -- docs/roadmap/REEL-2026-09.md. The look of a sequence: a
+    // R6 -- the look of a sequence: a
     // reference and not a number, laid and taken away by one reversible
     // operation. Round trip apply -> undo, byte for byte, and the version
     // that follows what the file spells.
@@ -1834,7 +1834,7 @@ int main() {
               "redo recreates the same bin ULID and assignment");
     });
 
-    // G7 -- docs/roadmap/GRADE-2026-09.md. A media's as-shot white balance:
+    // G7 -- a media's as-shot white balance:
     // set, cleared and undone byte for byte, carried by the journal, and the
     // version that makes an older binary refuse the picture it would get
     // wrong.
@@ -1931,7 +1931,7 @@ int main() {
               "a version-15 document reads back its balance: " + message);
     });
 
-    // GR6 -- docs/roadmap/GRADE-RESOLVE-2026-10.md.
+    // GR6 -- the contrast pivot and the hue stage, versioned.
     Test("a contrast pivot and a hue stage declare version 17", [] {
         const auto saved = [](std::vector<ClipEffect> effects) {
             Document document = EditDocument();
@@ -1984,7 +1984,7 @@ int main() {
               "a pivot outside the picture's values is refused: " + message);
     });
 
-    // G3 -- docs/roadmap/GRADE-2026-09.md.
+    // G3 -- the colour input a media is read as.
     Test("a media's own colour input is exact, versioned and undoable", [] {
         Document document = EditDocument();
         document.color_management.enabled = true;
@@ -2099,7 +2099,7 @@ int main() {
                   reread.library[0].color_input == phone,
               "a version-16 document reads back its input: " + message);
 
-        // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A media declared
+        // DEC31, BH2 -- a media declared
         // a graphic: version 21, read as its code values with its own
         // matrix and range, and undone to the byte.
         Check(log.Undo(document, error, message) &&
@@ -2159,7 +2159,7 @@ int main() {
               "DEC31: following the project again writes no key");
     });
 
-    // GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. One clip's
+    // GR11, DEC30 -- one clip's
     // grade pasted onto others: SetClipEffects steps in one batch, undone
     // to the byte; a clip without a grade is skipped and said.
     Test("a grade pasted onto clips is one step, undone to the byte", [] {
@@ -2436,7 +2436,7 @@ int main() {
                       document.sequence.markers.front().id == first,
                   "RemoveMarker undo restores the original position and bytes");
 
-            // D6 -- docs/roadmap/DIALOGUE-2026-10.md. A marker with a
+            // D6 -- a marker with a
             // duration is a span; one without keeps the bytes it always had.
             Check(original.find("\"category\":\"chapter\"}") !=
                           std::string::npos &&
@@ -3568,7 +3568,7 @@ int main() {
                        "clip opacity rejects a locked track");
     });
 
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md.
+    // EF3 -- a clip's blur, round-tripped.
     Test("clip blur is exact, reduced and byte-exactly reversible", [] {
         Document document = EditDocument();
         const Ulid clipId = document.sequence.tracks[0].clips[0].id;
@@ -3677,7 +3677,7 @@ int main() {
                        "clip blur rejects a locked track");
     });
 
-    // R3 -- docs/roadmap/REEL-2026-09.md.
+    // R3 -- a clip's speed, round-tripped.
     Test("clip speed is exact, addressable and byte-exactly reversible", [] {
         Document document = EditDocument();
         const Ulid clipId = document.sequence.tracks[0].clips[0].id;
@@ -3916,7 +3916,7 @@ int main() {
               "undo puts the whole group back, byte for byte");
     });
 
-    // R1 -- docs/roadmap/REEL-2026-09.md.
+    // R1 -- a clip's framing, round-tripped.
     Test("clip framing is exact, addressable and byte-exactly reversible", [] {
         Document document = EditDocument();
         // A framing needs the media's displayed size: the operation refuses
@@ -4199,7 +4199,7 @@ int main() {
               "and none of the refusals changed a byte");
     });
 
-    // R2 -- docs/roadmap/REEL-2026-09.md.
+    // R2 -- a clip's keys, round-tripped.
     Test("clip keys are exact, addressable and byte-exactly reversible", [] {
         Document document = EditDocument();
         document.sequence.width = 1080;

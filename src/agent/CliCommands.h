@@ -95,10 +95,22 @@ std::string CliOptionRefusal(const CliCommand& command,
                              const std::vector<std::string>& arguments,
                              size_t index);
 
+// HEADLESS-2026-10 H9 -- what the executable printing the help lacks, so
+// that --help says so before a command is refused: an agent handed the
+// slim engine read the list, then tried a motion render. Both true for the
+// macOS executable, which adds nothing.
+struct CliHelpLimits {
+    // False: the Motion section is refused (CliHost::motion_command).
+    bool motion_commands = true;
+    // False: no media is ingested or transcribed (CliHost::reads_media).
+    bool reads_media = true;
+};
+
 // The text of `cutmachine --help`.
-std::string CliHelpText();
+std::string CliHelpText(const CliHelpLimits& limits = {});
 // The text of `cutmachine --help <command>`.
-std::string CliCommandHelpText(const CliCommand& command);
+std::string CliCommandHelpText(const CliCommand& command,
+                               const CliHelpLimits& limits = {});
 
 // What a command line is, decided before anything runs.
 struct CliPreflight {
@@ -129,7 +141,8 @@ struct CliPreflight {
 // command typed without its dashes ("version", "help") where nothing bears
 // that name is then refused as the command it meant, instead of opening a
 // window on a project that is not there. Without `exists` nothing is looked
-// up and such a word stays a path.
+// up and such a word stays a path. `limits` goes into the help it prints.
 CliPreflight PreflightCommandLine(
     const std::vector<std::string>& arguments,
-    const std::function<bool(const std::string&)>& exists = nullptr);
+    const std::function<bool(const std::string&)>& exists = nullptr,
+    const CliHelpLimits& limits = {});

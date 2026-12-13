@@ -1,4 +1,4 @@
-// FrameCache ownership (PERF10 -- docs/roadmap/PERF-2026-09.md). Plain C++
+// FrameCache ownership (PERF10). Plain C++
 // against libavutil, no AppKit, so this runs on a plain Linux host.
 //
 // What it guards: a cached picture owns its bytes. Holding a reference to the

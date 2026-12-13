@@ -1,4 +1,4 @@
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. The « Coller les
+// IE8, issue #384 -- the « Coller les
 // attributs » dialog as policy (PasteAttributesForm.h): every attribute has
 // one box, the speed starts unchecked, the last boxes are remembered and a
 // disabled box keeps what was remembered for it, the rows stack without

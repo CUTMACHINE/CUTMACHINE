@@ -16,15 +16,18 @@
 // it is read, to the request in flight or to one still queued
 // (McpRequestChannel).
 //
-// What a cancellation stops is up to the tool: one whose work reads the
-// request's flag (CurrentMcpRequest) stops it; any other runs to its end.
+// What a cancellation stops is up to the tool: the media work it waits on
+// stops (an export, a transcription, an analysis, a check: MediaTaskWatch),
+// and so does a get_task wait; anything else runs to its end.
 // Either way the transport writes no answer to a cancelled request, as the
 // protocol asks, but the app's endpoint, whose relay waits for an answer to
 // each line it sends.
 
 #include "Json.h"
+#include "MediaTaskManager.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -33,6 +36,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -50,13 +54,23 @@ std::string McpRequestLineKey(const std::string& line);
 // names (empty when it names none).
 bool ReadMcpCancellation(const std::string& line, std::string& key);
 
+// #423 -- how long a request reporting no further progress waits before
+// saying it is alive anyway (McpRequest::Progress). Claude Code abandons a
+// call that sends neither its answer nor a progress for 30 minutes, without
+// a notifications/cancelled: the server goes on with the call, and every
+// call behind it waits. Measured with a probe server: a call of 33 minutes
+// that sent a progress every 10 s was answered; the same call silent was
+// abandoned at 1800 s.
+inline constexpr std::chrono::milliseconds kMcpProgressKeepAlive{10000};
+
 // The request a tool is called for, as the tool sees it.
 class McpRequest {
 public:
     // `notify` writes one line to the client; `progressToken` is the
     // client's `_meta.progressToken`, null when it gave none.
     McpRequest(std::string key, mcp_json::Value progressToken,
-               std::function<void(const std::string& line)> notify);
+               std::function<void(const std::string& line)> notify,
+               std::chrono::milliseconds keepAlive = kMcpProgressKeepAlive);
 
     const std::string& Key() const { return key_; }
 
@@ -66,18 +80,27 @@ public:
     void Cancel() { cancelled_.store(true); }
 
     // notifications/progress for this request: `fraction` of the work done
-    // (0 to 1, as `progress` out of a `total` of 1) and what runs. Sent only
-    // with a token and somewhere to write, and only when `fraction` is
-    // larger than the last one sent: the protocol requires progress to
-    // increase with each notification.
+    // (as `progress` out of a `total` of 1) and what runs. Sent only with a
+    // token and somewhere to write, and never once cancelled. The protocol
+    // requires progress to increase with each notification: a report whose
+    // fraction is not above the last one sent -- the same frame count
+    // again, or the next piece of a call that runs several, starting over
+    // at 0 -- is sent only once `keepAlive` has passed since the last
+    // notification, a hair above it, so that a call that works keeps
+    // telling the client it is alive. A fraction is held below 1, which
+    // leaves room above for the pieces that may follow. A call that reports
+    // nothing sends nothing: one that hangs is still abandoned.
     void Progress(double fraction, const std::string& message);
 
 private:
     std::string key_;
     mcp_json::Value token_;
     std::function<void(const std::string& line)> notify_;
+    std::chrono::milliseconds keep_alive_;
     std::mutex progress_mutex_;
-    double sent_ = -1.0;
+    // The last progress sent, in millionths; -1 before the first.
+    int64_t sent_ = -1;
+    std::chrono::steady_clock::time_point sent_at_;
     std::atomic_bool cancelled_{false};
 };
 
@@ -87,7 +110,10 @@ private:
 // channel).
 McpRequest* CurrentMcpRequest();
 
-// Sets CurrentMcpRequest for its own lifetime.
+// Sets CurrentMcpRequest for its own lifetime, and, for a request, the
+// thread's MediaTaskWatch (MediaTaskManager.h): the media work the tool
+// waits on -- an export, a transcription, an analysis, a check -- is then
+// cancelled with the request and reports its progress to it.
 class ScopedMcpRequest {
 public:
     explicit ScopedMcpRequest(McpRequest* request);
@@ -97,6 +123,7 @@ public:
 
 private:
     McpRequest* previous_;
+    std::optional<ScopedMediaTaskWatch> watch_;
 };
 
 // One client connection's requests: those being served, and those the

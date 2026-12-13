@@ -29,7 +29,6 @@
 #include "McpGenerationTools.h"
 #include "McpMotionClipTools.h"
 #include "McpMotionTools.h"
-#include "McpRequest.h"
 #include "MfaAlignment.h"
 #include "MotionLibraryBase.h"
 #include "Multicam.h"
@@ -229,10 +228,10 @@ bool IsTimelineEditingTool(const std::string& name) {
         // bin. G3 -- and the colour input it is read as.
         "set_media_white_balance",
         "set_media_color_input",
-        // PL2 -- docs/roadmap/PLANS-2026-10.md. A media's described shots,
+        // PLANS-2026-10 PL2 -- a media's described shots,
         // a document edit like its white balance.
         "describe_shots",
-        // GN3 -- docs/roadmap/GENERATIF-2026-10.md. The provenance of what
+        // GN3 -- the provenance of what
         // a generation made joins the history of the timeline it names.
         "generate_media",
         // GN6b -- a voice or a voice-over the engine made, marked in the
@@ -252,7 +251,7 @@ bool IsTimelineEditingTool(const std::string& name) {
         "split_link_groups",
         // SYNCHRO-2026-10 SY2 -- a separate sound laid and linked.
         "sync_audio",
-        // SN4 -- docs/roadmap/SON-2026-10.md. A rendered stem laid at its
+        // SN4 -- a rendered stem laid at its
         // timecode.
         "place_sound_stem",
         "set_clip_effects",
@@ -263,22 +262,22 @@ bool IsTimelineEditingTool(const std::string& name) {
         // G4 -- a CDL in place of clips' primaries.
         "apply_cdl",
         "set_clip_opacity",
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md.
+        // EF3 -- a clip's blur.
         "set_clip_blur",
-        // PA8 -- docs/roadmap/PARITE-2026-11.md.
+        // PA8 -- a clip's mask.
         "set_clip_mask",
         "set_clip_audio",
         "set_clip_speed",
         "set_clip_framing",
-        // R2 -- docs/roadmap/REEL-2026-09.md.
+        // R2 -- a clip's animation.
         "set_clip_animation",
         // Out of lot -- Resolve's Enable/Disable Clip (29 October 2026).
         "set_clip_enabled",
-        // CA3 -- docs/roadmap/CADRAGE-2026-10.md.
+        // CA3 -- a framing that follows the subject.
         "track_subject_framing",
-        // PA7 -- docs/roadmap/PARITE-2026-11.md.
+        // PA7 -- a handheld shot steadied.
         "stabilize_clip",
-        // R6 -- docs/roadmap/REEL-2026-09.md.
+        // R6 -- the sequence's look.
         "set_sequence_lut",
         "add_caption_style",
         "update_caption_style",
@@ -310,7 +309,7 @@ bool IsTimelineEditingTool(const std::string& name) {
 bool IsTimelineReadingTool(const std::string& name) {
     static const std::vector<std::string> kNames = {
         "describe",
-        // SN7 -- docs/roadmap/SON-2026-10.md. Renders a stem on the cuts of
+        // SN7 -- renders a stem on the cuts of
         // one timeline, read as it is now.
         "render_sound",
         "get_timeline_transcript",
@@ -323,7 +322,7 @@ bool IsTimelineReadingTool(const std::string& name) {
         "locate_source_frame",
         "read_frame",
         "list_multicam_groups",
-        // R7 -- docs/roadmap/REEL-2026-09.md. Places a source's beats on one
+        // R7 -- places a source's beats on one
         // timeline, so it names that timeline like every other read.
         "list_clip_tempo_beats",
         // R8 -- the ranges to scan are a property of one timeline, so both
@@ -345,10 +344,10 @@ bool IsTimelineReadingTool(const std::string& name) {
         "list_clip_framing",
         // IA4 -- a window of one timeline, rendered as its export would be.
         "inspect_cut",
-        // RC1 -- docs/roadmap/RACCORDS-2026-10.md. Every junction of one
+        // RC1 -- every junction of one
         // timeline, rendered and measured.
         "review_cuts",
-        // G1 -- docs/roadmap/GRADE-2026-09.md. Frames of one timeline's clips,
+        // G1 -- frames of one timeline's clips,
         // graded as its export grades them.
         "measure_color",
         // G2 -- two clips of one timeline, matched.
@@ -361,17 +360,17 @@ bool IsTimelineReadingTool(const std::string& name) {
         "list_timeline_words",
         // G4 -- clips of one timeline, folded into CDLs.
         "export_cdl",
-        // M5 -- docs/roadmap/MOTION-2026-09.md. Lays out every frame one
+        // M5 -- lays out every frame one
         // motion clip of one timeline shows.
         "check_motion_safe_area",
-        // IA3 -- docs/roadmap/IA-2026-09.md. The blocks of one timeline's
+        // IA3 -- the blocks of one timeline's
         // transcript view, and a selection read from them.
         "list_speech_blocks",
         "inspect_speech_selection",
-        // OR4 -- docs/roadmap/DONNEES-2026-10.md. One timeline judged
+        // OR4 -- one timeline judged
         // against a policy.
         "check_timeline",
-        // MOTIF4 -- docs/roadmap/MOTIF-2026-10.md. One timeline's journal,
+        // MOTIF4 -- one timeline's journal,
         // grouped by why.
         "list_motifs",
         // PA9 -- one timeline's journal, as what changed since a state.
@@ -801,27 +800,15 @@ bool RunCheckMeasures(
     const std::function<bool(const CheckFollow& follow, std::string& errorName,
                              std::string& message)>& work,
     std::string& errorName, std::string& message) {
-    const MediaTaskRunner runner = backend.BackgroundTaskRunner();
+    // Called directly by a client that can cancel it, the measures run as
+    // a task of their own, which the client's request follows
+    // (WatchedMediaTaskRunner, McpRequest.h): its cancellation stops them,
+    // and its progressToken gets their progress.
+    const MediaTaskRunner runner =
+        WatchedMediaTaskRunner(backend.BackgroundTaskRunner());
     if (!runner) {
-        // Called directly: the client's request is followed instead, when
-        // its transport hears the client meanwhile (McpRequest.h). Its
-        // cancellation stops the measures, and its progressToken gets them.
         CheckFollow follow;
-        if (McpRequest* request = CurrentMcpRequest()) {
-            follow.cancel = request->CancelFlag();
-            follow.progress = [request](double fraction,
-                                        const std::string& detail) {
-                request->Progress(fraction, detail);
-            };
-        }
-        if (work(follow, errorName, message)) {
-            return true;
-        }
-        if (follow.Cancelled()) {
-            errorName = "Cancelled";
-            message = kCheckCancelled;
-        }
-        return false;
+        return work(follow, errorName, message);
     }
     std::string workErrorName;
     const MediaTaskSnapshot finished =
@@ -888,7 +875,7 @@ bool ReadsOnlyARush(const std::string& name, const Value& args) {
            args.Find("media_id") != nullptr && args.Find("clip_id") == nullptr;
 }
 
-// MM3 -- docs/roadmap/MOTION-MARQUE-2026-10.md. check_motion_safe_area
+// MM3 -- check_motion_safe_area
 // pointed at a composition rendered alone reads no timeline either.
 bool ReadsOnlyAComposition(const std::string& name, const Value& args) {
     return name == "check_motion_safe_area" && args.IsObject() &&
@@ -896,7 +883,7 @@ bool ReadsOnlyAComposition(const std::string& name, const Value& args) {
            args.Find("clip_id") == nullptr;
 }
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. list_motifs pointed at the
+// MOTIF6 -- list_motifs pointed at the
 // project's journal reads no timeline.
 bool ReadsTheProjectJournal(const std::string& name, const Value& args) {
     const Value* journal = args.IsObject() ? args.Find("journal") : nullptr;
@@ -921,7 +908,7 @@ bool StrictModeNeedsTimeline(const std::string& name, const Value& args) {
 
 McpToolClass ToolClassOf(const std::string& name);
 
-// MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. The tools whose call may carry a
+// MOTIF2 -- the tools whose call may carry a
 // `motif`: those that write an entry into a timeline's journal, undo and
 // redo aside, which move entries and their motifs rather than write one.
 // MOTIF6 -- and those that write one into the project's journal: a
@@ -1354,9 +1341,9 @@ bool RefuseUnknownPlan(const Ulid& planId, std::string& errorName,
 // this mode asks nothing of an autonomous agent that the direct mode does
 // not. What it guarantees is what is applied: the plan's own members, to the
 // timeline they were prepared on, at the revision they were prepared on.
-// MOTIF4 -- docs/roadmap/MOTIF-2026-10.md. Why the timeline is as it is:
+// MOTIF4 -- why the timeline is as it is:
 // its journal's entries in effect, grouped by motif.
-// PA9 -- docs/roadmap/PARITE-2026-11.md. What the timeline became since a
+// PA9 -- what the timeline became since a
 // state the caller holds (ReadTimelineChanges, EditLog.h).
 bool DispatchListChanges(McpBackend& backend, const IdResolver&,
                          const Value& args, std::string& resultJson,
@@ -1831,7 +1818,7 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"list_speech_blocks", C::Read},
         {"inspect_speech_selection", C::Read},
         {"list_source_words", C::Read},
-        // PA3 -- docs/roadmap/PARITE-2026-11.md.
+        // PA3 -- who speaks when.
         {"list_speakers", C::Read},
         {"list_timeline_words", C::Read},
         {"list_disfluencies", C::Read},
@@ -1854,7 +1841,7 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"list_music_structure", C::Read},
         {"list_clip_tempo_beats", C::Read},
         {"list_stable_windows", C::Read},
-        // PL3 -- docs/roadmap/PLANS-2026-10.md.
+        // PLANS-2026-10 PL3 -- described shots, searched without a frame.
         {"search_shots", C::Read},
         {"list_isolated_frames", C::Read},
         {"analyze_timeline_audio", C::Read},
@@ -2004,7 +1991,7 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         {"set_media_white_balance", C::JournaledEdit},
         {"apply_cdl", C::JournaledEdit},
         {"set_media_color_input", C::JournaledEdit},
-        // PL2 -- docs/roadmap/PLANS-2026-10.md.
+        // PLANS-2026-10 PL2 -- a media's described shots, a document edit.
         {"describe_shots", C::JournaledEdit},
         // A read by default; apply:true sets each proposal as its own
         // operation (DispatchProposeGrade).
@@ -2059,7 +2046,7 @@ const std::vector<std::pair<std::string, McpToolClass>>& ToolClassTable() {
         // library: no journal holds them.
         {"create_project", C::Unjournaled},
         {"save_motion_template", C::Unjournaled},
-        // CH4 -- docs/roadmap/CHARTE-2026-11.md. A charter written to this
+        // CH4 -- a charter written to this
         // machine's library and to kits/<name>.json, like a piece: not
         // state of the project (DEC6), so no journal holds it and `undo`
         // does not reach it; restore_motion_kit writes an older version
@@ -2585,7 +2572,7 @@ McpToolRegistry::McpToolRegistry(const McpToolProfile& profile)
     // machine, made only when the person asks (DEC47, DEC48).
     registerDomain(mcp_domain::kVoice, RegisterVoiceTools);
 
-    // MOTIF4 -- docs/roadmap/MOTIF-2026-10.md.
+    // MOTIF4 -- why the timeline is as it is.
     {
         std::vector<std::string> reasons = MotifReasonNames();
         add("list_motifs",
@@ -2621,7 +2608,7 @@ McpToolRegistry::McpToolRegistry(const McpToolProfile& profile)
             DispatchListMotifs);
     }
 
-    // PA9 -- docs/roadmap/PARITE-2026-11.md.
+    // PA9 -- what the timeline became since a state the caller holds.
     add("list_changes",
         "What the timeline became since a state you hold: give the "
         "`doc_hash` of the last edit result you saw, and read one delta "
@@ -2961,7 +2948,7 @@ McpToolCallOutcome McpToolRegistry::CallTool(
         return FinalizeOutcome(std::move(outcome));
     }
 
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md, DEC41. Where a motif is the
+    // MOTIF6, DEC41 -- where a motif is the
     // point of the call, it is required, and so is who decided. Checked on
     // the call as made, before the motif below is set on the backend and
     // the call made again without it.
@@ -2981,7 +2968,7 @@ McpToolCallOutcome McpToolRegistry::CallTool(
         }
     }
 
-    // MOTIF2 -- docs/roadmap/MOTIF-2026-10.md. Why the call edits: read
+    // MOTIF2 -- why the call edits: read
     // here for every tool, so that no dispatcher learns the argument, set
     // on the backend for the call and cleared after it. The call goes on
     // without it.

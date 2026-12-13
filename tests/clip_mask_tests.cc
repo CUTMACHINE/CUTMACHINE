@@ -1,4 +1,4 @@
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A clip's mask: the rule (the
+// PA8 -- a clip's mask: the rule (the
 // coverage at a point of the picture), and FFmpeg held to it -- the filter
 // the export, read_frame and the sheets put in their chains draws, pixel
 // by pixel, the coverage the rule gives, for each shape, with and without

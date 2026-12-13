@@ -12,7 +12,7 @@ Timeline::Timeline(const Document& document) : document_(document) {}
 
 namespace {
 
-// R2c -- docs/roadmap/REEL-2026-09.md. The opacity the clip shows at
+// R2c -- the opacity the clip shows at
 // `position`: keyed, it is the key's value, which replaces the constant as
 // it does in the export (Export.cc samples the same function). The monitor
 // used to multiply the constant by the sampled value, so a clip at 50 %
@@ -275,7 +275,7 @@ std::optional<ResolvedFrame> Timeline::ResolveInTrack(
     if (!ClipIsSeen(document_.sequence, clip)) {
         return std::nullopt;
     }
-    // R3 -- docs/roadmap/REEL-2026-09.md. The one rule: the source frame a
+    // R3 -- the one rule: the source frame a
     // clip shows `offset` into its own span, its speed -- or its ramp --
     // applied (ClipSpeed.h). The export, the sheets and verify_export reach
     // it through this same resolution.

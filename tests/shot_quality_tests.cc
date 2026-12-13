@@ -323,7 +323,7 @@ int main() {
                   error.find("re-run") != std::string::npos,
               "a cache without camera motion is refused, not called stable");
 
-        // RT3 -- docs/roadmap/RETOURS-2026-12.md. A partial report: two
+        // RT3 -- a partial report: two
         // still spans of the grid, [4, 12) and [12 + 4, 26), each 2 s of the
         // same still camera, with a gap of four samples between them that
         // nothing measured. A window lies inside a span, never across.

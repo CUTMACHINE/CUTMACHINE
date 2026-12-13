@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. Trim mode
+// STRUCTURE-2026-11 ST4 -- trim mode
 // (FILMCRAFT FC4, ONGLETS ON8 and ON9): the Trim Monitor's two frames and
 // their gestures, the trim bar, the side and the nudges, dynamic trim, play
 // around, and their menu items. TrimSession.h decides; these methods relay.
@@ -17,7 +17,7 @@ static constexpr CGFloat kTrimMonitorPointsPerFrame = 6.0;
 
 @implementation AppDelegate (Trim)
 
-// FC4 -- docs/roadmap/FILMCRAFT-2026-10.md. The Trim Monitor (Resolve's
+// FC4 -- the Trim Monitor (Resolve's
 // two-up, manual p. 1065-1067): while the trim mode holds points and nothing
 // plays, Record shows the last frame of A and the first frame of B side by
 // side, each in the pane LayoutTrimMonitor gives it, through the same
@@ -219,7 +219,7 @@ static constexpr CGFloat kTrimMonitorPointsPerFrame = 6.0;
     [self refreshTrimBar];
 }
 
-// ON9 -- docs/roadmap/ONGLETS-2026-10.md. The cursor of an edge, Resolve's:
+// ON9 -- the cursor of an edge, Resolve's:
 // "]" on the outgoing clip's tail, "[" on the incoming clip's head, "]["
 // where the cut rolls. A stretch keeps AppKit's double arrow.
 - (NSCursor*)edgeCursorFor:(const TimelinePointerTarget&)target {
@@ -231,7 +231,7 @@ static constexpr CGFloat kTrimMonitorPointsPerFrame = 6.0;
                                                              : CMTrimCursorIn);
 }
 
-// ON8 -- docs/roadmap/ONGLETS-2026-10.md. Between the transport letters
+// ON8 -- between the transport letters
 // (J K L end at 294 points) and the timecode (102 points from the right
 // edge), in the tool row along the top of the timeline.
 - (void)layOutTrimBar {

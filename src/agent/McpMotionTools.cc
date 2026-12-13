@@ -705,11 +705,11 @@ bool DispatchAdd(McpBackend& backend, const IdResolver&, const Value& args,
     return WithComposition(backend, id, resultJson, errorName, message);
 }
 
-// M5 -- docs/roadmap/MOTION-2026-09.md. The templates the binary ships
+// M5 -- the templates the binary ships
 // (assets/motion-templates): each one's props with their types, bounds and
 // defaults, and the sizes it has a layout for.
 //
-// MB1 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. And the pieces of this
+// MB1 -- and the pieces of this
 // machine's library, after them: one catalog, two shelves. A piece of the
 // library that cannot be read is reported beside the catalog, never dropped
 // in silence and never a reason to hide the others.
@@ -852,7 +852,7 @@ bool DispatchListTemplates(McpBackend&, const IdResolver&, const Value& args,
     Value list = Value::MakeArray();
     for (size_t index = 0; index < shelves.pieces.size(); ++index) {
         const MotionTemplateInfo& info = shelves.pieces[index];
-        // DEC11 -- docs/roadmap/MOTION-WEB-2026-10.md. A search of the
+        // DEC11 -- a search of the
         // shelf keeps the pieces that answer it, in shelf order: shipped,
         // then library. Kits are few, and always listed.
         if (!query.empty() && !MotionPieceMatches(info, query)) {
@@ -1256,8 +1256,7 @@ bool DispatchRender(McpBackend& backend, const IdResolver& resolver,
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      std::string("this process has no motion renderer "
-                                  "(Core Text and Core Graphics): ") +
+                      std::string("this process has no motion renderer: ") +
                           kMotionRendererHolder);
     }
     Document document;
@@ -1316,7 +1315,7 @@ bool ReadTexts(const Value& args, const std::string& key,
     return true;
 }
 
-// AX-2026-09 AX6 -- docs/roadmap/AX-2026-09.md. The families a composition
+// AX-2026-09 AX6 -- the families a composition
 // or a caption style can name (FontCatalog.h), so that an agent stops
 // reading ~/Library/Fonts.
 bool DispatchListFonts(McpBackend&, const IdResolver&, const Value& args,
@@ -1383,8 +1382,7 @@ bool DispatchVideo(McpBackend& backend, const IdResolver&, const Value& args,
     const MotionVideoRenderer render = CurrentMotionVideoRenderer();
     if (render == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      std::string("this process has no motion renderer "
-                                  "(Core Text and Core Graphics): ") +
+                      std::string("this process has no motion renderer: ") +
                           kMotionRendererHolder);
     }
     Document document;
@@ -1446,7 +1444,7 @@ bool NewFilePath(const std::string& path, const std::string& key,
     return true;
 }
 
-// MA1 -- docs/roadmap/MOTION-AFTER-2026-09.md. A composition as an After
+// MA1 -- a composition as an After
 // Effects project a motion designer can retouch: the engine describes
 // (MotionAfterExport.h), the bridge's build_motion_project builds and saves.
 bool DispatchExportAfter(McpBackend& backend, const IdResolver&,
@@ -1496,7 +1494,7 @@ bool DispatchExportAfter(McpBackend& backend, const IdResolver&,
     const MotionAfterDescriber describe = CurrentMotionAfterDescriber();
     if (describe == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      "this process cannot measure text (Core Text): use the "
+                      "this process cannot measure text: use the "
                       "cutmachine executable");
     }
 
@@ -1610,7 +1608,7 @@ bool DispatchExportAfter(McpBackend& backend, const IdResolver&,
     return true;
 }
 
-// MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md (DEC43). A composition
+// MB7 (DEC43) -- a composition
 // of the project open in After, read whole by the bridge (read_comp),
 // translated by the engine (MotionAfterImport.h) and added to the project
 // as add_motion_composition adds one: one undo step, the same operation.
@@ -1664,7 +1662,7 @@ bool DispatchImportAfter(McpBackend& backend, const IdResolver&,
     const MotionAfterImporter import = CurrentMotionAfterImporter();
     if (import == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      "this process cannot measure text (Core Text): use the "
+                      "this process cannot measure text: use the "
                       "cutmachine executable");
     }
     AfterBridgeRequest bridge;
@@ -1718,7 +1716,7 @@ bool DispatchImportAfter(McpBackend& backend, const IdResolver&,
     return true;
 }
 
-// MA2 -- docs/roadmap/MOTION-AFTER-2026-09.md. The project export_motion_after
+// MA2 -- the project export_motion_after
 // built, checked against the engine: After renders each frame through the
 // bridge's render_frame (the method of after_render_frame), the engine
 // renders the same frame, and each gap is judged against the exporter's own
@@ -1811,7 +1809,7 @@ bool DispatchVerifyAfter(McpBackend& backend, const IdResolver&,
     if (describe == nullptr || render == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
                       std::string("this process cannot render nor measure "
-                                  "text (Core Text): ") +
+                                  "text: ") +
                           kMotionRendererHolder);
     }
 
@@ -1889,7 +1887,7 @@ bool DispatchVerifyAfter(McpBackend& backend, const IdResolver&,
     return true;
 }
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. A composition written by a
+// MA6 -- a composition written by a
 // machine rewritten at a human's level (MotionHumanize.h), proved by
 // rendering every frame of both, and applied as one UpdateMotionComposition:
 // one undo takes it back. Refused, and nothing applied, when one frame would
@@ -1908,7 +1906,7 @@ bool DispatchHumanize(McpBackend& backend, const IdResolver&, const Value& args,
     const MotionHumanizer humanize = CurrentMotionHumanizer();
     if (humanize == nullptr) {
         return Refuse(errorName, message, "UnsupportedOperation",
-                      "this process cannot measure text (Core Text): use the "
+                      "this process cannot measure text: use the "
                       "cutmachine executable");
     }
     Document document;
@@ -1979,7 +1977,7 @@ bool DispatchHumanize(McpBackend& backend, const IdResolver&, const Value& args,
     return true;
 }
 
-// MB1 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The way back to the
+// MB1 -- the way back to the
 // shelf: a composition built or adapted in a project becomes a piece of
 // this machine's library, which every project then lists. It writes a file
 // outside the project and leaves the document alone, like an export: not
@@ -2074,7 +2072,7 @@ bool DispatchSaveTemplate(McpBackend& backend, const IdResolver&,
     return true;
 }
 
-// CH4 -- docs/roadmap/CHARTE-2026-11.md. The charters of this machine's
+// CH4 -- the charters of this machine's
 // library, read and written by the agent as the panel does (DEC60): the
 // same engine functions (MotionLibraryBase.h), so that a charter written
 // here and one written by the panel or by hand in kits/<name>.json are the
@@ -2492,8 +2490,7 @@ void RegisterMotionTools(const McpToolAdder& add) {
                {"name"}, "add_motion_composition arguments"),
         DispatchAdd);
 
-    // M5 -- docs/roadmap/MOTION-2026-09.md; MB1 --
-    // docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md for the library.
+    // M5, and MB1 for the library -- the pieces motion starts from.
     add("list_motion_templates",
         "List the motion pieces you can start from: the templates CUTMACHINE "
         "ships (source: shipped) and the pieces of this machine's motion "
@@ -2518,19 +2515,19 @@ void RegisterMotionTools(const McpToolAdder& add) {
                {}, "list_motion_templates arguments"),
         DispatchListTemplates);
 
-    // AX-2026-09 AX6 -- docs/roadmap/AX-2026-09.md.
+    // AX-2026-09 AX6 -- the families a composition or a caption can name.
     add("list_fonts",
         "List the font families a motion text (font_family) or a caption "
-        "style can name on this machine. `families`: those Core Text finds, "
+        "style can name on this machine. `families`: those the engine finds, "
         "which lays out and draws motion and captions, in Record and in the "
-        "file; a composition naming another is refused (FontMissing), a "
-        "caption is drawn in Helvetica Neue. A weight a family lacks is drawn "
-        "in its nearest face, which a motion text names "
+        "file: the fonts it carries (Inter), the installed ones and, on the "
+        "Mac, those Adobe Fonts syncs; a composition naming another is "
+        "refused (FontMissing), a caption is drawn in Inter. A weight a "
+        "family lacks is drawn in its nearest face, which a motion text names "
         "(weights_substituted). `captions.missing`: those of "
         "`families` a caption is still not drawn in (rare: a family of italic "
         "faces only); `captions.checked` false gives the reason "
-        "it could not tell. Fonts activated by Adobe Fonts are there only "
-        "while Creative Cloud runs. Choose a font here rather than in "
+        "it could not tell. Choose a font here rather than in "
         "~/Library/Fonts.",
         Schema({{"query", Described("string",
                                     "Part of a family name, without case: "
@@ -2620,7 +2617,7 @@ void RegisterMotionTools(const McpToolAdder& add) {
                "save_motion_template arguments"),
         DispatchSaveTemplate);
 
-    // CH4 -- docs/roadmap/CHARTE-2026-11.md. The charters, read and written
+    // CH4 -- the charters, read and written
     // through the engine that keeps kits/<name>.json and the base in step
     // (DEC60); no project needed.
     const std::string kitName =

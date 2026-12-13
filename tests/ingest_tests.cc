@@ -146,7 +146,7 @@ int main() {
     Check(variableRateSource.ActiveThreadType() == FF_THREAD_FRAME,
           "a long-GOP stream keeps frame threading");
 
-    // VF2, VF3 -- docs/roadmap/VFR-2026-11.md. A phone's rush: its first
+    // VF2, VF3 -- a phone's rush: its first
     // picture at zero, a hole of 1.6 frames, then a picture every 1/30 s
     // give or take 3 ms. Ingest counts it at the nominal 30/1 its timestamps
     // are written on, not at its average; the decoder reports the same rate,
@@ -197,7 +197,7 @@ int main() {
     Check(phoneSource.FrameIndexForPts(phonePts) == 10,
           "playback names that picture frame 10 too");
 
-    // FI14 -- docs/roadmap/FIABILITE-2026-10.md. A song with its cover art
+    // FI14 -- a song with its cover art
     // is a sound: the attached picture is neither its picture nor a reason
     // to refuse it.
     const std::filesystem::path coveredPath = root / "covered.m4a";
@@ -218,7 +218,7 @@ int main() {
               covered.duration.value > 0,
           "its cover art is not taken for a picture");
 
-    // PERF10 -- docs/roadmap/PERF-2026-09.md. An intra-only stream -- the
+    // PERF10 -- an intra-only stream -- the
     // H.264 High 4:2:2 Intra a camera's XAVC-I rushes carry, or ProRes --
     // decodes with slice threading, which costs a third of the memory of
     // frame threading on a 4K rush and seeks five times faster; the picture
@@ -387,7 +387,7 @@ int main() {
               "an ingested media can be inserted directly: " + editMessage);
     }
 
-    // PRD7 -- docs/roadmap/PRODUIT-2026-10.md. The same folder, the way the
+    // PRD7 -- the same folder, the way the
     // window ingests it: the files read by the engine's first half (what the
     // window's background task runs), then added to a document it has not
     // written yet, into a bin. The rush is the entry --ingest wrote above --
@@ -463,7 +463,7 @@ int main() {
               "nothing");
     }
 
-    // DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. The same rush brought
+    // DEC32 (PRD7) -- the same rush brought
     // in from a Resolve manifest has its audio level measured too, the
     // figure --ingest measured: it was the third way in, and the one that
     // read headers only.
@@ -678,7 +678,7 @@ int main() {
               "measured");
     }
 
-    // G3 -- docs/roadmap/GRADE-2026-09.md. The input a file declares, read
+    // G3 -- the input a file declares, read
     // at ingest: its tags when they name one, nothing when they do not, and
     // nothing either when the container names a curve of its own over them,
     // as a Blackmagic Pocket 4K does over its Film log tagged BT.709.

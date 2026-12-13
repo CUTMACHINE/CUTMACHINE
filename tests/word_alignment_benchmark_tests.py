@@ -602,7 +602,7 @@ class WordAlignmentBenchmarkTests(unittest.TestCase):
              "detector_unexplained": 0},
         )
 
-    # MS1 -- docs/roadmap/MESURE-2026-11.md.
+    # MS1 -- the phone classes the boundary rules read.
     def test_boundary_rules_phone_classes(self):
         self.assertEqual(
             [RULES.phone_class(p) for p in

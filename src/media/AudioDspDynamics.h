@@ -1,6 +1,6 @@
 #pragma once
 
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC5 -- adapted from FilmCraft
 // crates/audio-dsp/src/effects/dynamics.rs (MIT OR Apache-2.0, commit
 // 09aaf9b). The dynamics of a voice chain: a compressor, a de-esser and a
 // true-peak limiter. Detection is linked across channels -- the loudest

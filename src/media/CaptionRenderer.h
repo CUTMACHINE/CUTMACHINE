@@ -1,12 +1,12 @@
 #pragma once
 
-// LG1 -- docs/roadmap/LEGENDES-2026-10.md. How the model reaches the one
-// drawing of a carton. Measuring a line and tracing its glyphs need Core
-// Text, which lives in cutmachine_motion_render, above the model; the export,
-// the measuring tools and the Record monitor live below or beside it. The
-// executable installs the renderer at startup (InstallCaptionRenderer,
-// CaptionRender.h), as it installs the motion renderer
-// (MotionFrameRenderer.h), and a surface that finds none says so.
+// LG1 -- how the model reaches the one
+// drawing of a carton. The executable installs the renderer at startup
+// (InstallCaptionRenderer, CaptionRender.h), as it installs the motion
+// renderer (MotionFrameRenderer.h), and a surface that finds none says so:
+// a test binary that installs nothing. Measuring a line and tracing its
+// glyphs needed Core Text, above the model, until TEXTE-2026-12 TX7; the
+// renderer is now the engine's own, the same on the Mac and under Linux.
 
 #include "CaptionLayout.h"
 #include "Document.h"
@@ -23,7 +23,7 @@ struct CaptionCarton {
     std::string text;
     CaptionStyle style;
     EffectParamValue opacity{1, 1};
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. How many of the text's words
+    // PA4 -- how many of the text's words
     // have started at the instant drawn (CaptionWordsSpoken), for a carton
     // whose words are timed and whose style animates them; -1 draws the
     // carton whole, whatever the style says. Under "highlight" the last
@@ -49,7 +49,7 @@ struct CaptionDrawing {
 struct CaptionCartonLayout {
     caption_layout::Placement placement;
     // The family the glyphs were drawn in: the style's, or the fallback
-    // when Core Text does not have it (decided on 8 October 2026: said, not
+    // when the engine does not have it (decided on 8 October 2026: said, not
     // refused).
     std::string family;
     // The PostScript name of the face drawn.
@@ -68,9 +68,11 @@ struct CaptionImage {
     std::vector<CaptionCartonLayout> cartons;
 };
 
-// The family a carton falls back to when Core Text lacks its own: the one
-// CaptionFontName gives the "system" style.
-inline constexpr const char* kCaptionFallbackFamily = "Helvetica Neue";
+// The family a carton falls back to when the engine lacks its own: the one
+// CaptionFontName gives the "system" style. TEXTE-2026-12 TX7 (DEC74) --
+// Inter, which the engine carries, on every system; it was Helvetica Neue,
+// which only the Mac has.
+inline constexpr const char* kCaptionFallbackFamily = "Inter";
 
 struct CaptionRenderer {
     // The advance of each line of `lines` at the style's own size, in
@@ -88,10 +90,11 @@ struct CaptionRenderer {
                  const std::vector<std::vector<CaptionCarton>>& images,
                  const std::function<bool(size_t, CaptionImage&)>& sink,
                  std::string& error) = nullptr;
-    // Whether Core Text draws `family` itself rather than the fallback.
+    // Whether the engine draws `family` itself rather than the fallback.
     bool (*has_family)(const std::string& family) = nullptr;
-    // LG3 -- a picture as the PNG FFmpeg reads (ImageIO, as a motion frame
-    // is written): straight alpha, the colours unchanged.
+    // LG3 -- a picture as the PNG FFmpeg reads, written as a motion frame is
+    // (PngEncode.h since TX7, ImageIO before): straight alpha, the colours
+    // unchanged.
     bool (*encode_png)(const CaptionImage& image, std::string& png,
                        std::string& error) = nullptr;
 };
@@ -114,6 +117,5 @@ inline const CaptionRenderer* CurrentCaptionRenderer() {
 }
 
 inline constexpr const char* kNoCaptionRenderer =
-    "this process has no caption renderer (Core Text): only the macOS "
-    "cutmachine executable draws and measures captions, not a test binary "
-    "nor the build without a window (headless/)";
+    "this process has no caption renderer: the cutmachine executables draw "
+    "and measure captions, not a test binary that installs none";

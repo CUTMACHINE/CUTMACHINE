@@ -664,10 +664,12 @@ relative `path` given to the server is read in the project folder, as for
 `PRODUIT-2026-10b`); `--call-tool` keeps the
 current folder.
 
-A caption is drawn once, by the engine, with Core Text
+A caption is drawn once, by the engine
 (LEGENDES-2026-10), and not by FFmpeg's
-`drawtext` filter. The export lays this drawing on the image, the Record monitor
-shows the same one at its size, and the measurement of lines like
+`drawtext` filter. Since TEXTE-2026-12 TX7 the
+engine draws it with its own measurer and rasteriser, the same on the Mac and
+under Linux, where Core Text drew it before. The export lays this drawing on
+the image, the Record monitor shows the same one at its size, and the measurement of lines like
 `check_caption_legibility` read the same layout. The meaning of a style is
 unchanged:
 
@@ -682,15 +684,16 @@ unchanged:
 The export therefore no longer needs its FFmpeg to have `drawtext`. Outside the
 captions, the image has the same bytes with or without captions.
 
-A family is looked up as for motion: installed fonts, registered folders, and
-those that Adobe Fonts activates as long as Creative Cloud is running. A
-caption takes the face its style's `font_weight` names (see above), and in a
-variable font the instance at that point of its `wght` axis (MOTION-WEB-2026-10
-MW7). When the family cannot be found, the caption is drawn in Helvetica Neue,
-on the monitor as in the file. The export does not refuse it: its response
-carries `caption_fonts_substituted`, each family with the one that replaces it
-(`[{"family":"Poppins","exported_as":"Helvetica Neue"}]`, absent when nothing
-is missing), on MCP, on the CLI and in the preview of `export_timelines`. The
+A family is looked up as for motion: the fonts the engine carries (Inter),
+installed fonts, registered folders, and on the Mac those that Adobe Fonts
+syncs. A caption takes the face its style's `font_weight` names (see above),
+and in a variable font the instance at that point of its `wght` axis
+(MOTION-WEB-2026-10 MW7). The `system` family is Inter. When the family cannot
+be found, the caption is drawn in Inter, on the monitor as in the file
+(Helvetica Neue before TEXTE-2026-12 TX7, DEC74). The export does not refuse
+it: its response carries `caption_fonts_substituted`, each family with the one
+that replaces it (`[{"family":"Poppins","exported_as":"Inter"}]`, absent when
+nothing is missing), on MCP, on the CLI and in the preview of `export_timelines`. The
 window warns before starting the export ("Exporter quand même" (Export anyway)
 or "Annuler" (Cancel)). `check_caption_legibility` (`fonts.missing`) and
 `list_fonts` (`captions.missing`) say it beforehand.

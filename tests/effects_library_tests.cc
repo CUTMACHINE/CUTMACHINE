@@ -1,4 +1,4 @@
-// EF1 -- docs/roadmap/EFFETS-2026-10.md. Where an effect dropped on the
+// EF1 -- where an effect dropped on the
 // timeline lands, and the operation it applies.
 
 #include "EditLog.h"
@@ -281,7 +281,7 @@ int main() {
               "a clip whose framing moves takes no blur: " + moving.refusal);
     }
 
-    // IE4 -- docs/roadmap/INSPECTEUR-2026-11.md. The mask, the matte, the
+    // IE4 -- the mask, the matte, the
     // stabilisation and the grading tools, each on the whole clip.
     {
         const Ulid first = "01K90000000000000000000003";

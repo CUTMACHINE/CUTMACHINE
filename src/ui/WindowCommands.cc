@@ -26,7 +26,7 @@ std::string CollectionSummary(const PortableProjectResult& result,
     std::string summary = std::to_string(result.media_count) + " média" +
                           Plural(result.media_count) + " · " + gigabytes +
                           " Go copiés\n" + destination;
-    // FI12 -- docs/roadmap/FIABILITE-2026-10.md. A journal whose rewrite
+    // FI12 -- a journal whose rewrite
     // could not be proven is copied as it was: undoing there can reach the
     // source's files, and the person is told.
     const size_t verbatim = result.verbatim_histories.size();

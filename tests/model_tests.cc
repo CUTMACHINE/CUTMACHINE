@@ -176,7 +176,7 @@ int main() {
              "BT.2020 NCL uses its own normalized matrix");
     });
 
-    // G5 -- docs/roadmap/GRADE-2026-09.md.
+    // G5 -- the guides drawn on the scopes.
     Test("scope guides mark what measure_color measures", [] {
         const auto Near = [](double actual, double expected, double epsilon,
                              const std::string& message) {

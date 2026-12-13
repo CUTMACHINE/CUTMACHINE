@@ -1,4 +1,4 @@
-// MOTIF1, MOTIF4 -- docs/roadmap/MOTIF-2026-10.md. Why an edit was made,
+// MOTIF1, MOTIF4 -- why an edit was made,
 // in the journal: a journal without motifs keeps the bytes every build
 // before MOTIF1 wrote and read; one with motifs reads back to its own bytes
 // (both pinned by tests/fixtures/edit_log/); undo and redo move a motif with

@@ -1,4 +1,4 @@
-// CA3 -- docs/roadmap/CADRAGE-2026-10.md. The faces of a clip, read through
+// CA3 -- the faces of a clip, read through
 // the finder the executable installed (FaceFinder.h). Separate from
 // SubjectTracking.cc because this half decodes rushes and calls the finder;
 // the rule itself never does.

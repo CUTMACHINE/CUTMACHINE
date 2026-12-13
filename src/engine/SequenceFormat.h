@@ -77,7 +77,7 @@ struct ColorInputProposal {
     std::vector<std::pair<std::string, size_t>> declarations;
 };
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. Each media counts for the input it
+// G3 -- each media counts for the input it
 // declares (LibraryMedia::color_input), or else for the one its tags name
 // (ColorInputFromTags below); `declarations` still reports the tags.
 bool ResolveColorInput(const std::vector<LibraryMedia>& library,

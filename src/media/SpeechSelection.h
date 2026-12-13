@@ -1,6 +1,6 @@
 #pragma once
 
-// IA3 -- docs/roadmap/IA-2026-09.md. Choosing ideas, not cues, and never on
+// IA3 -- choosing ideas, not cues, and never on
 // a stale reading.
 //
 // The spans of the transcript view (InterviewShort.h) are subtitle cues of

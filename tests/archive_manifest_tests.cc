@@ -1,4 +1,4 @@
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. A capture cut into chunks gives
+// DEC44 -- a capture cut into chunks gives
 // back its document byte for byte; the manifest that names them is
 // canonical; the chunk codec refuses what it did not write.
 

@@ -1,4 +1,4 @@
-// OR4 -- docs/roadmap/DONNEES-2026-10.md. A montage checked against a named
+// OR4 -- a montage checked against a named
 // policy: what the policy reads as, how the end of the film is composed
 // frame by frame, and the verdict on file measures handed in. Portable: no
 // AppKit, no Metal, and FFmpeg is never run here (the file is measured in
@@ -228,7 +228,7 @@ DocumentTransition Closing(int64_t frames, const std::string& color) {
     return transition;
 }
 
-// DEC6 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. A brand's charter,
+// DEC6 -- a brand's charter,
 // as the library would give it: blue and white, one font, captions.
 MotionKitInfo BlueCharter() {
     MotionKitInfo kit;
@@ -322,7 +322,7 @@ TimelinePolicy WithCharter() {
     return policy;
 }
 
-// GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md.
+// GF1 to GF5 -- the montage those five checks read.
 const Ulid kCutawayTrack = "01KA00000000000000000000GA";
 const Ulid kCutawaySource = "01KA00000000000000000000GB";
 const Ulid kOtherCutawaySource = "01KA00000000000000000000GC";
@@ -454,7 +454,7 @@ TimelineContentMeasures PrintedShots(const Document& document) {
     return content;
 }
 
-// RT2 -- docs/roadmap/RETOURS-2026-12.md. WithCutaways with its two cutaway
+// RT2 -- WithCutaways with its two cutaway
 // rushes in the library, 1920x1080, so their windows can be found.
 Document WithMeasurableCutaways(int64_t first, int64_t firstEnd, int64_t second,
                                 int64_t secondEnd) {
@@ -704,7 +704,7 @@ int main() {
               "nothing generated, said as an empty list: " + json);
     });
 
-    // DEC36 -- docs/roadmap/GENERATIF-2026-10.md. The clips of a generated
+    // DEC36 -- the clips of a generated
     // media are listed for the agent's report, in track order, and fail
     // nothing.
     Test("a generated media's clips are listed, and judged by no check", [] {
@@ -1061,7 +1061,7 @@ int main() {
               "cartons that could not be measured are not run, with why");
     });
 
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. Without a file, the cartons
+    // RT4 -- without a file, the cartons
     // measured on the timeline are judged by the same rule; a file, when
     // given, is judged instead.
     Test("the cartons are judged on the timeline without a file", [] {
@@ -1280,7 +1280,7 @@ int main() {
             "not run, and why");
     });
 
-    // PA2, PA11 -- docs/roadmap/PARITE-2026-11.md.
+    // PA2, PA11 -- the loudness of the sound and the shape of the picture.
     Test("PA2: the loudness and the shape are judged only when asked", [] {
         const TimelineCheckReport plain = Run(Interview());
         Check(Find(plain, "loudness") == nullptr &&
@@ -1392,7 +1392,7 @@ int main() {
               "a shape that is not a ratio is refused");
     });
 
-    // GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md.
+    // GF1 to GF5 -- the five checks, named by the policy.
     Test("GF: the five checks are listed only when the policy names them", [] {
         const TimelineCheckReport plain = Run(Interview());
         for (const char* name : {"cuts_in_words", "ending_air", "final_speech",
@@ -1601,7 +1601,7 @@ int main() {
               "thirteen frames of speech at the end are a fragment: " + json);
     });
 
-    // RT5 -- docs/roadmap/RETOURS-2026-12.md.
+    // RT5 -- the film's last sentence.
     Test("RT5: the film's last sentence, by the measures", [] {
         Check(Find(RunWith(Interview(),
                            Parse(R"({"ending_air_min":{"value":1,"rate":25}})"),
@@ -1759,7 +1759,7 @@ int main() {
         FakePrints().clear();
     });
 
-    // GF8 -- docs/roadmap/GARDE-FOUS-2026-11.md. A delivery of 2 December
+    // GF8 -- a delivery of 2 December
     // 2026: 39/100 on a filled 1:1 left one column of black.
     Test("GF8: a framing past the picture's reach leaves an edge bare", [] {
         Check(Find(Run(Declined({39, 100})), "uncovered_edges") == nullptr,

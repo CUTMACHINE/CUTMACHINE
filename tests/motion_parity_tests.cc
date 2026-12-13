@@ -1143,7 +1143,7 @@ void TestEffects() {
           "pixels twice, other pixels with another seed");
 }
 
-// FC9 -- docs/roadmap/FILMCRAFT-2026-10.md. The effects above on a whole
+// FC9 -- the effects above on a whole
 // picture, compared with references a person has looked at
 // (tests/fixtures/golden/, tests/golden_image.h): a regression anywhere in
 // the frame shows, and says where, instead of on the few pixels a check
@@ -1248,7 +1248,7 @@ void TestEffectGoldens() {
     CheckEffectGolden("motion_effects_displace", {displace},
                       GoldenDepth::Eight);
 
-    // MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. The three effects of
+    // MA7 -- the three effects of
     // MOTION-DESIGN-2026-09 that had only a few pixels checked, painted on
     // the same scene.
     MotionFilter grain;

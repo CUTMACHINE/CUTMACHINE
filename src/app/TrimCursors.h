@@ -1,6 +1,6 @@
 #pragma once
 
-// ON9 -- docs/roadmap/ONGLETS-2026-10.md. The cursors of an edge, drawn as
+// ON9 -- the cursors of an edge, drawn as
 // Resolve draws them: a bracket on the side that moves -- "]" for the tail
 // of the outgoing clip, "[" for the head of the incoming one, "][" for a
 // roll -- across a double arrow. AppKit has no such cursor; its one double

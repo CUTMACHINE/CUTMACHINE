@@ -1,4 +1,4 @@
-// HEADLESS-2026-10 H4 -- docs/roadmap/HEADLESS-2026-10.md. Where the engine
+// HEADLESS-2026-10 H4 -- where the engine
 // keeps this user's data and log (UserDirectories.h), on both systems from
 // one host: macOS keeps what it had, Linux no longer grows a ~/Library.
 //

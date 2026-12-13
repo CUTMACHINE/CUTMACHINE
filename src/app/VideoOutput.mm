@@ -1,6 +1,6 @@
 #import "AppDelegatePrivate.h"
 
-// CF1 -- docs/roadmap/CLEAN-FEED-2026-10.md. A passive window keeps the
+// CF1 -- a passive window keeps the
 // editor's focus and consumes the very frames Record presents. Screen
 // changes suspend output rather than moving it onto another display.
 

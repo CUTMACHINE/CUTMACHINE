@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-// R7 -- docs/roadmap/REEL-2026-09.md. Everything here is plain C++: no
+// R7 -- everything here is plain C++: no
 // AppKit, no Metal, no FFmpeg, and no audio is decoded. The ticket says the
 // grid is derived from the onsets already cached, so the fixtures are onset
 // lists, built in the test, exactly as DetectAudioBeats would have handed

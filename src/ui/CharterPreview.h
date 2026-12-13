@@ -1,6 +1,6 @@
 #pragma once
 
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel (CH6) shows the
+// CH5 -- the Charte panel (CH6) shows the
 // pieces a charter dresses -- the logo, the name, the card -- in 9:16, 16:9
 // and 1:1, with the charter applied as add_motion_template applies it
 // (ApplyMotionKit). What it renders, and at which frame, is decided here,

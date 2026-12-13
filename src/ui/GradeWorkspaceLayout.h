@@ -1,6 +1,6 @@
 #pragma once
 
-// ON4 -- docs/roadmap/ONGLETS-2026-10.md. Colour puts its primary tools
+// ON4 -- Colour puts its primary tools
 // first and, when both remain usable, beside each other. The same row
 // tables feed this portable policy and AppKit's frames, including rows
 // unfolded by the person. Nothing enters the document.

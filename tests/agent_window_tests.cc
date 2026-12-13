@@ -1,4 +1,4 @@
-// ON3 -- docs/roadmap/ONGLETS-2026-10.md. Where the Agent's window opens:
+// ON3 -- where the Agent's window opens:
 // the policy main.mm wires, held here without AppKit.
 
 #include "AgentWindow.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The
+// STRUCTURE-2026-11 ST4 -- the
 // Inspector's delegate (F2.2): each commit and preview of a clip's effects,
 // framing, keys, opacity, blur, sound and carton text, the caption style,
 // the grade copied and pasted, a media's colour input, and the sequence's

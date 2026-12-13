@@ -144,7 +144,7 @@ bool McpLiveBackend::OpenProject(const std::string& requestedPath,
         !std::filesystem::equivalent(projectPath, project_path_, sameError)) {
         errorName = "UnsupportedOperation";
         // F2.4 -- the editor holds its project, and the panel's agent with
-        // it. DEC39 -- docs/roadmap/PHASES-2026-08.md. The way to another
+        // it. DEC39 -- the way to another
         // project is the Fichier menu, which reopens the editor on it; it
         // was the welcome window, after quitting.
         message = WindowHoldsProject(project_path_) + ": to open '" +
@@ -181,7 +181,7 @@ bool McpLiveBackend::CreateProject(const std::string&, const std::string&,
                                    std::string& errorName,
                                    std::string& message) {
     errorName = "UnsupportedOperation";
-    // DEC39 -- docs/roadmap/PHASES-2026-08.md. Refused still, as decided:
+    // DEC39 -- refused still, as decided:
     // the panel's agent works on the window's project alone. The way is
     // the Fichier menu now, not the welcome window after quitting.
     message = WindowHoldsProject(project_path_) +
@@ -592,7 +592,9 @@ bool McpLiveBackend::ExportTimeline(const ExportSettings& settings,
         errorName = "InvalidExport";
         return false;
     }
-    if (!Exporter::Run(plan, {}, nullptr, message)) {
+    // #423 -- RunPlan, not Run: a call relayed from a client that can
+    // cancel it is followed (MediaTaskWatch).
+    if (!Exporter::RunPlan(plan, MediaTaskRunner{}, {}, message)) {
         errorName = "ExportFailed";
         return false;
     }
@@ -660,7 +662,7 @@ bool McpLiveBackend::ExportResolveXml(const std::string& xmlPath,
         xmlPath, resultJson, errorName, message, scaling);
 }
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The same two steps the headless
+// R6 -- the same two steps the headless
 // backend takes, in the same order: the bytes into the package, then the
 // reference into the document through the ordinary operation path.
 bool McpLiveBackend::ImportSequenceLut(const std::string& cubePath,
@@ -896,7 +898,7 @@ bool McpLiveBackend::ReadSourceAudioBeats(const Ulid& sourceId,
     return LoadAudioBeats(path.string(), result, message);
 }
 
-// PA3 -- docs/roadmap/PARITE-2026-11.md.
+// PA3 -- who speaks when in one rush, from its cache in the package.
 bool McpLiveBackend::ReadSourceSpeakers(const Ulid& sourceId,
                                         SpeakerDiarization& speakers,
                                         std::string& message) {
@@ -1315,7 +1317,7 @@ bool McpLiveBackend::RunProposeClipGrades(const PictureTarget& target,
         plan, ColorMeasureSettings{}, proposals, message);
 }
 
-// CA3 -- docs/roadmap/CADRAGE-2026-10.md. The faces of one clip of the
+// CA3 -- the faces of one clip of the
 // frozen document, as propose_grade reads its frames.
 bool McpLiveBackend::RunSampleClipFaces(const PictureTarget& target,
                                         const Ulid& clipId, int64_t everyFrames,
@@ -1338,7 +1340,7 @@ bool McpLiveBackend::SampleClipFaces(const Ulid& clipId, int64_t everyFrames,
                               samples, message);
 }
 
-// PA7 -- docs/roadmap/PARITE-2026-11.md. The movement between the frames
+// PA7 -- the movement between the frames
 // of one clip of the frozen document.
 bool McpLiveBackend::RunSampleClipMotion(
     const PictureTarget& target, const Ulid& clipId,

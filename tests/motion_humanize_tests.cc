@@ -1,4 +1,4 @@
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. The humanize pass on fake
+// MA6 -- the humanize pass on fake
 // metrics: each rule applied where it holds, left alone where it would move
 // something, and what it leaves drawn as it was -- every glyph at the same
 // place, as opaque, moved as far, at every frame checked. The proof by

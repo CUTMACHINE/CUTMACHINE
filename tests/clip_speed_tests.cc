@@ -1,4 +1,4 @@
-// R3 -- docs/roadmap/REEL-2026-09.md. The rule that says which source frame
+// R3 -- the rule that says which source frame
 // a clip shows, frame by frame, the way ITW1 pinned the export.
 //
 // Portable on purpose (guard rail 1 of the lot): the monitor, the export,
@@ -426,7 +426,7 @@ int main() {
               "unlinked, the clip freezes: " + message);
     });
 
-    // R3, criterion 4 -- docs/roadmap/REEL-2026-09.md. Worked by hand from
+    // R3, criterion 4 -- worked by hand from
     // the integral: over the first ten frames P(k) = k - 3k^2/80 source
     // frames, then 6.25 + (k - 10)/4, then 11.25 + d/4 + 3d^2/80, then
     // 17.5 + (k - 40). Each output frame shows the floor; nothing else

@@ -4,6 +4,7 @@
 #include "ClipSpeed.h"
 #include "ColorEffects.h"
 #include "Multicam.h"
+#include "UiGlyphAtlas.h"
 #include "UiTheme.h"
 
 #include <cstdint>
@@ -203,9 +204,11 @@ int ClipBadgeGlyphCount(const std::string& label) {
     return glyphs;
 }
 
+// TEXTE-UI-2026-12 TU3 -- the label measured by the atlas that draws it, in
+// its monospaced bold face at the caption size.
 double ClipBadgeWidth(const std::string& label) {
-    return ClipBadgeGlyphCount(label) *
-               ui::theme::kTimelineClipBadgeGlyphAdvance +
+    return ui::glyph_atlas::LabelWidth(label, MetalFontFace::Mono, true,
+                                       ui::theme::kFontSizeCaption) +
            2.0 * ui::theme::kTimelineClipBadgePadding;
 }
 

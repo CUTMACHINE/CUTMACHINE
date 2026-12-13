@@ -27,7 +27,7 @@ struct StoredProjectObserver {
 };
 void SetStoredProjectObserver(StoredProjectObserver observer);
 
-// PERF5 -- docs/roadmap/PERF-2026-09.md. How many package commits this
+// PERF5 -- how many package commits this
 // process has attempted, whatever the project: every write of a package goes
 // through CommitStoredProjectAndLogs, which counts itself once it has tried,
 // successful or not. A caller that keeps a parsed package (the MCP session's
@@ -49,7 +49,7 @@ struct StoredProjectArchiveReport {
     uint64_t pending = 0;
     std::string error_name;
     std::string message;
-    // DEC44 -- docs/roadmap/DONNEES-2026-10.md. The daily copy of the
+    // DEC44 -- the daily copy of the
     // archive (ProjectArchive.h): what its folder holds and, after a
     // delivery, what this call copied. {"configured":false} without a folder;
     // null unless the caller asked (describeBackup). A copy that fails is
@@ -77,7 +77,7 @@ bool ImportStoredProjectsToArchive(const std::string& database,
                                    std::string& errorName,
                                    std::string& message);
 
-// DB4 -- docs/roadmap/DONNEES-2026-10.md. A capture of the archive made a
+// DB4 -- a capture of the archive made a
 // package again: the state of the project at that save, with no undo
 // history (journals are not archived) and no derived caches (they are
 // recomputed on demand).

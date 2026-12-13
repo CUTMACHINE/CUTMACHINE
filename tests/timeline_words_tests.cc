@@ -1,4 +1,4 @@
-// AGENT-2026-09 A24 -- docs/roadmap/AGENT-2026-09.md. The words of a montage
+// AGENT-2026-09 A24 -- the words of a montage
 // projected from the rushes' alignments onto its audio clips: which words a
 // clip covers and where they play, a word cut in two at an in or an out, the
 // air at both ends, the voice no word covers, and the text of the whole.

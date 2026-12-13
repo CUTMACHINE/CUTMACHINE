@@ -1,4 +1,4 @@
-// CH1, CH3 -- docs/roadmap/CHARTE-2026-11.md. A charter written back by
+// CH1, CH3 -- a charter written back by
 // the engine: its canonical text (DumpMotionKit), its edits by bounded
 // paths (EditMotionKit), and its versions and file in the personal base
 // (rule R, the write order, StaleKit, KitFileDiverged, the restore). Each

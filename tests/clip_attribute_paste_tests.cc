@@ -1,4 +1,4 @@
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Some of one clip's
+// IE8, issue #384 -- some of one clip's
 // attributes pasted onto others (ClipAttributePaste.h): one step undone to
 // the byte, the sound attributes on the linked sound, the keys at the same
 // distance from the head or stretched to the target, what a clip cannot

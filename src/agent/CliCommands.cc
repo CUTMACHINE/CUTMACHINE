@@ -263,7 +263,7 @@ const std::vector<CliCommand>& CliCommands() {
         // (Procedures.h), as get_procedure answers them.
         {"--procedure", "[<name> [<file>]]",
          "the editing procedures it carries", CliSection::kAgents},
-        // RM3 -- docs/roadmap/REGLES-2026-10.md. The forge of the learned
+        // RM3 -- the forge of the learned
         // carton boundary (CaptionBreakModel.h), as train_caption_breaks.
         {"--train-caption-breaks",
          "<corpus>... [--evaluate <corpus>]... [--install] [--folds <n>] "
@@ -282,12 +282,12 @@ const std::vector<CliCommand>& CliCommands() {
          "retry pending SQL captures without editing", CliSection::kAgents},
         {"--import-project-archive", "<database> <project>...",
          "import up to 100 existing projects into SQLite", CliSection::kAgents},
-        // DB4 -- docs/roadmap/DONNEES-2026-10.md.
+        // DB4 -- an archived capture written back as a project.
         {"--restore-project-archive",
          "<database> <snapshot-id> <destination> [--keep-project-id]",
          "write one archived capture as a new project package",
          CliSection::kAgents},
-        // DEC44 -- docs/roadmap/DONNEES-2026-10.md.
+        // DEC44 -- the archive copied on demand.
         {"--backup-project-archive", "",
          "copy the local SQL archive into CUTMACHINE_ARCHIVE_BACKUP_DIR now",
          CliSection::kAgents},
@@ -501,7 +501,7 @@ const std::vector<CliCommand>& CliCommands() {
         {"--list-multicam-groups", "<project> [--timeline <id>]",
          "the groups of the timeline and their angles", CliSection::kMulticam},
 
-        // AX-2026-09 AX6 -- docs/roadmap/AX-2026-09.md (FontCatalog.h).
+        // AX-2026-09 AX6 -- the font families (FontCatalog.h).
         {"--list-fonts", "[--query <text>] [--font-dir <directory>]...",
          "the font families motion can name, and those a caption would "
          "export in another font",
@@ -535,7 +535,7 @@ const std::vector<CliCommand>& CliCommands() {
          "[--name <name>] [--boil <node-id>]... [--props '<json>'] "
          "[--font-dir <directory>]...",
          "a composition described for After Effects", CliSection::kMotion},
-        // MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md.
+        // MB7 -- an After Effects composition brought back.
         {"--import-after-comp",
          "<reading.json> <composition.json> "
          "[--font <After PostScript name>=<PostScript name>]... "
@@ -543,7 +543,7 @@ const std::vector<CliCommand>& CliCommands() {
          "an After Effects composition read by the bridge (read_comp) as a "
          "composition of the format, with what is not translated",
          CliSection::kMotion},
-        // MM3 -- docs/roadmap/MOTION-MARQUE-2026-10.md.
+        // MM3 -- every frame of a composition against the safe area.
         {"--check-motion-safe-area",
          "<composition.json|project> [--composition <id>] "
          "[--variant <name>] [--format <name>] [--props '<json>'] "
@@ -618,7 +618,7 @@ const std::vector<CliCommand>& CliCommands() {
          "send one request to the local After Effects bridge",
          CliSection::kConnectors},
 
-        // PRD21 -- docs/roadmap/PRODUIT-2026-10b.md (SetupCheck.h).
+        // PRD21 -- what this machine lacks (SetupCheck.h).
         {"--check-setup", "", "what this machine lacks, item by item, as JSON",
          CliSection::kMachine},
         {"--check-ffmpeg", "", "which FFmpeg runs, and what it lacks",
@@ -769,7 +769,30 @@ std::string CliOptionRefusal(const CliCommand& command,
     return "these arguments do not fit " + name;
 }
 
-std::string CliHelpText() {
+namespace {
+
+// H9 -- what this executable cannot do, said before the commands it
+// would refuse. Empty for the macOS executable.
+std::string LimitsNote(const CliHelpLimits& limits) {
+    std::string note;
+    if (!limits.reads_media) {
+        note +=
+            "This executable ingests and transcribes nothing: FFmpeg's "
+            "libraries and whisper.cpp are not linked (the slim engine). It "
+            "edits a project prepared elsewhere; --tools lists the tools "
+            "--mcp-serve serves.\n";
+    }
+    if (!limits.motion_commands) {
+        note +=
+            "This executable has no motion renderer: the Motion commands "
+            "are refused (UnsupportedOperation).\n";
+    }
+    return note;
+}
+
+}  // namespace
+
+std::string CliHelpText(const CliHelpLimits& limits) {
     const std::string program(kProgram);
     std::string text;
     text += "usage: " + program + " [<project>]            open the editor\n";
@@ -785,11 +808,20 @@ std::string CliHelpText() {
         "Every command answers one JSON object on stdout "
         "({\"ok\":true,...} or {\"ok\":false,\"error\":...}).\n";
     text += std::string("Arguments and examples: ") + kReadmeSection + ".\n";
+    const std::string note = LimitsNote(limits);
+    if (!note.empty()) {
+        text += "\n" + note;
+    }
     const CliSection* section = nullptr;
     for (const CliCommand& command : CliCommands()) {
         if (section == nullptr || *section != command.section) {
             section = &command.section;
-            text += std::string("\n") + SectionTitle(command.section) + ":\n";
+            text += std::string("\n") + SectionTitle(command.section);
+            if (command.section == CliSection::kMotion &&
+                !limits.motion_commands) {
+                text += " (refused by this executable)";
+            }
+            text += ":\n";
         }
         std::string line = std::string("  ") + command.name;
         if (command.arguments[0] != '\0') {
@@ -807,17 +839,22 @@ std::string CliHelpText() {
     return text;
 }
 
-std::string CliCommandHelpText(const CliCommand& command) {
+std::string CliCommandHelpText(const CliCommand& command,
+                               const CliHelpLimits& limits) {
     std::string text = CliUsageLine(command) + '\n';
     if (command.summary[0] != '\0') {
         text += std::string(command.summary) + '\n';
+    }
+    if (command.section == CliSection::kMotion && !limits.motion_commands) {
+        text += LimitsNote(CliHelpLimits{false, true});
     }
     return text + "Examples: " + kReadmeSection + ".\n";
 }
 
 CliPreflight PreflightCommandLine(
     const std::vector<std::string>& arguments,
-    const std::function<bool(const std::string&)>& exists) {
+    const std::function<bool(const std::string&)>& exists,
+    const CliHelpLimits& limits) {
     CliPreflight preflight;
     const auto refuse = [&preflight](std::string detail) {
         preflight.action = CliPreflight::Action::kRefuse;
@@ -864,7 +901,7 @@ CliPreflight PreflightCommandLine(
     const std::vector<std::string> rest(arguments.begin() + 1, arguments.end());
     if (std::string(command->name) == kHelpName) {
         if (rest.empty()) {
-            return print(CliHelpText());
+            return print(CliHelpText(limits));
         }
         if (rest.size() > 1) {
             return refuse("unexpected " + std::string(kHelpName) +
@@ -876,10 +913,10 @@ CliPreflight PreflightCommandLine(
         if (asked == nullptr) {
             return refuse(UnknownCliCommandDetail(rest.front()));
         }
-        return print(CliCommandHelpText(*asked));
+        return print(CliCommandHelpText(*asked, limits));
     }
     if (std::any_of(rest.begin(), rest.end(), AsksForHelp)) {
-        return print(CliCommandHelpText(*command));
+        return print(CliCommandHelpText(*command, limits));
     }
     const size_t required = CliRequiredArguments(*command).size();
     if (rest.size() < required ||

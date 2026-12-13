@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md (DEC63). Where the Charte panel
+// CH5 (DEC63) -- where the Charte panel
 // opens: the policy the panel wires, on the Agent window's rules
 // (agent_window_tests.cc), held here without AppKit.
 

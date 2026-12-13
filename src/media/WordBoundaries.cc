@@ -377,7 +377,7 @@ bool ResolveWordBoundaries(const Transcript& transcript,
             }
         }
 
-        // MS2 -- docs/roadmap/MESURE-2026-11.md. A word a forced aligner
+        // MS2 -- a word a forced aligner
         // placed is never narrower than the aligner has it -- the envelope
         // does not hear a weak consonant, the aligner does -- and is not
         // entered from inside the previous word. The exit needs no bound of

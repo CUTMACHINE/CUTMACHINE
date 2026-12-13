@@ -842,7 +842,11 @@ private:
                     continue;
                 }
                 const MotionTextLine& line = layout.lines[0];
-                const double x = line.x + line.clusters.back().x;
+                // TX3 -- where its glyph is drawn, which under letter
+                // spacing is half a spacing into its box, and after a
+                // kerned pair half the pair before it (TX2).
+                const double x = line.x + line.clusters.back().x +
+                                 line.clusters.back().glyph_offset;
                 if (std::fabs(x - wanted) <= 1e-6) {
                     content = candidate;
                     placed = true;

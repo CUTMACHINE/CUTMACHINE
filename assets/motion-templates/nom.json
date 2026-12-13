@@ -10,7 +10,7 @@
       "texte": { "type": "color", "default": "#FFFFFF" },
       "fond_fonction": { "type": "color", "default": "#000000" },
       "texte_fonction": { "type": "color", "default": "#FFFFFF" },
-      "police": { "type": "text", "default": "Helvetica Neue" },
+      "police": { "type": "text", "default": "Inter" },
       "corps": { "type": "number", "min": 16, "max": 200, "default": 64 },
       "corps_fonction": { "type": "number", "min": 12, "max": 160, "default": 44 },
       "marge": { "type": "number", "unit": "%", "min": 0, "max": 40, "default": 8 },

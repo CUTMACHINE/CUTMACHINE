@@ -1,4 +1,4 @@
-// LG1 -- docs/roadmap/LEGENDES-2026-10.md. Where a carton goes: the rule the
+// LG1 -- where a carton goes: the rule the
 // export, Record and the measuring tools share (CaptionLayout.h), pinned
 // without Core Text. The font is described by its measures only, so every
 // number below can be worked out by hand.

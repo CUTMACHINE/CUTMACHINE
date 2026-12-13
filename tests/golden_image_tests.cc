@@ -1,4 +1,4 @@
-// FC9 -- docs/roadmap/FILMCRAFT-2026-10.md. The comparison of images itself
+// FC9 -- the comparison of images itself
 // (tests/golden_image.h): PNG read back as written at both depths, the
 // three measures on differences whose answer is known, the files a failure
 // leaves, and CUTMACHINE_BLESS.

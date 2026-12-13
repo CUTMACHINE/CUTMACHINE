@@ -2,8 +2,8 @@
 """DEC15 (GR15) -- writes bodies.txt, the grade bodies resolve_grade_tests reads.
 
 Each body is shaped like a ListMgt::LmVersion.Body of a Resolve project
-database, as measured on 20 and 24 October 2026 (docs/roadmap/
-GRADE-RESOLVE-2026-10.md, GR15): one byte 0x81 then a zstd frame, or 0x80 then
+database, as measured on 20 and 24 October 2026 (GR15): one byte 0x81 then a
+zstd frame, or 0x80 then
 the bytes, then protobuf. The bodies are written here, field by field; no byte
 comes from a client's project, and the values are round numbers.
 

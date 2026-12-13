@@ -1,6 +1,6 @@
 #pragma once
 
-// ACP8 -- docs/roadmap/ACP-2026-09.md. The panel's readable message row,
+// ACP8 -- the panel's readable message row,
 // shared with its AppKit checks and capture preview. Layout uses frames;
 // the original transcript remains the session's and the log's, unchanged.
 

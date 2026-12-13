@@ -400,7 +400,7 @@ int Run() {
         close(done[1]);
     }
 
-    // DEC44 -- docs/roadmap/DONNEES-2026-10.md. With a folder set, a save
+    // DEC44 -- with a folder set, a save
     // makes the day's copy of the archive, once a day; a folder that cannot
     // take it is said in the status and never makes the delivery
     // incomplete.
@@ -459,7 +459,7 @@ int Run() {
         setenv("CUTMACHINE_ARCHIVE_BACKUP_DIR", "off", 1);
     }
 
-    // DB4 -- docs/roadmap/DONNEES-2026-10.md. A capture written back as a
+    // DB4 -- a capture written back as a
     // package: the state of that save, whatever the package became since.
     {
         const std::string restoreDatabase = (root / "restore.sqlite").string();

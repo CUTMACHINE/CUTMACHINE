@@ -1,4 +1,4 @@
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The journal of what an
+// PRD25 (D3) -- the journal of what an
 // agent relayed to the window did (AgentJournal.h): which calls enter it,
 // the French line each one becomes, how an intervention folds, the bound,
 // and the clips the timeline marks.
@@ -587,7 +587,7 @@ int main() {
                       title);
         }
         Check(acting > 100, std::to_string(acting) + " tools that act");
-        // CH4 -- docs/roadmap/CHARTE-2026-11.md. A charter written by the
+        // CH4 -- a charter written by the
         // agent reads as such in the journal.
         Check(AgentToolTitle("save_motion_kit") == "enregistrer une charte" &&
                   AgentToolTitle("edit_motion_kit") == "modifier une charte" &&

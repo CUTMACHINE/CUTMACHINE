@@ -1,6 +1,6 @@
 #pragma once
 
-// GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md. What a shot looks like, as a
+// GF5 -- what a shot looks like, as a
 // vector two shots can be compared by.
 //
 // The author, 27 November 2026, on the bench's films monté en un coup: "il faut

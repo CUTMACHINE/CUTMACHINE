@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The editor's
+// STRUCTURE-2026-11 ST4 -- the editor's
 // life: the application's and the window's delegate, the launch that builds
 // the window and loads the project under its lock, the files opened from
 // the Finder, full screen, the window drawn off screen, and the end, which
@@ -21,7 +21,7 @@
 - (void)windowWillClose:(NSNotification*)notification;
 - (void)windowDidResize:(NSNotification*)notification;
 - (NSBitmapImageRep*)drawEditorWindowOffscreen:(std::string&)error;
-// CH6 -- docs/roadmap/CHARTE-2026-11.md. The Charte panel, from the menu or
+// CH6 -- the Charte panel, from the menu or
 // its key; drawn without the screen for capture_editor_window's "charter"
 // region.
 - (void)toggleCharterPanel:(id)sender;

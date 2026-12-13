@@ -1,4 +1,4 @@
-// IA3 -- docs/roadmap/IA-2026-09.md. Blocks of speech, the revision of the
+// IA3 -- blocks of speech, the revision of the
 // view a selection is read from, and the context a selection reports. No
 // disk, no model: spans are given as the transcript view would build them.
 //

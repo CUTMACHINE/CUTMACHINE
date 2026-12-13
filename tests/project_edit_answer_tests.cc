@@ -1,4 +1,4 @@
-// AX1, ITW7 -- docs/roadmap/AX-2026-09.md. What a project edit answers and
+// AX1, ITW7 -- what a project edit answers and
 // which timeline a window relaying an agent shows after it
 // (ProjectEditAnswer.h). On 2 December 2026 the window answered a clone made
 // without `activate` with the id of the timeline it was cloned beside: the

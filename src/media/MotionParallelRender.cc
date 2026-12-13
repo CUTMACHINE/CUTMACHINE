@@ -13,8 +13,8 @@ bool RenderMotionFramesToFiles(
     const MotionFrameRenderer render = CurrentMotionFrameRenderer();
     if (render == nullptr) {
         error = std::string(
-                    "this process has no motion renderer (Core Text and "
-                    "Core Graphics) to render motion with: ") +
+                    "this process has no motion renderer to render "
+                    "motion with: ") +
                 kMotionRendererHolder;
         return false;
     }
@@ -29,7 +29,7 @@ bool RenderMotionFramesToFiles(
     std::atomic<size_t> next{0};
     std::atomic_bool failed{false};
     std::mutex errorMutex;
-    // PERF11 -- docs/roadmap/PERF-2026-09.md. The workers share one decoder
+    // PERF11 -- the workers share one decoder
     // per video file. Left to themselves they ask it for their pictures in
     // any order, and each one that asks for a picture behind the decoder
     // makes it seek and decode again from the key frame: on 4K rushes the

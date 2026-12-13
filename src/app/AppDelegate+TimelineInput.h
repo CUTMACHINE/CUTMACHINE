@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The timeline
+// STRUCTURE-2026-11 ST4 -- the timeline
 // under the hand (TimelineEventTarget): the mouse, the scroll and the
 // pinch, the keys, the drops of media and effects, the context menu, and
 // the tool and its cursor. TimelineView.h says what a point hits; these

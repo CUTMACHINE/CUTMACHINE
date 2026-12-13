@@ -36,7 +36,7 @@
 // (AnalysisBusy) rather than raced, as are create_project and open_project
 // (TasksRunning), which would move the lock the task works under.
 //
-// RT3 -- docs/roadmap/RETOURS-2026-12.md. One at a time, not first come
+// RT3 -- one at a time, not first come
 // first served: a picture analysis (analyze_shot_quality, the isolated
 // frames, measure_cuts, person mattes) starts once no other task is queued,
 // and between two of its media it runs, on its own worker, the speech tasks
@@ -73,6 +73,7 @@
 #include "MediaTaskManager.h"
 #include "Ulid.h"
 
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
@@ -148,7 +149,7 @@ public:
         MediaTaskKind, const std::string&, MediaTaskManager::Work)>;
     void SetMediaWorkDecorator(WorkDecorator decorator);
 
-    // DEC10 -- docs/roadmap/AX-2026-09.md (AX7). The tasks this session
+    // DEC10 (AX7) -- the tasks this session
     // starts (`async: true`: exports, analyses) run on `shared` instead of
     // the session's own manager, each named `labelPrefix` + the tool. The
     // app's endpoint gives it the editor's manager: an agent relayed to the
@@ -164,6 +165,8 @@ public:
     static constexpr size_t kRetainedFinishedTasks =
         MediaTaskManager::kRetainedFinishedTasks;
     static constexpr int kCancelWaitMilliseconds = 10000;
+    // #423 -- how often a get_task wait reads its client's cancellation.
+    static constexpr std::chrono::milliseconds kCancelledWaitInterval{50};
     static constexpr int64_t kMaximumWaitSeconds = kMcpTaskMaximumWaitSeconds;
 
     // PRD17 -- how many project revisions the session remembers the

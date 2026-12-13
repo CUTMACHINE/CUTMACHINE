@@ -1,21 +1,22 @@
 #pragma once
 
-// AX-2026-09 AX6 -- docs/roadmap/AX-2026-09.md. The font families a motion
+// AX-2026-09 AX6 -- the font families a motion
 // text or a caption can name, as the engine finds them. Agents listed
 // ~/Library/Fonts to choose one, and that folder says neither what the
 // engine finds nor what it does not.
 //
-// Motion is laid out and drawn by Core Text: the families installed on this
-// Mac, plus the directories a call registers, and a family it lacks is
-// refused (FontMissing). Captions were drawn into the file by FFmpeg's
-// drawtext, which asked fontconfig -- blind to Adobe Fonts -- and took
-// another family without a word. Since LG3 (docs/roadmap/LEGENDES-2026-10.md)
-// they are drawn by Core Text too, resolving a family as motion does; a
-// family it lacks is drawn in Helvetica Neue and said. So the listing names
-// the families Core Text has, and among them the rare ones a caption would
-// still not be drawn in (a family without a face the caption takes).
+// Motion is laid out and drawn by the engine's measurer: the families it
+// carries and those installed, plus the directories a call registers, and a
+// family it lacks is refused (FontMissing). Captions were drawn into the
+// file by FFmpeg's drawtext, which asked fontconfig -- blind to Adobe Fonts
+// -- and took another family without a word. Since LG3 they are drawn by the
+// motion measurer too, resolving a family as motion does; a family it lacks
+// is drawn in the fallback (Inter since TEXTE-2026-12 TX7, DEC74) and said.
+// So the listing names the families the engine has, and among them the rare
+// ones a caption would still not be drawn in (a family without a face the
+// caption takes).
 //
-// Core Text sits behind a seam the executable installs, as the motion
+// The measurer sits behind a seam the executable installs, as the motion
 // renderer does (MotionFrameRenderer.h); the rest is plain C++.
 
 #include "Json.h"
@@ -43,11 +44,11 @@ struct CaptionFontFinder {
 CaptionFontFinder ReadCaptionFontFinder();
 
 struct FontCatalog {
-    // The families Core Text knows, sorted without case, its hidden system
+    // The families the engine knows, sorted without case, the hidden system
     // families (".SF NS"...) left out, narrowed by the query.
     std::vector<std::string> families;
     // Those of `families` a caption is not drawn in: a caption in one of
-    // them exports in Helvetica Neue (a family of italic faces only).
+    // them exports in the fallback, Inter (a family of italic faces only).
     std::vector<std::string> not_in_captions;
     CaptionFontFinder captions;
 };
@@ -63,21 +64,22 @@ mcp_json::Value FontCatalogJson(const FontCatalog& catalog);
 struct Document;
 
 // The families the cartons of `document`'s visible caption tracks ask for
-// (CaptionFontName: "system" is Helvetica Neue), each once, in the order
+// (CaptionFontName: "system" is Inter), each once, in the order
 // they first appear.
 std::vector<std::string> CaptionFontFamilies(const Document& document);
 
 // What check_caption_legibility says of those families: the ones the
-// caption renderer does not have, whose cartons were drawn in Helvetica
-// Neue; or, unchecked, why that could not be told.
+// caption renderer does not have, whose cartons were drawn in Inter; or,
+// unchecked, why that could not be told.
 mcp_json::Value CaptionFontsJson(const std::vector<std::string>& families,
                                  const CaptionFontFinder& finder);
 
 // Decided by the author on 8 October 2026 (ROADMAP.md, « À trancher »): a
 // caption whose family is missing is exported all the same, in another family,
 // and the export says so -- in its answer, and in a warning the window shows
-// before it starts. Since LG3 the other family is always Helvetica Neue
-// (kCaptionFallbackFamily), where fontconfig used to pick one.
+// before it starts. Since LG3 the other family is always the fallback
+// (kCaptionFallbackFamily: Helvetica Neue, Inter since TX7), where
+// fontconfig used to pick one.
 struct CaptionFontSubstitution {
     std::string family;
     // The family the cartons are drawn in instead.

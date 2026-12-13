@@ -4,7 +4,7 @@
 
 #include "ColorManagement.h"
 
-// BH3 -- docs/roadmap/BLANC-HLG-2026-10.md. What an HLG delivery does to the
+// BH3 -- what an HLG delivery does to the
 // picture. Through the ACES 1.1 HDR view, 18 % grey left at 30 % of the HLG
 // signal (about 15 nits on a 1000-nit screen); DaVinci Resolve Studio 21.1
 // puts it at 37 %, as BT.2408 does (38 %), so a film delivered from here came

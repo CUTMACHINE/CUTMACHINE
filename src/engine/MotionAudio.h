@@ -1,9 +1,9 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM2 -- docs/roadmap/REMOTION-PARITY-2026-09.md,
-// docs/MOTION_FORMAT.md. The sound of a composition: every video that is not
-// muted and every audio node, each at the time its sequences, repeats and
-// instances give it, mixed at 48 kHz stereo by the engine itself.
+// REMOTION-PARITY-2026-09 REM2 -- docs/MOTION_FORMAT.md. The sound of a
+// composition: every video that is not muted and every audio node, each at
+// the time its sequences, repeats and instances give it, mixed at 48 kHz
+// stereo by the engine itself.
 //
 // The mix is a pure function of the composition, its props and the media,
 // computed sample by sample in exact time: a node's sound starts on the

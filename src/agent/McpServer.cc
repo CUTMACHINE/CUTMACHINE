@@ -66,7 +66,7 @@ const char* kServerInstructionsHead =
     "`get_procedure` gives the procedure for editing an interview, motion "
     "design, a reel or an ad.\n\n";
 
-// AX6 -- docs/roadmap/AX-2026-09.md. A client that loads tools on demand
+// AX6 -- a client that loads tools on demand
 // finds them by name; the names used to come from a skill only, and an agent
 // without it had 163 to guess among. Every name below is checked against the
 // catalog by tests/mcp_tools_tests.cc.

@@ -41,7 +41,7 @@ namespace ui::media_panel {
 // file comment on why F2.3 does not need CMPanelHostView's dock-level tab
 // chrome. A local NSView-based tab strip (CMTabStripView, UiComponents.h)
 // switches between them; nothing here is ever serialized.
-// EF1 -- docs/roadmap/EFFETS-2026-10.md. Effects: the library dragged onto
+// EF1 -- Effects: the library dragged onto
 // the timeline (EffectsLibrary.h), beside the media it is laid on.
 enum class Tab { Media, Audio, Captions, Effects };
 
@@ -214,7 +214,7 @@ inline std::string DescribeCaptionStyle(const CaptionStyle& style) {
                               position + " · " + style.color;
     if (style.font_weight != 400)
         description += " · graisse " + std::to_string(style.font_weight);
-    // PA4 -- docs/roadmap/PARITE-2026-11.md.
+    // PA4 -- the words animated one by one.
     if (style.word_animation == kCaptionWordAnimationHighlight)
         description += " · mot dit en " + style.highlight_color;
     else if (style.word_animation == kCaptionWordAnimationReveal)
@@ -359,7 +359,7 @@ inline std::optional<BatchOperation> RestyleCartons(
     return batch;
 }
 
-// D7 -- docs/roadmap/DIALOGUE-2026-10.md. The words of a carton, corrected
+// D7 -- the words of a carton, corrected
 // in the window. The engine already had the edit (SetClipCaptionOperation,
 // set_clip_caption); what is decided here is what the window may send it.
 //
@@ -547,7 +547,7 @@ struct CaptionStyleLook {
 inline constexpr int32_t kCaptionTabMinimumFontSize = 8;
 inline constexpr int32_t kCaptionTabMaximumFontSize = 400;
 
-// GL2 -- docs/roadmap/GLISSER-2026-11.md. The four pixel numbers of a
+// GL2 -- the four pixel numbers of a
 // caption style the Inspector shows a field for, dragged across
 // (NumberScrub.h): by whole pixels, the grid a typed value takes, inside the
 // bounds the field's stepper and the engine give (the size the tab's, the
@@ -793,7 +793,7 @@ inline CaptionStyle WithCaptionBackground(CaptionStyle style, bool on) {
     return style;
 }
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. The colour inputs the media menu
+// G3 -- the colour inputs the media menu
 // offers, in the names set_media_color_input takes: the gamut/transfer pairs
 // the pinned OpenColorIO config reads, the project's own first. Matrix and
 // range stay "auto" -- the file's own tags -- as ingest declares them; a
@@ -815,7 +815,7 @@ inline const std::vector<ColorInputChoice>& ColorInputChoices() {
         {"Rec.709 / Rec.2020", {"rec2020", "rec709", "auto", "auto"}},
         {"Linéaire Rec.709", {"rec709", "linear", "auto", "auto"}},
         {"Linéaire Rec.2020", {"rec2020", "linear", "auto", "auto"}},
-        // DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md. A logo or a
+        // DEC31, BH2 -- a logo or a
         // still, placed as authored.
         {"Graphisme (logo, image)", {"", "", "auto", "auto", true}},
     };
@@ -933,7 +933,7 @@ inline MediaTaskLine DescribeMediaTask(const MediaTaskSnapshot* task) {
     return line;
 }
 
-// DEC42 -- docs/roadmap/QA-AGENTIQUE-2026-09.md (case 123). The Inspector
+// DEC42 (case 123) -- the Inspector
 // said nothing of a dip through a colour: a clip opening on black showed
 // no sign of it, and its colour was read only in the document. A dip is
 // not posed with the mouse (decided on 23 October 2026, add_transition and
@@ -951,7 +951,7 @@ inline std::string DipColorPhrase(const std::string& color) {
     return "par " + color;
 }
 
-// IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. The row said « Fondu » and
+// IE7 -- the row said « Fondu » and
 // named the dips alone: a dissolve on the clip's head, which the Effets tab
 // lays in one drop, read « — ». Every transition touching the clip now, by
 // what it really is and where it sits on the clip, head first: a dissolve

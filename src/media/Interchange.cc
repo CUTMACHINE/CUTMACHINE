@@ -1,4 +1,4 @@
-// PA1 -- docs/roadmap/PARITE-2026-11.md. See Interchange.h for what each
+// PA1 -- see Interchange.h for what each
 // format carries, what is counted and what was never verified.
 
 #include "Interchange.h"
@@ -709,7 +709,7 @@ bool BuildInterchangeTimeline(const Document& document,
                 built.media.push_back(std::move(item));
             }
             if (video) {
-                // IE7 -- docs/roadmap/INSPECTEUR-2026-11.md. A stage at its
+                // IE7 -- a stage at its
                 // neutral grades nothing, and nothing of it stays behind.
                 if (ClipGradeChangesPicture(document, clip))
                     built.losses.push_back({"grade", clip.id});

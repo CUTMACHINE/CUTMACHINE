@@ -220,7 +220,7 @@ Entry FfmpegEntry(const setup::Item& item, const WindowFacts& facts) {
     return entry;
 }
 
-// DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. One setting, the engine's:
+// DEC23 -- one setting, the engine's:
 // the window's menus read it as the tools do, and its menu writes it. The
 // entry used to say which of two models served which reader.
 Entry WhisperEntry(const setup::Item& item, const WindowFacts& facts) {
@@ -337,7 +337,7 @@ Entry AgentKeyEntry(const setup::Item& item, const WindowFacts& facts) {
     return entry;
 }
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. The folder comes from the
+// DEC44 -- the folder comes from the
 // report's structured `found`, the sentences are the window's.
 Entry ArchiveBackupEntry(const setup::Item& item, const WindowFacts& facts) {
     Entry entry = BaseEntry(item);

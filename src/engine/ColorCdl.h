@@ -1,5 +1,5 @@
 #pragma once
-// G4 -- docs/roadmap/GRADE-2026-09.md. The ASC Color Decision List: the
+// G4 -- the ASC Color Decision List: the
 // format primary corrections travel in between applications -- a slope, an
 // offset and a power per channel, then one saturation, ten numbers applied as
 //
@@ -147,7 +147,7 @@ ResolveCdlMap ResolveSetCdlMap(const ColorCdl& cdl, int node);
 bool ParseResolveCdlMap(const ResolveCdlMap& map, ColorCdl& cdl,
                         std::string& error);
 
-// GR12, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. DaVinci Resolve
+// GR12, DEC30 -- DaVinci Resolve
 // weighs a CDL's saturation with 0.21 R + 0.70 G + 0.09 B in a DaVinci YRGB
 // project -- unmanaged, colour-managed, on a Rec.709 or a DaVinci Wide Gamut
 // timeline alike (measured in Resolve Studio 21.1, 10 October 2026) -- and

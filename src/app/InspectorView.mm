@@ -54,7 +54,7 @@ constexpr CGFloat kCaptionFieldHeight = 66.0;
 // the clip's stack is not in the order the panel adds stages in.
 constexpr CGFloat kOrderNoteHeight = 28.0;
 
-// IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. One slot per effect a clip can
+// IE3 -- one slot per effect a clip can
 // carry (CarriedEffects.h, ClipEffectKind).
 constexpr size_t kEffectKinds =
     static_cast<size_t>(ui::effects::ClipEffectKind::PersonMatte) + 1;
@@ -261,7 +261,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     // never a direct mutation -- see the file comment in InspectorView.h.
     std::vector<ClipEffect> _effects;
     EffectParamValue _opacity;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. The clip's blur, in sequence
+    // EF3 -- the clip's blur, in sequence
     // pixels, as of the last reload or commit.
     EffectParamValue _blur;
 
@@ -271,7 +271,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     NSScrollView* _scrollView;
     CMInspectorBodyView* _body;
 
-    // D7 -- docs/roadmap/DIALOGUE-2026-10.md. Shown for a carton only, at
+    // D7 -- shown for a carton only, at
     // the top: its words are what one comes to this panel for.
     NSTextField* _captionHeader;
     NSTextField* _captionField;
@@ -384,7 +384,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     NSPopUpButton* _framingModePopup;
     NSMutableArray<CMControlRowView*>* _framingRows;
     NSMutableArray<CMFramingSlider*>* _framingSliders;
-    // R2c -- docs/roadmap/REEL-2026-09.md. The keyed rows, the opacity then
+    // R2c -- the keyed rows, the opacity then
     // the three framing sliders, in KeyedControl's order (InspectorKeys.h):
     // a diamond on each, and arrows while the parameter has keys. What a
     // diamond reads: the clip the last reload kept, its cadence and the
@@ -408,7 +408,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     NSTextField* _blurValueLabel;
     NSTimer* _blurDebounceTimer;
 
-    // IE3 -- docs/roadmap/INSPECTEUR-2026-11.md. Each effect's section,
+    // IE3 -- each effect's section,
     // by ClipEffectKind: its header (title and ×), its rows and the gap
     // after it. What the clip carries (CarriedEffects.h), and what is shown:
     // what it carries, every grading tool on the Couleur page, and a
@@ -459,7 +459,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
     // pending, NSNull otherwise (NSMutableArray cannot hold nil).
     NSMutableArray* _gradeDebounceTimers;
 
-    // GR4, GR5 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. The wheels and
+    // GR4, GR5 -- the wheels and
     // the curve editor, each at the head of its section. The sliders of
     // those two sections -- one per knob, the bars of the application the
     // timelines go to -- stay, folded away until asked for.
@@ -887,7 +887,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
         [_opacityRow.controlContainer addSubview:_opacitySlider];
         _opacityValueLabel = _opacityRow.valueLabel;
         [_body addSubview:_opacityRow];
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. The Gaussian blur, in
+        // EF3 -- the Gaussian blur, in
         // sequence pixels (InspectorGradeControls.h, QuantizeClipBlur).
         _blurRow = [[CMControlRowView alloc] initWithFrame:NSZeroRect
                                                  labelText:@"Flou"];
@@ -2745,7 +2745,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
 
 #pragma mark - D7 carton text
 
-// D7 -- docs/roadmap/DIALOGUE-2026-10.md. The section shows for a carton
+// D7 -- the section shows for a carton
 // and takes no room otherwise.
 - (void)cmShowCaptionSection:(BOOL)show {
     if (show == _isCarton) return;
@@ -2942,7 +2942,7 @@ NSString* CMFormatGradeValue(const ui::inspector::GradeControlSpec& spec,
             didCommitClipOpacity:SetClipOpacityOperation{_clipId, _opacity}];
 }
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A blur committed as the opacity is:
+// EF3 -- a blur committed as the opacity is:
 // once the hand rests, one operation, one undo.
 - (void)cmBlurSliderChanged:(NSSlider*)sender {
     const float value = sender.floatValue;

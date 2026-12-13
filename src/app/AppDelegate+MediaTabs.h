@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The media
+// STRUCTURE-2026-11 ST4 -- the media
 // panel's « Audio » and « Légendes » (captions) tabs (F2.3): the tab switch,
 // the audio list and its search, and the caption styles' list, controls and
 // buttons. Moved out of main.mm unchanged.

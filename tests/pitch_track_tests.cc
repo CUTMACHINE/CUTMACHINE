@@ -1,4 +1,4 @@
-// RT5 -- docs/roadmap/RETOURS-2026-12.md. The pitch of a voice (YIN,
+// RT5 -- the pitch of a voice (YIN,
 // PitchTrack.h) and the end of a sentence (SentenceEnd.h), on synthetic
 // signals: harmonic voices of a man and of a woman from 80 to 400 Hz, held,
 // falling and rising, a noise that has no pitch, and the verdict the pitch

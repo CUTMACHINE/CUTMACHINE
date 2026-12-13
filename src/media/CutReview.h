@@ -1,6 +1,6 @@
 #pragma once
 
-// RC1 -- docs/roadmap/RACCORDS-2026-10.md. The engine watches and listens
+// RC1 -- the engine watches and listens
 // to every junction of a montage, for an agent that can do neither.
 //
 // WHY THIS FILE EXISTS. An agent perceives a montage by stills (read_frame,
@@ -38,7 +38,7 @@
 // the measures and the alerts. Rendering goes through a function the caller
 // gives (a backend's InspectCut, or RenderCutInspection directly).
 //
-// RT1, RT5, RT6 -- docs/roadmap/RETOURS-2026-12.md. Thirty notes on the
+// RT1, RT5, RT6 -- thirty notes on the
 // first cuts of a series of interviews found what the review did not see:
 // a cutaway laid over the interview between two gaps had no junction (its
 // entry and its exit are cuts the picture shows), the film's first and last
@@ -80,7 +80,7 @@ inline constexpr int32_t kCutReviewAmbiencePercentile = 10;
 inline constexpr int32_t kCutReviewVoicePercentile = 90;
 inline constexpr int64_t kCutReviewEdgeMilliseconds = 30;
 inline constexpr int64_t kCutReviewMinimumSideMilliseconds = 300;
-// MS5 -- docs/roadmap/MESURE-2026-11.md. The sample step at the cut: the
+// MS5 -- the sample step at the cut: the
 // largest step between two consecutive samples within this many samples of
 // the cut, against the median step over this many milliseconds on the
 // busier side of the cut. AGENT-2026-09 A46 measured it on an export
@@ -359,7 +359,7 @@ struct CutReviewListenItem {
 inline constexpr int32_t kCutReviewMaxListen = 12;
 // RT1, RT6 -- a speech edge this close to its word, in frames of the rush,
 // is set to the frame: the aligner's own bounds err by about as much
-// (docs/roadmap/MESURE-2026-11.md MS2), and an agent cannot hear which side
+// (MS2), and an agent cannot hear which side
 // of it the voice starts.
 inline constexpr int64_t kCutReviewCloseWordFrames = 2;
 

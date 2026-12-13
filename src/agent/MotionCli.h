@@ -79,8 +79,10 @@ int MotionCommand(const std::string& name,
                   const std::vector<std::string>& arguments,
                   std::string& output);
 
-// MOTION-2026-09 M3 -- installs this library's renderer for the surfaces of
-// the model that render a frame (MotionFrameRenderer.h): the MCP tool
+// MOTION-2026-09 M3 -- installs the renderer for the surfaces of the model
+// that render a frame (MotionFrameRenderer.h): the MCP tool
 // render_motion_frame, over MCP, from the CLI's --call-tool and from the
-// app's agent. Called once by the executable at startup.
+// app's agent; and the captions' (CaptionRender.h). Called once by each
+// executable at startup. TX7 -- the same renderer on the Mac and under
+// Linux (MotionRender.h).
 void InstallMotionFrameRenderer();

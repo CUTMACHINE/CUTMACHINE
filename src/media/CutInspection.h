@@ -1,6 +1,6 @@
 #pragma once
 
-// IA4 -- docs/roadmap/IA-2026-09.md. Inspecting the montage as it is
+// IA4 -- inspecting the montage as it is
 // delivered, around one cut.
 //
 // The sheets decode one rush per cell and apply the format and the global

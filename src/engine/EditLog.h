@@ -12,7 +12,7 @@
 struct Entry {
     Operation op;
     Operation inverse;
-    // MOTIF1 -- docs/roadmap/MOTIF-2026-10.md. Why the entry was made, over
+    // MOTIF1 -- why the entry was made, over
     // the members each motif covers (EditMotif.h); empty when nobody said.
     // Trace, not state: undo and redo carry it with the entry, and nothing
     // in the document depends on it.
@@ -164,7 +164,7 @@ TimelineHistory SummarizeHistory(const Ulid& timelineId, const EditLog& log,
 // describe's `history`, as JSON, the same on every surface.
 std::string TimelineHistoryJson(const TimelineHistory& history);
 
-// PA9 -- docs/roadmap/PARITE-2026-11.md. What a timeline became since a
+// PA9 -- what a timeline became since a
 // state someone holds. An agent keeps a model of the timeline and patches
 // it with each edit's delta; between two of its turns the person edits in
 // the window, and the agent's model is then wrong without a word. Every
@@ -213,7 +213,7 @@ std::string TimelineChangesJson(const TimelineChanges& changes);
 struct ProjectEntry {
     ProjectOperation op;
     ProjectOperation inverse;
-    // MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. Why the project was edited:
+    // MOTIF6 -- why the project was edited:
     // a timeline created, cloned, declined or chosen (EditMotif.h). A
     // project entry is one member -- a B10 batch is recorded as one change
     // -- so at most one motif, spelled as a timeline entry's are; empty when

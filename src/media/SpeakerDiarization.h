@@ -1,6 +1,6 @@
 #pragma once
 
-// PA3 -- docs/roadmap/PARITE-2026-11.md. Who speaks when, in one rush.
+// PA3 -- who speaks when, in one rush.
 //
 // Nothing in the engine could tell two voices apart: an interview with its
 // interviewer, two people on two cameras, a street interview where four

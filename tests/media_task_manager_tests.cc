@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 int main() {
@@ -290,7 +291,110 @@ int main() {
               "stops the wait");
     }
 
-    // RT3 -- docs/roadmap/RETOURS-2026-12.md. A queued picture analysis
+    // #423 -- a watched waiter (an MCP call its client can cancel): the
+    // watch's flag cancels the task waited on, and each progress the work
+    // reports reaches the watch as well as the task bar.
+    {
+        MediaTaskManager editorTasks(1);
+        std::atomic_bool clientGaveUp{false};
+        std::mutex toldMutex;
+        std::vector<std::pair<double, std::string>> told;
+        MediaTaskWatch watch;
+        watch.cancel = &clientGaveUp;
+        watch.progress = [&](double progress, const std::string& detail) {
+            std::lock_guard<std::mutex> lock(toldMutex);
+            told.emplace_back(progress, detail);
+        };
+        std::atomic_bool reported{false};
+        std::atomic<double> barProgress{0.0};
+        std::thread client([&] {
+            while (!reported.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            for (const MediaTaskSnapshot& task : editorTasks.Snapshot()) {
+                if (task.label == "watched") barProgress.store(task.progress);
+            }
+            clientGaveUp.store(true);
+        });
+        MediaTaskSnapshot stopped;
+        std::atomic_bool workerWatched{true};
+        std::chrono::steady_clock::duration took{};
+        {
+            ScopedMediaTaskWatch scope(watch);
+            check(CurrentMediaTaskWatch() != nullptr,
+                  "the scope watches the thread");
+            const auto start = std::chrono::steady_clock::now();
+            stopped = RunMediaTaskAndWait(
+                editorTasks, MediaTaskKind::Export, "watched",
+                [&](MediaTaskContext& context, std::string&) {
+                    workerWatched.store(CurrentMediaTaskWatch() != nullptr);
+                    context.SetProgress(0.25, "frames 25/100");
+                    reported.store(true);
+                    while (!context.Cancelled()) {
+                        std::this_thread::sleep_for(
+                            std::chrono::milliseconds(1));
+                    }
+                    return false;
+                });
+            took = std::chrono::steady_clock::now() - start;
+        }
+        client.join();
+        check(!workerWatched.load(),
+              "the worker running the work is not watched");
+        check(CurrentMediaTaskWatch() == nullptr,
+              "the watch ends with its scope");
+        check(
+            stopped.state == MediaTaskState::Cancelled && stopped.error.empty(),
+            "the watch's flag cancels the task, as the task bar would, "
+            "not as a wait that timed out");
+        check(took < std::chrono::seconds(2),
+              "the watched waiter is released at once");
+        {
+            std::lock_guard<std::mutex> lock(toldMutex);
+            check(told.size() == 1 && told.front().first == 0.25 &&
+                      told.front().second == "frames 25/100",
+                  "the work's progress reaches the watch");
+        }
+        check(barProgress.load() == 0.25, "and still reaches the task bar");
+
+        // Unwatched, nothing changes: no runner is made up.
+        check(!WatchedMediaTaskRunner({}),
+              "an unwatched caller with no runner runs its work in place");
+        const MediaTaskRunner given = [](MediaTaskKind kind, std::string label,
+                                         MediaTaskManager::Work) {
+            MediaTaskSnapshot snapshot;
+            snapshot.kind = kind;
+            snapshot.label = std::move(label);
+            return snapshot;
+        };
+        {
+            ScopedMediaTaskWatch scope(watch);
+            check(
+                WatchedMediaTaskRunner(given)(MediaTaskKind::Probe, "given", {})
+                        .label == "given",
+                "a runner handed in is kept, watched or not");
+            clientGaveUp.store(false);
+            const MediaTaskRunner own = WatchedMediaTaskRunner({});
+            check(static_cast<bool>(own),
+                  "a watched caller with no runner gets one of its own");
+            std::thread::id ranOn;
+            const MediaTaskSnapshot ran =
+                own(MediaTaskKind::Check, "own",
+                    [&](MediaTaskContext& context, std::string&) {
+                        ranOn = std::this_thread::get_id();
+                        context.SetProgress(0.5, "half");
+                        return true;
+                    });
+            check(ran.state == MediaTaskState::Succeeded &&
+                      ranOn != std::this_thread::get_id(),
+                  "its work runs on a worker, waited on");
+            std::lock_guard<std::mutex> lock(toldMutex);
+            check(told.size() == 2 && told.back().first == 0.5,
+                  "and the watch follows it");
+        }
+    }
+
+    // RT3 -- a queued picture analysis
     // starts after every queued task of another kind; the others keep the
     // order they came in.
     {

@@ -1,4 +1,4 @@
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. A drag on the Charte panel's
+// CH5 -- a drag on the Charte panel's
 // preview, as edits of the charter in the format shown only (DEC62): the
 // anchors found in the frames the shipped pieces evaluate to, the steps,
 // the bounds, the snapping to the safe zone and the centre lines, the

@@ -1,9 +1,9 @@
-// M5 -- docs/roadmap/MOTION-2026-09.md. The templates shipped with the
+// M5 -- the templates shipped with the
 // binary, the placement an agent asks for by anchor, and the safe-area check
 // of an evaluated frame. Portable: no AppKit, no FFmpeg; text is measured by
 // a fake whose widths are known, so every bound below is exact.
 //
-// MB1 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. And the motion
+// MB1 -- and the motion
 // library: the piece file, the directory read beside the shipped catalog,
 // and the way a composition of a project goes back to the shelf.
 
@@ -342,7 +342,7 @@ void CheckHighlighterPiece() {
     props.Set("nombre", Value::MakeInt(2));
     FakeMeasurer measurer;
     const int64_t frames[] = {8, 20, 32};
-    const double painted[] = {0.0, 248.0, 496.0};
+    const double painted[] = {0.0, 238.0, 476.0};
     for (size_t i = 0; i < 3; ++i) {
         MotionFrame frame;
         if (!EvaluateMotionFrame(composition, props, frames[i], measurer, frame,
@@ -354,7 +354,7 @@ void CheckHighlighterPiece() {
         Check(
             text.highlights.size() == 1 &&
                 std::abs(text.highlights.front().painted - painted[i]) < 1e-3 &&
-                std::abs(text.highlights.front().box.width - 496.0) < 1e-3,
+                std::abs(text.highlights.front().box.width - 476.0) < 1e-3,
             "the shelf's band advances over words and their space");
     }
     props.Set("premier", Value::MakeInt(3));
@@ -365,7 +365,7 @@ void CheckHighlighterPiece() {
               changed.root.children.front().highlights.size() == 1 &&
               std::abs(
                   changed.root.children.front().highlights.front().box.width -
-                  304.0) < 1e-3,
+                  292.0) < 1e-3,
           "changing the chosen words recomputes the band's bounds");
 }
 
@@ -1030,7 +1030,7 @@ void CheckSocialZone() {
               SerializeMotionSafeAreaReport(bySocial));
 }
 
-// DEC11 -- docs/roadmap/MOTION-WEB-2026-10.md. A search of the shelf: every
+// DEC11 -- a search of the shelf: every
 // word, anywhere in what a piece says of itself, without case or accents.
 void CheckShelfSearch() {
     MotionTemplateInfo piece;
@@ -1078,7 +1078,7 @@ void CheckShelfSearch() {
           "the shipped shelf answers 'name on screen' with nom alone");
 }
 
-// DEC34 -- docs/roadmap/MOTION-2026-09.md. The zone a clip is checked in
+// DEC34 -- the zone a clip is checked in
 // when nobody names one: social_vertical on a 9:16 timeline at any size,
 // the default zone on every other, 4:5 and the near-vertical sizes no
 // aspect rounds into 9:16 among them.
@@ -1110,7 +1110,7 @@ void CheckTimelineZone() {
     }
 }
 
-// MM3 -- docs/roadmap/MOTION-MARQUE-2026-10.md. A composition checked alone
+// MM3 -- a composition checked alone
 // is often read from a file: its nodes have neither id nor ULID, and are
 // told apart by their path. A line the text breaks itself is no split
 // word. And what crosses the edge only while it moves is a passage, which
@@ -1517,7 +1517,7 @@ void CheckLibrary() {
     fs::remove_all(directory);
 }
 
-// MB4 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. A charter as data:
+// MB4 -- a charter as data:
 // the kit file and its refusals, the kits read beside the pieces, and one
 // shipped piece taking two charters in every format without its JSON being
 // written by hand.
@@ -1600,9 +1600,9 @@ void CheckKits() {
 
     // One piece, two charters, every format.
     const MotionTemplateInfo* carton = Find(shipped, "carton");
-    Check(carton != nullptr &&
-              DefaultOf(carton->definition, "police") == "Helvetica Neue",
-          "the shipped card names its font in a prop, Helvetica Neue");
+    Check(
+        carton != nullptr && DefaultOf(carton->definition, "police") == "Inter",
+        "the shipped card names its font in a prop, Inter");
     if (carton == nullptr || kits.size() != 2) {
         fs::remove_all(library);
         return;
@@ -1634,7 +1634,7 @@ void CheckKits() {
               pink.Dump() != blue.Dump(),
           "the same card with the other kit is another charter: " + error);
     Check(carton->definition.Find("props") != nullptr &&
-              DefaultOf(carton->definition, "police") == "Helvetica Neue",
+              DefaultOf(carton->definition, "police") == "Inter",
           "the shelf's piece is left as it was");
 
     // A format that sets a shared prop takes the kit's value; a variant's
@@ -1668,7 +1668,7 @@ void CheckKits() {
     fs::remove_all(library);
 }
 
-// DEC6 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The kit grown into a
+// DEC6 -- the kit grown into a
 // brand's charter: its fields, what it allows, the caption style it gives
 // at each size, and every refusal by name.
 void CheckBrandKits() {
@@ -1789,7 +1789,7 @@ void CheckBrandKits() {
     }
 }
 
-// MB10 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. The library in the
+// MB10 -- the library in the
 // user's personal base: the inbox imported once per content, a changed file
 // as the next version, a save that keeps the versions before it, rows that
 // never change, and a base that cannot be used falling back to the inbox.
@@ -1922,7 +1922,7 @@ void CheckLibraryBase() {
 
 }  // namespace
 
-// M5b -- docs/roadmap/MOTION-2026-09.md. The shipped piece `name`, in the
+// M5b -- the shipped piece `name`, in the
 // format of `width` x `height`, at `frame`, with `propsJson` over its
 // defaults, as the check reads it.
 bool EvaluateShipped(const std::string& name, int32_t width, int32_t height,
@@ -2509,7 +2509,7 @@ void CheckCharterPieces() {
           "the pieces it does not withdraw are dressed as before: " + error);
 }
 
-// DEC62/CH2 -- docs/roadmap/CHARTE-2026-11.md. A value for one format of a
+// DEC62/CH2 -- a value for one format of a
 // piece: read for its shape, applied to that format alone over the value
 // for every format, refused by name when the piece has no such format, no
 // such prop or does not take the value, and counted in what the charter

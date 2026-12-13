@@ -230,7 +230,7 @@ void SignalHandler(int signalNumber) {
         fatal = fatal || fatalSignal == signalNumber;
     }
     WriteCrashLine(fatal ? "crash signal=" : "stop signal=", signalNumber);
-    // FI9 -- docs/roadmap/FIABILITE-2026-10.md. A stopped engine stops what
+    // FI9 -- a stopped engine stops what
     // it started: its children lead their own process groups, which the
     // terminal's Ctrl-C does not reach.
     if (!fatal) {

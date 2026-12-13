@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The settings
+// STRUCTURE-2026-11 ST4 -- the settings
 // a person reaches from the window: the AI engine, the Whisper model and
 // the hesitations' weights, the setup diagnostic, the sequence and its
 // colour management. SetupCheck.h and SetupNotice.h decide what is said.
@@ -13,7 +13,7 @@
     [self.chatPanelView showConfigurationWindow];
 }
 
-// DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. The model chosen here is
+// DEC23 -- the model chosen here is
 // the engine's setting, written in the settings file: the agents and the
 // command line use it too. The status line says so, or why it is used for
 // this transcription only (WhisperModelSetting.h).
@@ -69,7 +69,7 @@
         [defaults removeObjectForKey:kWhisperModelPathDefaultsKey];
 }
 
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. The report read again
+// PRD21 (window) -- the report read again
 // (the window keeps none), off the main thread. `completion` runs on the
 // main run loop, scheduled there rather than on the main queue, in the modes
 // of the editor and of a modal session: it must land while the welcome
@@ -126,7 +126,7 @@
 }
 
 // The dialog, built and not shown: the window test reads it the same way.
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The window's form panel in
+// PRD26 -- the window's form panel in
 // place of an alert, resizable: the text takes the room. Its colours are the
 // theme's now, the panel's appearance dark to match (FormPanel.h).
 - (CMFormPanel*)setupDiagnosticPanel:(const SetupNoticeResult&)result {
@@ -223,7 +223,7 @@
     return YES;
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. On the window's form panel.
+// PRD26 -- on the window's form panel.
 // The operation is applied before the panel closes: refused, the panel
 // stays open with the engine's reason, where a second alert -- titled
 // « Export impossible » -- used to say it once the form was gone.
@@ -461,7 +461,7 @@
         settings.output_transfer = value(outputTransfer);
         return settings;
     };
-    // PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. On the window's form panel;
+    // PRD26 -- on the window's form panel;
     // the HLG rule is checked before it closes, where a second alert,
     // « Configuration incompatible », said it once the form was gone.
     CMFormPanel* panel = [[CMFormPanel alloc]

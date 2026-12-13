@@ -1,6 +1,6 @@
 #pragma once
 
-// FC6 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC6 -- adapted from FilmCraft
 // crates/audio-dsp/src/ducking.rs (MIT OR Apache-2.0, commit 09aaf9b). The
 // ducking a music should follow under a voice, proposed and not applied:
 // where a voice track speaks, and the gain curve a music under it would

@@ -1,6 +1,6 @@
 #pragma once
 
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. How an edit
+// STRUCTURE-2026-11 ST4 -- how an edit
 // made in the window reaches the project on disk: applied, staged,
 // committed on a background queue, reported, and the window refreshed
 // after it (ProjectStorage.h). Moved out of main.mm unchanged.

@@ -1,7 +1,9 @@
-// LG1 -- docs/roadmap/LEGENDES-2026-10.md. A carton as Core Text draws it:
+// LG1 -- a carton as the engine draws it:
 // the letters, their outline, their shadow and their box land where
-// CaptionLayout.h says, in the colours the style writes, and a family Core
-// Text lacks is drawn in the fallback and said to be.
+// CaptionLayout.h says, in the colours the style writes, and a family the
+// engine does not find is drawn in the fallback and said to be. TX7 -- drawn
+// without Core Text since, on the Mac as under Linux, with the fonts the
+// engine carries.
 //
 // The letters are located by the renderer's own mask (glyphs only), so the
 // checks hold whatever the font's design: a pixel well inside a letter is
@@ -155,7 +157,7 @@ MotionLine DrawMotionLine(const std::string& text, const std::string& family,
         R"(, "color": "#ffffff"}}]}})";
     MotionLine line;
     MotionComposition composition;
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionFrame frame;
     MotionRaster raster;
     MotionError error;
@@ -207,9 +209,10 @@ int main() {
     if (!mask.drawn || !styled.drawn) return 1;
 
     Check(styled.image.cartons.size() == 1 &&
-              styled.image.cartons[0].family == "Helvetica Neue" &&
+              styled.image.cartons[0].family == "Inter" &&
               !styled.image.cartons[0].substituted,
-          "the system style draws in Helvetica Neue, not a substitute");
+          "the system style draws in Inter, the engine's own face, not a "
+          "substitute (DEC74)");
 
     const std::vector<int> outside = Distances(mask.image);
     const std::vector<int> inside = Depths(mask.image);
@@ -343,16 +346,17 @@ int main() {
               "half opacity: alpha " + std::to_string(alpha));
     }
 
-    // A family Core Text lacks is drawn in the fallback, and said.
+    // A family the engine does not find is drawn in the fallback, Inter,
+    // and said.
     {
         CaptionStyle missing;
         missing.font_family = "Famille Absente LG1";
         const Picture picture = DrawOne(drawing, {{"Texte", missing, {1, 1}}});
         Check(picture.drawn && picture.image.cartons[0].substituted &&
-                  picture.image.cartons[0].family == "Helvetica Neue",
-              "missing family falls back to Helvetica Neue");
+                  picture.image.cartons[0].family == "Inter",
+              "missing family falls back to Inter");
         Check(!renderer->has_family("Famille Absente LG1") &&
-                  renderer->has_family("Helvetica Neue"),
+                  renderer->has_family("Inter"),
               "has_family");
     }
     // A family Adobe Fonts activates, when this Mac has one: drawn in it,
@@ -427,20 +431,20 @@ int main() {
                   std::to_string(black.advance) + ", ink " +
                   std::to_string(boldInk) + " vs " + std::to_string(black.ink));
     }
-    // The same in a family of static faces: Helvetica Neue's medium face is
-    // its own file, taken at 500 as CSS would take it.
+    // The same in a family of static faces: Inter's medium face, which the
+    // engine carries, is its own file, taken at 500 as CSS would take it.
     {
         CaptionStyle medium;
-        medium.font_family = "Helvetica Neue";
+        medium.font_family = "Inter";
         medium.font_weight = 500;
         const Picture picture = DrawOne(drawing, {{"Texte", medium, {1, 1}}});
         CaptionStyle plain;
-        plain.font_family = "Helvetica Neue";
+        plain.font_family = "Inter";
         const Picture regular = DrawOne(drawing, {{"Texte", plain, {1, 1}}});
         Check(picture.drawn && !picture.image.cartons[0].substituted &&
-                  picture.image.cartons[0].face == "HelveticaNeue-Medium" &&
-                  regular.image.cartons[0].face == "HelveticaNeue",
-              "Helvetica Neue at 500 is its medium face: " +
+                  picture.image.cartons[0].face == "Inter-Medium" &&
+                  regular.image.cartons[0].face == "Inter-Regular",
+              "Inter at 500 is its medium face: " +
                   picture.image.cartons[0].face + ", at 400 " +
                   regular.image.cartons[0].face);
     }
@@ -485,7 +489,7 @@ int main() {
               "two cartons, each placed by its style");
     }
 
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. A carton whose words are
+    // PA4 -- a carton whose words are
     // animated: the word being said in its own colour, or the words drawn
     // one after the other, the line standing where it stands full.
     {

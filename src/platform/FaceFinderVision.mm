@@ -1,4 +1,4 @@
-// AGENT-2026-09 A20 -- docs/roadmap/AGENT-2026-09.md. Vision's face
+// AGENT-2026-09 A20 -- Vision's face
 // rectangles as the engine's face finder (FaceFinder.h). Runs on the Mac,
 // without any remote service; the picture handed in is the small
 // display-referred frame measure_color measures, which is enough for a

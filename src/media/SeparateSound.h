@@ -1,6 +1,6 @@
 #pragma once
 
-// SYNCHRO-2026-10 SY2 -- docs/roadmap/SYNCHRO-2026-10.md. A recorder's sound
+// SYNCHRO-2026-10 SY2 -- a recorder's sound
 // laid under the picture it was taken with, linked, in one undo.
 //
 // The offset comes from SY1 (MeasureAudioOffset): where the recorder's first
@@ -46,7 +46,7 @@ bool BuildSeparateSoundSync(const Document& document,
                             SeparateSoundPlacement& placement, EditError& error,
                             std::string& message);
 
-// SYNCHRO-2026-10 SY2, the window -- docs/roadmap/SYNCHRO-2026-10.md. The
+// SYNCHRO-2026-10 SY2, the window -- the
 // gesture Resolve has for two clips already on the timeline: select the
 // picture and the recorder's sound, then Auto Align Clips, Based on
 // Waveform (DaVinci Resolve 21.1 manual, chapter 45, pages 955-956), and

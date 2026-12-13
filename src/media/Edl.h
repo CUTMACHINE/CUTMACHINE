@@ -1,6 +1,6 @@
 #pragma once
 
-// FC7 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC7 -- adapted from FilmCraft
 // crates/interchange/src/edl.rs (MIT OR Apache-2.0, commit 09aaf9b): the
 // CMX 3600 edit decision list, written for a timeline and its markers, and
 // read back for its markers only.
@@ -163,7 +163,7 @@ struct EdlMarkerColor {
 const std::vector<EdlMarkerColor>& EdlLocMarkerColors();
 const std::vector<EdlMarkerColor>& EdlResolveMarkerColors();
 
-// PA16 -- docs/roadmap/PARITE-2026-11.md. Resolve's word for a document
+// PA16 -- Resolve's word for a document
 // colour `#rrggbb`: the exact one of the table above, or the nearest
 // (`exact` false), by the rule the "resolve" style writes with. Fails on a
 // colour that is not `#rrggbb`.

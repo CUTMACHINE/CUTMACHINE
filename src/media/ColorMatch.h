@@ -1,5 +1,5 @@
 #pragma once
-// G2 -- docs/roadmap/GRADE-2026-09.md. Matching a shot to a reference shot,
+// G2 -- matching a shot to a reference shot,
 // the way a colourist matches a scene to its hero shot: exposure, then
 // balance, then saturation, and nothing else. Resolve's own shot match is
 // described by colourists as a starting point that holds on primaries and

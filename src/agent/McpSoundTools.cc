@@ -1,4 +1,4 @@
-// DECOUPAGE-2026-10 DC2 -- docs/roadmap/DECOUPAGE-2026-10.md. The MCP tools of
+// DECOUPAGE-2026-10 DC2 -- the MCP tools of
 // sound: offsets, ducking and sync, written sound, beats, tempo, music
 // structure and the timeline's audio. Moved out of McpTools.cc as they were;
 // what they share with the other files of the catalog is in McpToolsInternal.h.
@@ -9,7 +9,7 @@ using namespace mcp_tools;
 
 namespace {
 
-// SYNCHRO-2026-10 SY1 -- docs/roadmap/SYNCHRO-2026-10.md. Read only: how
+// SYNCHRO-2026-10 SY1 -- read only: how
 // far one rush's sound sits from another's (AudioOffset.h). A refusal keeps
 // the measure's own name (NoOverlap, WeakCorrelation, AmbiguousPeak,
 // ClockDrift), never a guessed value.
@@ -46,7 +46,7 @@ bool DispatchMeasureAudioOffset(McpBackend& backend, const IdResolver& resolver,
                                       resultJson, errorName, message);
 }
 
-// FC6 -- docs/roadmap/FILMCRAFT-2026-10.md. Read only: where one rush's
+// FC6 -- read only: where one rush's
 // voice speaks and the gain curve a music under it would follow
 // (AudioDspDucking.h). Nothing is written: the clip gain cannot be animated
 // yet (REEL-2026-09 R2), so the curve is a proposal for whoever mixes.
@@ -98,7 +98,7 @@ bool DispatchProposeDucking(McpBackend& backend, const IdResolver& resolver,
                                   errorName, message);
 }
 
-// SYNCHRO-2026-10 SY2 -- docs/roadmap/SYNCHRO-2026-10.md. A recorder's sound
+// SYNCHRO-2026-10 SY2 -- a recorder's sound
 // laid under a picture clip, linked, in one undo (SeparateSound.h). The
 // offset is measured as measure_audio_offset measures it, between the
 // picture's own rush and the recorder, unless the caller hands it over from
@@ -258,7 +258,7 @@ bool DispatchSyncAudio(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// SN7 -- docs/roadmap/SON-2026-10.md. A ditty rendered on the cuts of the
+// SN7 -- a ditty rendered on the cuts of the
 // timeline as it is now, by cutmachine-sound-host (SoundRender.h): the
 // report `cm-sound render` prints, and a stem ready for place_sound_stem.
 bool DispatchRenderSound(McpBackend& backend, const IdResolver& resolver,
@@ -354,7 +354,7 @@ bool DispatchRenderSound(McpBackend& backend, const IdResolver& resolver,
     return RenderSound(document, request, resultJson, errorName, message);
 }
 
-// SN4 -- docs/roadmap/SON-2026-10.md. A stem cutmachine-sound rendered,
+// SN4 -- a stem cutmachine-sound rendered,
 // already in the library, laid where its BWF timecode says (SoundStem.h):
 // the file is read here, through the library's path, so that the agent
 // names a media and never a time.
@@ -594,7 +594,7 @@ bool DispatchListAudioBeats(McpBackend& backend, const IdResolver& resolver,
     return true;
 }
 
-// R7 -- docs/roadmap/REEL-2026-09.md. The tempo grid is a read: it refits a
+// R7 -- the tempo grid is a read: it refits a
 // period and a phase onto the onsets analyze_audio_beats already cached, and
 // never decodes audio, never detects an onset and never edits a project. The
 // engine does not guess where a bar starts either -- the author declares the
@@ -1298,7 +1298,7 @@ void RegisterSoundTools(const McpToolAdder& add) {
             .Build("list_audio_beats arguments"),
         DispatchListAudioBeats);
 
-    // R7 -- docs/roadmap/REEL-2026-09.md. Reads beside list_audio_beats:
+    // R7 -- reads beside list_audio_beats:
     // same cache, no new analysis, no operation.
     add("list_tempo_grid",
         "Fit an editorial beat grid onto the onsets analyze_audio_beats "

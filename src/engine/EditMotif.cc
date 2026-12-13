@@ -9,7 +9,7 @@
 #include <utility>
 #include <variant>
 
-// MOTIF1, MOTIF4 -- docs/roadmap/MOTIF-2026-10.md. The names of the
+// MOTIF1, MOTIF4 -- the names of the
 // vocabulary and the journal codec live in OperationFormat.cc, beside the
 // tables that describe them; this file holds what is not a spelling.
 

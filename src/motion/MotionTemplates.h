@@ -2,7 +2,7 @@
 
 #include "MotionKit.h"
 
-// M5 -- docs/roadmap/MOTION-2026-09.md. Templates for the editing agent: a
+// M5 -- templates for the editing agent: a
 // name on screen, a card and a logo, as compositions of the common format --
 // data, not tools coded apart. They live under assets/motion-templates and
 // are embedded in the binary (MotionTemplatesData.cc, generated), so every
@@ -22,7 +22,7 @@
 // them in at export, styled (ITW4), and a second way to draw a subtitle
 // would be a second answer to where its words fall.
 //
-// MB1 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. Three embedded
+// MB1 -- three embedded
 // templates cannot grow: adding one meant editing the build. A template is
 // now a *piece*, a file that carries what it is for and what must still
 // hold once it is adapted around its composition, and the catalog reads
@@ -75,7 +75,7 @@ struct MotionLibraryIssue {
     std::string message;
 };
 
-// DEC11 -- docs/roadmap/MOTION-WEB-2026-10.md. Whether `piece` answers a
+// DEC11 -- whether `piece` answers a
 // search of the shelf: every word of `query` appears in its name,
 // description, use, avoid, invariants or origin, as a substring, ignoring
 // case and French accents (FoldShotText, the rule search_shots follows:
@@ -97,7 +97,7 @@ bool ParseMotionPiece(const std::string& name, const std::string& json,
 // diff to show one change per line. ParseMotionPiece reads it back.
 std::string DumpMotionPiece(const MotionTemplateInfo& piece);
 
-// CH1 -- docs/roadmap/CHARTE-2026-11.md. The indented form DumpMotionPiece
+// CH1 -- the indented form DumpMotionPiece
 // writes, for any tree, without its final newline: keys in the tree's
 // order, number literals as they are, a short array of scalars on its
 // line. A charter is written in it too (DumpMotionKit, MotionKitEdit.h),
@@ -155,7 +155,7 @@ bool WriteMotionPiece(const std::string& directory,
 // `withdrawn`: a name that is not a piece's, an empty reason, or a piece
 // both withdrawn and given values in `pieces`.
 //
-// DEC62/CH2 -- docs/roadmap/CHARTE-2026-11.md. `pieces.<p>.formats.<f>
+// DEC62/CH2 -- `pieces.<p>.formats.<f>
 // .<prop>`: a value for one format of the piece only, `<f>` being the
 // piece's own name for that format ("9x16" in the shipped pieces; never
 // assumed). `formats` is then the one key of `pieces.<p>` whose value is an
@@ -219,7 +219,7 @@ struct MotionKitApplication {
 // half-applied. Refused too, with the charter's reason, when the charter
 // withdraws the piece.
 //
-// DEC62/CH2 -- docs/roadmap/CHARTE-2026-11.md. The merge, in order: the
+// DEC62/CH2 -- the merge, in order: the
 // shared roles; then the piece's values of `pieces[piece]` that apply to
 // every format (they become the props' defaults and overwrite the value of
 // every format that sets them, as above); then `pieces[piece].formats`,

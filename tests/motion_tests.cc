@@ -316,7 +316,7 @@ void TestFlexboxCases() {
               Describe(Child(frame.root, {3})));
 }
 
-// R5 -- docs/roadmap/REEL-2026-09.md. The flash, as the two cut-down
+// R5 -- the flash, as the two cut-down
 // versions of the film actually made it and as R5 decided to leave it: a
 // flat colour on a track for four frames, at a falling opacity. This is
 // here to be run, not to be believed: it is the whole of the effect a
@@ -1513,7 +1513,7 @@ void TestTextRanges() {
           "a range cannot change layout");
 }
 
-// MB3 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. A highlighter stroke
+// MB3 -- a highlighter stroke
 // under a range of words in the middle of a text of several lines: one band
 // per line, the spaces between the words included, from the boxes layout
 // gave them, filled in reading order up to its progress. The fake measurer
@@ -2548,7 +2548,7 @@ void TestStandardExceptionsSurviveYoga() {
 
 }  // namespace
 
-// MB11 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. An animated value
+// MB11 -- an animated value
 // bound to a prop: the default's value when nothing is set, the instance's
 // otherwise, through a map when there is one; and the refusals, by name.
 void TestBoundAnimationValues() {

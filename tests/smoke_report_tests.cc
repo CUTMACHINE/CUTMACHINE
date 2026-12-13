@@ -1,4 +1,4 @@
-// PRD28 -- docs/roadmap/PRODUIT-2026-10b.md. How the window test reports a
+// PRD28 -- how the window test reports a
 // check it could not play (SmokeReport.h): what each need asks of the
 // screen, the run's last line, and the exit status CTest reads -- 1 for a
 // real failure, 77 (Skipped) when checks could not be played, 0 when

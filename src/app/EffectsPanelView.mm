@@ -85,7 +85,7 @@ std::vector<EffectRow> BuildRows() {
     scroll.backgroundColor = CMSurfacePanelColor();
     [self addSubview:scroll];
 
-    // IE1 -- docs/roadmap/INSPECTEUR-2026-11.md. The screen pass of 25
+    // IE1 -- the screen pass of 25
     // November 2026 read « sur un raccord » above the blur, which goes on a
     // shot: a transition goes on a cut, an effect on a shot or the
     // Inspector.

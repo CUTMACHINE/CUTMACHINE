@@ -1,4 +1,4 @@
-// PA7 -- docs/roadmap/PARITE-2026-11.md. The movement between the frames of
+// PA7 -- the movement between the frames of
 // a clip, read from its rush. Separate from Stabilization.cc because this
 // half decodes; the rule itself never does.
 //

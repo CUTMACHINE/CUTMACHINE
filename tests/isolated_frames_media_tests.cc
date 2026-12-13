@@ -22,7 +22,7 @@
 
 #include "TestSupport.h"
 
-// R8 -- docs/roadmap/REEL-2026-09.md. The decode half. Everything about
+// R8 -- the decode half. Everything about
 // which frames are isolated is settled in isolated_frames_tests.cc on
 // synthetic series; this file proves the pass actually feeds them the frames
 // it says it does -- that a flash at frame 120 of the file is reported at

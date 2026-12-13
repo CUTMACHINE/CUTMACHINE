@@ -325,7 +325,7 @@ int Run() {
           "rollback restores project and removes partial receipt and SQL "
           "context");
 
-    // FI16 -- docs/roadmap/FIABILITE-2026-10.md. A receipt outlives its
+    // FI16 -- a receipt outlives its
     // timeline: once the timeline is removed, with its journal, the step is
     // still read -- found, no longer matching -- and its file is untouched.
     {

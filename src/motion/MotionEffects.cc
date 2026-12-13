@@ -8,7 +8,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-// MA7 -- docs/roadmap/MOTION-AFTER-2026-09.md. A noise coordinate is any
+// MA7 -- a noise coordinate is any
 // finite number: a phase is written so, and an animation that extends past
 // its keys carries it anywhere. Past 2^53 a double has no fraction left,
 // past 2^63 its whole part has no int64 and the cast is undefined: it is

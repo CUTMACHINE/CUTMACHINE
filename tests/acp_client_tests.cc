@@ -1,4 +1,4 @@
-// ACP1 and ACP2 -- docs/roadmap/ACP-2026-09.md. The Agent panel's client of
+// ACP1 and ACP2 -- the Agent panel's client of
 // an external coding agent, against a scripted agent: what CUTMACHINE sends
 // at the start of a session (protocol version, no files or terminal, the
 // engine's MCP server), how a turn becomes the panel's transcript, which
@@ -709,7 +709,7 @@ int main() {
               "and gives it the preamble again");
     });
 
-    // FI7, lines already read -- docs/roadmap/FIABILITE-2026-10.md. The
+    // FI7, lines already read -- the
     // transport closed itself (a broken pipe, an undeliverable cancel) but
     // still hands over the answer it had received.
     Test(
@@ -956,7 +956,7 @@ int main() {
               "no command, no agent");
     });
 
-    // FI7 -- docs/roadmap/FIABILITE-2026-10.md. The agent deliberately
+    // FI7 -- the agent deliberately
     // stops reading. Its finite sleep also bounds a failed regression.
     Test("a saturated agent pipe cannot block sending or closing", [] {
         acp::AcpProcessOptions options;
@@ -1062,7 +1062,7 @@ int main() {
                   "delivery cleared the deadline; the session stays reusable");
         });
 
-    // FI7, lines already read -- docs/roadmap/FIABILITE-2026-10.md. Once
+    // FI7, lines already read -- once
     // the session is closed, the complete lines the agent had already sent
     // are still the turn's: its final answer arrived just before the close.
     // Each agent stops reading and sleeps, which bounds a failed regression.

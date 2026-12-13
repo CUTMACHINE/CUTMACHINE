@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). What an agent did, as the
+// PRD25 (D3) -- what an agent did, as the
 // editor reads it in the Agent panel.
 //
 // An agent outside the window -- a Claude Code session relayed to the app

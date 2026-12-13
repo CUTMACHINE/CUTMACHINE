@@ -13,6 +13,7 @@
 
 #include "EditLog.h"
 #include "TimelineView.h"
+#include "UiGlyphAtlas.h"
 #include "UiTheme.h"
 
 #include <algorithm>
@@ -86,10 +87,6 @@ struct Drawn {
         input.width = 900.0;
         input.timeline_height = 300.0;
         input.video_height = 200.0;
-        input.ruler_label_width = 74.0;
-        input.marker_note_width = [](const std::string& note) {
-            return 6.0 * static_cast<double>(note.size());
-        };
         input.duration = {125, 25};
     }
 };
@@ -199,7 +196,7 @@ int main() {
         Check(background, "the timeline's background spans the drawable");
     });
 
-    // FO1, FO2 -- docs/roadmap/FORMES-2026-11.md. The rounded rectangle, the
+    // FO1, FO2 -- the rounded rectangle, the
     // clip and the border arrive neutral: a rectangle built either way names
     // none of them, and nothing the timeline draws uses them yet, so the
     // renderer takes its old path for every one of its rectangles and the
@@ -336,6 +333,89 @@ int main() {
               "the gain line is drawn where the press finds it");
         Check(held.accent_line && !held.line,
               "dragged, the line takes the interaction accent");
+    });
+
+    // TEXTE-UI-2026-12 TU3 -- the ruler's graduations and a marker's note are
+    // measured by the atlas that draws them (UiGlyphAtlas.h), here as on the
+    // Mac; under Linux in Inter, whose figures are proportional.
+    Test("every ruler timecode fits the width its graduation gives it", [] {
+        using ui::glyph_atlas::LabelWidth;
+        Drawn drawn;
+        // Ends on 00:00:31:16, whose ones are Inter's narrowest figures:
+        // there the graduations in view, from 00:00:00:00, are wider than
+        // the end (64 points against 59 in Inter Bold 10).
+        drawn.input.duration = {791, 25};
+        Project project;
+        TimelineInteraction interaction(drawn.document, drawn.log,
+                                        drawn.viewport);
+        drawn.input.project = &project;
+        drawn.input.interaction = &interaction;
+        Check(LabelWidth("00:00:00:00", MetalFontFace::Mono, true,
+                         ui::theme::kFontSizeCaption) > 0.0,
+              "the atlas measures the ruler's face");
+        const TimelineRenderData data = BuildTimelineRenderData(drawn.input);
+        int graduations = 0;
+        for (const MetalDrawCommand& command : data.overlays) {
+            const auto* text = std::get_if<MetalText>(&command);
+            if (text == nullptr || text->text.size() != 11 ||
+                text->text[2] != ':' ||
+                text->point_size != ui::theme::kFontSizeCaption)
+                continue;
+            ++graduations;
+            const double needed = LabelWidth(text->text, MetalFontFace::Mono,
+                                             true, ui::theme::kFontSizeCaption);
+            Check(text->face == MetalFontFace::Mono && text->bold &&
+                      text->max_width >= needed,
+                  text->text + " needs " + std::to_string(needed) +
+                      " points and is given " +
+                      std::to_string(text->max_width));
+        }
+        Check(graduations >= 2, "the ruler shows graduations (" +
+                                    std::to_string(graduations) + ")");
+    });
+
+    Test("a marker's note sits on a box as wide as the note it shows", [] {
+        using ui::glyph_atlas::LabelWidth;
+        Drawn drawn;
+        DocumentMarker marker;
+        marker.name = "Plan de coupe";
+        marker.time = {50, 25};
+        drawn.document.sequence.markers.push_back(marker);
+        drawn.input.hovered_marker_id = marker.id;
+        Project project;
+        TimelineInteraction interaction(drawn.document, drawn.log,
+                                        drawn.viewport);
+        drawn.input.project = &project;
+        drawn.input.interaction = &interaction;
+        const TimelineRenderData data = BuildTimelineRenderData(drawn.input);
+        const double measured = LabelWidth(marker.name, MetalFontFace::Sans,
+                                           false, ui::theme::kFontSizeSmall);
+        Check(measured > 0.0, "the atlas measures the note's face");
+        const MetalText* note = nullptr;
+        for (const MetalDrawCommand& command : data.overlays) {
+            const auto* text = std::get_if<MetalText>(&command);
+            if (text != nullptr && text->text == marker.name) note = text;
+        }
+        Check(note != nullptr, "the hovered marker shows its note");
+        if (note == nullptr) return;
+        Check(note->face == MetalFontFace::Sans && !note->bold &&
+                  note->point_size == ui::theme::kFontSizeSmall &&
+                  note->max_width >= measured,
+              "the note is drawn whole in the face it is measured in");
+        // The box: the control surface the note's text starts in, its
+        // padding kSpaceS on either side of the measured note.
+        const double expected = std::ceil(measured) + 2.0 * ui::theme::kSpaceS;
+        bool box = false;
+        for (const MetalDrawCommand& command : data.overlays) {
+            const auto* rect = std::get_if<MetalRect>(&command);
+            if (rect != nullptr &&
+                Near(rect->x + ui::theme::kSpaceS, note->x) &&
+                std::abs(rect->red - ui::theme::kSurfaceControlHi.r) < 1e-6 &&
+                Near(rect->width, expected))
+                box = true;
+        }
+        Check(box, "the note's box is " + std::to_string(expected) +
+                       " points wide, the note measured and its padding");
     });
 
     return failures == 0 ? 0 : 1;

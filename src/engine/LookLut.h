@@ -1,6 +1,6 @@
 #pragma once
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The look LUT of a sequence: one
+// R6 -- the look LUT of a sequence: one
 // imported .cube laid after every clip's grade and before the output
 // transform, once for the whole timeline.
 //

@@ -1,4 +1,4 @@
-// G7, G3 -- docs/roadmap/GRADE-2026-09.md. Reading a Sony camera's white
+// G7, G3 -- reading a Sony camera's white
 // balance, capture gamma and primaries out of one rtmd packet, on packets
 // built by hand in the layout an FX30 writes: a lens set, then the camera
 // unit set and its local tags, labels copied from a real rush.

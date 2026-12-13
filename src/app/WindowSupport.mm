@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. The helpers
+// STRUCTURE-2026-11 ST4 -- the helpers
 // the window's files share (AppDelegatePrivate.h declares them): titles and
 // names, the caption picture, the tools' names, keyboard shortcuts, the
 // timeline navigation trace, decoder opens, the clipboard of clips, system
@@ -22,7 +22,7 @@ bool CMHasMediaProxy(NSString* documentPath, const Ulid& mediaId) {
         mediaId);
 }
 
-// VQA1 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. NSString's `%s` conversion
+// VQA1 -- NSString's `%s` conversion
 // uses the process C-string encoding, while every persisted CUTMACHINE string
 // is UTF-8. Keep that boundary explicit so accented project and timeline names
 // survive every title refresh.
@@ -46,7 +46,7 @@ NSString* CMWindowTitle(const std::string& projectName,
                                       CMStringFromUtf8(sequenceName)];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. A name typed in a form, as the
+// PRD26 -- a name typed in a form, as the
 // forms have always read it: without the spaces and line breaks around it.
 NSString* CMTrimmedName(NSString* typed) {
     return [typed ?: @""
@@ -91,7 +91,7 @@ NSPasteboardType const kCutmachineTimelinePasteboardType =
     @"com.cutmachine.timeline";
 NSString* const kAutomaticProxyGenerationDefaultsKey =
     @"CUTMACHINEAutomaticProxyGeneration";
-// DEC23 -- docs/roadmap/LIVRAISON-2026-09-18.md. The window's own Whisper
+// DEC23 -- the window's own Whisper
 // model, before it used the engine's: read once at launch, migrated into the
 // settings file, and removed (WhisperModelSetting.h). Nothing else reads it.
 NSString* const kWhisperModelPathDefaultsKey = @"CUTMACHINEWhisperModelPath";
@@ -201,7 +201,7 @@ NSString* MenuKeyEquivalentForShortcut(NSString* key) {
     return key ?: @"";
 }
 
-// CH6 (review) -- docs/roadmap/CHARTE-2026-11.md. The commands of the menu
+// CH6 (review) -- the commands of the menu
 // bar that change the montage: its document, its timeline's clipboard, its
 // selection, its In and Out points, its tool, its trim mode. Not what only
 // moves the view or the playhead, plays, or opens a file. While the Charte

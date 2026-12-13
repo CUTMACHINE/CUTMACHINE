@@ -1,6 +1,6 @@
 #pragma once
 
-// GR5 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. AppKit-only. The curve
+// GR5 -- AppKit-only. The curve
 // editor of the Inspector: the four channels of the clip's color.curves
 // stage over one graph, the points of the channel being edited, and a bar to
 // choose it. Every position and every gesture is decided by

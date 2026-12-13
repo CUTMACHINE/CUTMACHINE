@@ -1,6 +1,6 @@
 #pragma once
 
-// EF1 -- docs/roadmap/EFFETS-2026-10.md. The effects library: what the
+// EF1 -- the effects library: what the
 // « Effets » tab lists, and where an effect dropped on the timeline lands.
 //
 // Asked by the author on 29 October 2026: effects that are dragged onto the
@@ -29,7 +29,7 @@
 // default the Inspector then adjusts; dropped on a clip already blurred it
 // is refused, rather than stacked or silently reset.
 //
-// IE4 -- docs/roadmap/INSPECTEUR-2026-11.md. What the engine already did
+// IE4 -- what the engine already did
 // without a button: the mask (PA8), the person matte (PA15), the
 // stabilisation (PA7), and each grading tool as an effect of its own
 // (« Étalonnage »), since the Inspector now shows only the effects a clip
@@ -168,7 +168,7 @@ struct AnalysedSource {
 
 AnalysedSource AnalysedSourceOf(const DocumentClip& clip);
 
-// IE5 -- docs/roadmap/INSPECTEUR-2026-11.md. The edit an analysis lays once
+// IE5 -- the edit an analysis lays once
 // the window's background task has read the rush, on the document as it is
 // then: the clip is checked again -- it may have gone, been locked, blurred
 // or masked meanwhile, or no longer show what was read (`read`) -- and the

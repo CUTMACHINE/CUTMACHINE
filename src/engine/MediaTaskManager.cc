@@ -5,6 +5,17 @@
 #include <stdexcept>
 #include <utility>
 
+namespace {
+
+thread_local const MediaTaskWatch* current_watch = nullptr;
+
+// #423 -- how often a watched waiter reads its watch's flag: the flag is
+// an atomic that nothing signals, and a cancellation is to be heard well
+// under a second.
+constexpr std::chrono::milliseconds kWatchInterval{50};
+
+}  // namespace
+
 struct MediaTaskManager::Task {
     MediaTaskSnapshot snapshot;
     Work work;
@@ -98,6 +109,42 @@ bool MediaTaskContext::Cancelled() const { return cancelled_->load(); }
 
 void MediaTaskContext::SetProgress(double progress, std::string detail) {
     progress_(std::clamp(progress, 0.0, 1.0), std::move(detail));
+}
+
+MediaTaskContext MediaTaskContext::AlsoTelling(
+    std::function<void(double, const std::string&)> also) const {
+    std::function<void(double, std::string)> own = progress_;
+    return MediaTaskContext(cancelled_,
+                            [own = std::move(own), also = std::move(also)](
+                                double progress, std::string detail) {
+                                if (also) {
+                                    also(progress, detail);
+                                }
+                                own(progress, std::move(detail));
+                            });
+}
+
+const MediaTaskWatch* CurrentMediaTaskWatch() { return current_watch; }
+
+ScopedMediaTaskWatch::ScopedMediaTaskWatch(MediaTaskWatch watch)
+    : watch_(std::move(watch)), previous_(current_watch) {
+    current_watch = &watch_;
+}
+
+ScopedMediaTaskWatch::~ScopedMediaTaskWatch() { current_watch = previous_; }
+
+MediaTaskRunner WatchedMediaTaskRunner(const MediaTaskRunner& runner) {
+    if (runner || current_watch == nullptr) {
+        return runner;
+    }
+    // Shared by the copies of the runner; the last one gone stops its
+    // worker, after the waits it ran have all returned.
+    auto manager = std::make_shared<MediaTaskManager>(1);
+    return [manager](MediaTaskKind kind, std::string label,
+                     MediaTaskManager::Work work) {
+        return RunMediaTaskAndWait(*manager, kind, std::move(label),
+                                   std::move(work));
+    };
 }
 
 MediaTaskManager::MediaTaskManager(size_t concurrency) {
@@ -224,7 +271,6 @@ bool MediaTaskManager::WaitForIdle(int timeoutMilliseconds) {
         [&] { return IdleLocked(); });
 }
 
-// RT3 -- docs/roadmap/RETOURS-2026-12.md.
 std::shared_ptr<MediaTaskManager::Task> MediaTaskManager::TakeNextLocked(
     bool speechOnly) {
     const auto pick = [&](const std::function<bool(MediaTaskKind)>& accept) {
@@ -356,6 +402,17 @@ MediaTaskSnapshot RunMediaTaskAndWait(
         MediaTaskSnapshot snapshot;
     };
     const auto outcome = std::make_shared<Outcome>();
+    // #423 -- the watch is read here, on the waiting thread; the work runs
+    // on a worker, which has none.
+    const MediaTaskWatch* watch = current_watch;
+    const std::atomic_bool* stop = watch != nullptr ? watch->cancel : nullptr;
+    if (watch != nullptr && watch->progress) {
+        work = [inner = std::move(work), progress = watch->progress](
+                   MediaTaskContext& context, std::string& failure) {
+            MediaTaskContext told = context.AlsoTelling(progress);
+            return inner(told, failure);
+        };
+    }
     Ulid id;
     try {
         id = manager.Enqueue(
@@ -374,19 +431,37 @@ MediaTaskSnapshot RunMediaTaskAndWait(
         return refused;
     }
     if (enqueued) enqueued(id);
+    const auto done = [&] { return outcome->done; };
+    const auto deadline =
+        std::chrono::steady_clock::now() +
+        std::chrono::milliseconds(std::max(0, timeoutMilliseconds));
+    bool stopped = false;
     std::unique_lock<std::mutex> lock(outcome->mutex);
-    if (outcome->finished.wait_for(
-            lock, std::chrono::milliseconds(std::max(0, timeoutMilliseconds)),
-            [&] { return outcome->done; })) {
+    while (!done()) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            break;
+        }
+        if (stop != nullptr && stop->load()) {
+            stopped = true;
+            break;
+        }
+        outcome->finished.wait_until(
+            lock,
+            stop == nullptr ? deadline
+                            : std::min(deadline, now + kWatchInterval),
+            done);
+    }
+    if (done()) {
         return outcome->snapshot;
     }
     lock.unlock();
     manager.Cancel(id);
     lock.lock();
-    outcome->finished.wait(lock, [&] { return outcome->done; });
-    MediaTaskSnapshot timedOut = outcome->snapshot;
-    if (timedOut.state == MediaTaskState::Cancelled) {
-        timedOut.error = "timed out";
+    outcome->finished.wait(lock, done);
+    MediaTaskSnapshot ended = outcome->snapshot;
+    if (!stopped && ended.state == MediaTaskState::Cancelled) {
+        ended.error = "timed out";
     }
-    return timedOut;
+    return ended;
 }

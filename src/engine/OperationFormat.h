@@ -463,7 +463,7 @@ struct EnumNames<AudioFadeCurve> {
     };
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md.
+// R1 -- the names of a clip's framing modes in an operation.
 template <>
 struct EnumNames<FramingMode> {
     static constexpr std::string_view kWhat = "framing mode";
@@ -473,7 +473,7 @@ struct EnumNames<FramingMode> {
     };
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md. The same spellings the document and
+// R2 -- the same spellings the document and
 // the MCP tool use (DocumentFormat.h, ClipAnimation.h).
 template <>
 struct EnumNames<ClipAnimatedParameter> {
@@ -498,7 +498,7 @@ struct EnumNames<KeyframeInterpolation> {
         };
 };
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. The same spellings the document
+// PLANS-2026-10 PL1 -- the same spellings the document
 // (DocumentFormat.h) and the tools (ShotDescriptions.h) use.
 template <>
 struct EnumNames<ShotSize> {
@@ -580,7 +580,7 @@ struct FieldTable<EffectParamValue> {
                         Field("den", &EffectParamValue::den));
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md. Every field required: a framing the
+// R1 -- every field required: a framing the
 // journal spells at all it spells whole, so nothing about it can be lost
 // by omission the way a clip's gain once was (QC-2026-09 A7). The clip's
 // own `framing` key is what disappears for an unframed clip.
@@ -607,7 +607,7 @@ struct FieldTable<ClipFraming> {
         Field("crop_bottom", &ClipFraming::crop_bottom));
 };
 
-// R6 -- docs/roadmap/REEL-2026-09.md. Every field required, for the reason
+// R6 -- every field required, for the reason
 // ClipFraming's table gives: a look the journal spells at all it spells
 // whole. Three strings and not one number -- the numbers are the file the
 // digest names (Document.h).
@@ -625,7 +625,7 @@ struct FieldTable<ClipFramingAssignment> {
                         Field("framing", &ClipFramingAssignment::framing));
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md. A key spelled whole, value and
+// R2 -- a key spelled whole, value and
 // easing as exact fractions: a journal line is replayed on another machine
 // and a decimal would not come back the same. The easing points are
 // omitted when they are the identity, which is every key that is not a
@@ -918,7 +918,7 @@ struct FieldTable<WordRemovalRange> {
                         Field("source_end", &WordRemovalRange::source_end));
 };
 
-// G3 -- docs/roadmap/GRADE-2026-09.md.
+// G3 -- the colour input a media is read with.
 template <>
 struct FieldTable<MediaColorInput> {
     // DEC31 -- `graphics` written only when true: every input written
@@ -931,7 +931,7 @@ struct FieldTable<MediaColorInput> {
         Field("graphics", &MediaColorInput::graphics).OmittedWhenDefault());
 };
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. What a description leaves empty is
+// PLANS-2026-10 PL1 -- what a description leaves empty is
 // not written, as in the document.
 template <>
 struct FieldTable<ShotDescription> {
@@ -952,7 +952,7 @@ struct FieldTable<ShotDescription> {
         Field("described_at", &ShotDescription::described_at));
 };
 
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. Every member spelled, as the
+// GN3 -- every member spelled, as the
 // journal spells every struct: a provenance is replayed whole.
 template <>
 struct FieldTable<MediaGeneration> {
@@ -1007,7 +1007,8 @@ struct FieldTable<LibraryMedia> {
         Field("bin_id", &LibraryMedia::bin_id),
         Field("metadata_complete", &LibraryMedia::metadata_complete)
             .AsInteger(),
-        // PL1 -- only a described media, so journals keep their bytes.
+        // PLANS-2026-10 PL1 -- only a described media, so journals keep their
+        // bytes.
         Field("shots", &LibraryMedia::shots).OmittedWhenDefault());
 };
 
@@ -1207,7 +1208,7 @@ struct FieldTable<SlipEditOperation> {
         Field("exact_tracks", &SlipEditOperation::exact_track_result));
 };
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md.
+// FC3 -- a slide: the clips move, their neighbours give and take.
 template <>
 struct FieldTable<SlideEditOperation> {
     static constexpr std::string_view kType = "SlideEdit";
@@ -1217,7 +1218,7 @@ struct FieldTable<SlideEditOperation> {
         Field("exact_tracks", &SlideEditOperation::exact_track_result));
 };
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md.
+// FC3 -- a rate stretch: a clip's length changed by its speed.
 template <>
 struct FieldTable<RateStretchOperation> {
     static constexpr std::string_view kType = "RateStretch";
@@ -1423,7 +1424,7 @@ struct FieldTable<SetMediaProxyOperation> {
         Field("proxy_path", &SetMediaProxyOperation::proxy_path));
 };
 
-// G7 -- docs/roadmap/GRADE-2026-09.md.
+// G7 -- a media's as-shot white balance, in kelvin.
 template <>
 struct FieldTable<SetMediaWhiteBalanceOperation> {
     static constexpr std::string_view kType = "SetMediaWhiteBalance";
@@ -1432,8 +1433,7 @@ struct FieldTable<SetMediaWhiteBalanceOperation> {
         Field("kelvin", &SetMediaWhiteBalanceOperation::kelvin));
 };
 
-// G3 -- docs/roadmap/GRADE-2026-09.md.
-// PL1 -- docs/roadmap/PLANS-2026-10.md.
+// PLANS-2026-10 PL1 -- a media's described shots, whole.
 template <>
 struct FieldTable<SetMediaShotsOperation> {
     static constexpr std::string_view kType = "SetMediaShots";
@@ -1442,6 +1442,7 @@ struct FieldTable<SetMediaShotsOperation> {
                         Field("shots", &SetMediaShotsOperation::shots));
 };
 
+// G3 -- the colour input one media is read with.
 template <>
 struct FieldTable<SetMediaColorInputOperation> {
     static constexpr std::string_view kType = "SetMediaColorInput";
@@ -1450,7 +1451,7 @@ struct FieldTable<SetMediaColorInputOperation> {
         Field("input", &SetMediaColorInputOperation::input));
 };
 
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md.
+// GN3 -- where a media came from when a generation made it.
 template <>
 struct FieldTable<SetMediaGenerationOperation> {
     static constexpr std::string_view kType = "SetMediaGeneration";
@@ -1459,7 +1460,7 @@ struct FieldTable<SetMediaGenerationOperation> {
         Field("generation", &SetMediaGenerationOperation::generation));
 };
 
-// DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md.
+// DEC32 (PRD7) -- one library entry's bin, as an undo puts it back.
 template <>
 struct FieldTable<MediaBinAssignment> {
     static constexpr auto kFields =
@@ -1578,7 +1579,7 @@ struct FieldTable<SetClipOpacityOperation> {
                         Field("opacity", &SetClipOpacityOperation::opacity));
 };
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md.
+// EF3 -- a clip's Gaussian blur.
 template <>
 struct FieldTable<SetClipBlurOperation> {
     static constexpr std::string_view kType = "SetClipBlur";
@@ -1587,7 +1588,7 @@ struct FieldTable<SetClipBlurOperation> {
                         Field("blur", &SetClipBlurOperation::blur));
 };
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md.
+// PA8 -- a clip's mask, written whole.
 template <>
 struct FieldTable<SetClipMaskOperation> {
     static constexpr std::string_view kType = "SetClipMask";
@@ -1596,7 +1597,7 @@ struct FieldTable<SetClipMaskOperation> {
                         Field("mask", &SetClipMaskOperation::mask));
 };
 
-// R3 -- docs/roadmap/REEL-2026-09.md.
+// R3 -- a clip's speed, constant or ramped.
 template <>
 struct FieldTable<SetClipSpeedOperation> {
     static constexpr std::string_view kType = "SetClipSpeed";
@@ -1608,7 +1609,7 @@ struct FieldTable<SetClipSpeedOperation> {
         Field("ramp", &SetClipSpeedOperation::ramp).OmittedWhenDefault());
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md.
+// R1 -- the framing of one clip or several, in one step.
 template <>
 struct FieldTable<SetClipFramingOperation> {
     static constexpr std::string_view kType = "SetClipFraming";
@@ -1616,7 +1617,7 @@ struct FieldTable<SetClipFramingOperation> {
         std::make_tuple(Field("clips", &SetClipFramingOperation::clips));
 };
 
-// R6 -- docs/roadmap/REEL-2026-09.md.
+// R6 -- the look LUT of a sequence, by reference.
 template <>
 struct FieldTable<SetSequenceLutOperation> {
     static constexpr std::string_view kType = "SetSequenceLut";
@@ -1624,7 +1625,7 @@ struct FieldTable<SetSequenceLutOperation> {
         std::make_tuple(Field("lut", &SetSequenceLutOperation::lut));
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md.
+// R2 -- the animation of one clip or several, in one step.
 template <>
 struct FieldTable<SetClipAnimationOperation> {
     static constexpr std::string_view kType = "SetClipAnimation";
@@ -1897,7 +1898,7 @@ struct FieldTable<SetClipMotionPropsOperation> {
 };
 
 // ---------------------------------------------------------------------
-// MOTIF1 -- docs/roadmap/MOTIF-2026-10.md. Why an entry was made: not an
+// MOTIF1 -- why an entry was made: not an
 // operation but what rides beside one in a journal entry (EditMotif.h).
 // Every member a motif leaves at its default is omitted, so a motif spells
 // only what was said; `author` is always written, for a reader of the raw
@@ -2078,7 +2079,7 @@ struct FieldTable<RelinkProjectMediaOperation> {
         ExactProjectField<RelinkProjectMediaOperation>());
 };
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md, DEC41. A choice between
+// MOTIF6, DEC41 -- a choice between
 // timelines; its reason rides on the journal entry, not here.
 template <>
 struct FieldTable<ChooseProjectTimelineOperation> {

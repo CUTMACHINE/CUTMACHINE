@@ -1,4 +1,4 @@
-// R1 -- docs/roadmap/REEL-2026-09.md. The one rectangle: where a clip's
+// R1 -- the one rectangle: where a clip's
 // picture lands in the sequence frame and which part of its source fills
 // it.
 //

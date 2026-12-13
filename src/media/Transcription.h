@@ -29,7 +29,7 @@ struct TranscriptWord {
     std::string text;
     RationalTime start;
     RationalTime end;
-    // MS2 -- docs/roadmap/MESURE-2026-11.md. A forced aligner's own start,
+    // MS2 -- a forced aligner's own start,
     // set only where the alignment cache moved `start` later: the frame two
     // glued words share goes to the earlier one, and a word merged with one
     // that had no frame of its own starts where its last part does. Never
@@ -55,7 +55,7 @@ struct Transcript {
     // as the model does. It is therefore part of the cache identity; "auto"
     // is explicit so legacy caches have a deterministic meaning.
     std::string language = "auto";
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. The language whisper.cpp
+    // ITW9 -- the language whisper.cpp
     // detected when `language` is "auto": the one most of the words were
     // decoded in. Empty when the language was forced, and in caches made
     // before it was recorded. Not part of the cache identity: it is what a
@@ -68,7 +68,7 @@ struct Transcript {
     bool verbatim = false;
     // AL4 -- distinct decoding policies must never reuse each other's cache.
     WhisperDecodingProfile decoding_profile = WhisperDecodingProfile::Default;
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. How many of a verbatim
+    // ITW9 -- how many of a verbatim
     // transcript's words come from a pass made without the verbatim prompt
     // (CompleteVerbatimWithPlainPass): the verbatim pass came out
     // likely_incomplete, and its words now stand only as the hesitations it
@@ -131,7 +131,7 @@ struct WhisperSettings {
     // ISO 639-1 code, or "auto" to let whisper.cpp detect the language.
     std::string language = "auto";
     bool verbatim = false;
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. Forbids the tokens made only of
+    // ITW9 -- forbids the tokens made only of
     // dots or ellipsis characters. Set by the transcription command alone,
     // on the pass it makes again over speech that came out as an ellipsis
     // (EllipsisOverSpeech); never part of what a caller asks.
@@ -140,7 +140,7 @@ struct WhisperSettings {
     WhisperDecodingProfile decoding_profile = WhisperDecodingProfile::Default;
 };
 
-// ITW9 -- docs/roadmap/ITW-2026-09.md. Adds `words` decoded in `language`
+// ITW9 -- adds `words` decoded in `language`
 // to the counts, kept in the order languages were first heard.
 void CountWordsInLanguage(std::vector<std::pair<std::string, size_t>>& counts,
                           const std::string& language, size_t words);
@@ -157,7 +157,7 @@ bool TranscriptCacheMatches(const Transcript& transcript,
                             const std::string& mediaId,
                             const WhisperSettings& settings);
 
-// AL4 -- docs/roadmap/ALIGNEMENT-2026-11.md. Sets settings.decoding_profile
+// AL4 -- sets settings.decoding_profile
 // and settings.whisper_model_path from what the caller asked
 // (ResolveWhisperDecodingProfile), with the settings' language and verbatim
 // mode, their model as the model, and `hesitationsModel` (empty: none).
@@ -197,7 +197,7 @@ bool ResolveConfiguredWhisperModel(std::string& path, std::string& reason);
 // The machine-local setting that names the model.
 inline constexpr const char* kWhisperModelVariable = "CUTMACHINE_WHISPER_MODEL";
 
-// AL4 -- docs/roadmap/ALIGNEMENT-2026-11.md. The machine-local setting that
+// AL4 -- the machine-local setting that
 // names the weights fr-hesitations-v1 was evaluated with, read like the
 // model's (the environment, then the settings file). Optional: unset, French
 // verbatim decodes with the model as before. The s075 weights serve French
@@ -210,7 +210,7 @@ inline constexpr const char* kWhisperHesitationsModelVariable =
 // ResolveWhisperDecodingProfile's question.
 std::string ConfiguredWhisperHesitationsModel();
 
-// PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. The same resolution on values
+// PRD21 -- the same resolution on values
 // the caller supplies: `configured` is the setting's value, `settingsFile`
 // the file a reason names, `isRegularFile` what is at a path. The setup
 // report (SetupCheck.h) resolves the model through it on the machine it is
@@ -309,7 +309,7 @@ bool AssessTranscriptAgainstSpeech(const Transcript& transcript,
 void ApplyTranscriptSpeechAssessment(
     Transcript& transcript, const TranscriptSpeechAssessment& assessment);
 
-// ITW9 -- docs/roadmap/ITW-2026-09.md. Four takes of 51, in English and
+// ITW9 -- four takes of 51, in English and
 // Spanish, came out of the verbatim pass with 2 to 6 words for 13 to 22 s of
 // voice -- the crew's lines at the head and tail, the speaker's sentences
 // skipped under words stretched over seconds -- and the pass without the
@@ -346,7 +346,7 @@ bool TakePlainPassOverIncompleteVerbatim(Transcript& transcript,
 // "um", "er", "eh", "ah", "mm" and their held forms.
 bool IsHesitationToken(const std::string& text);
 
-// ITW9 -- docs/roadmap/ITW-2026-09.md, measured on 15 November 2026. What
+// ITW9, measured on 15 November 2026 -- what
 // emptied a take is an ellipsis: whisper answers "..." alone, with
 // confidence, over speech it hears badly (a far microphone, a room), and
 // the segment's end timestamp carries the decoding past that speech. The

@@ -1,4 +1,4 @@
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. FFmpeg as an oracle for the
+// FC5 -- FFmpeg as an oracle for the
 // biquads of AudioDsp.h: its equalizer, highpass, lowpass, lowshelf,
 // highshelf and bandreject filters are the same RBJ cookbook sections
 // (libavfilter/af_biquads.c), run here in double (aformat=dbl) on the same

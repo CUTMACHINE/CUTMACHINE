@@ -317,7 +317,7 @@ struct DocumentTable<RunStepReceipt> {
         Field("request_json", &RunStepReceipt::request_json));
 };
 
-// DEC44 -- docs/roadmap/DONNEES-2026-10.md. A capture of the project archive
+// DEC44 -- a capture of the project archive
 // is this manifest: the digests of its chunks and where each goes back
 // (ArchiveManifest.h). Not a part of the montage either, but stored in the
 // archive for good: its bytes are pinned like a project file's.
@@ -356,7 +356,7 @@ struct EnumNames<AudioFadeCurve> {
     };
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md.
+// R1 -- the names of a clip's framing modes in the project file.
 template <>
 struct EnumNames<FramingMode> {
     static constexpr std::pair<FramingMode, std::string_view> kNames[] = {
@@ -365,7 +365,7 @@ struct EnumNames<FramingMode> {
     };
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md. The spelling the document, the
+// R2 -- the spelling the document, the
 // journal and the MCP tool all use for a parameter, so that a file, a
 // replayed operation and a tool call name the same thing the same way.
 template <>
@@ -391,7 +391,7 @@ struct EnumNames<KeyframeInterpolation> {
         };
 };
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. The same spellings the journal
+// PLANS-2026-10 PL1 -- the same spellings the journal
 // (OperationFormat.h) and the tools (ShotDescriptions.h) use.
 template <>
 struct EnumNames<ShotSize> {
@@ -476,11 +476,11 @@ struct DocumentTable<EffectParamValue> {
                         Field("den", &EffectParamValue::den));
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md. Written whole or not at all: the
+// R1 -- written whole or not at all: the
 // clip's `framing` key is what disappears for a clip that frames nothing
 // (below), so once the object is there every field of it is spelled. A
 // field this ticket has not thought of is AddedLater the day it exists.
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A clip's mask is written whole
+// PA8 -- a clip's mask is written whole
 // or not at all, as its framing is.
 template <>
 struct DocumentTable<ClipMask> {
@@ -552,7 +552,7 @@ struct DocumentTable<ClipEffect> {
         Field("params", &ClipEffect::params).Lines());
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md. One key, spelled whole. The value and
+// R2 -- one key, spelled whole. The value and
 // the four easing control points are exact fractions and never decimals:
 // the document parser refuses a floating-point number outright, and a key
 // is what the author wrote, not the evaluation of a curve (ClipAnimation.h
@@ -635,11 +635,11 @@ struct DocumentTable<DocumentClip> {
         // clip, so a document that disables nothing keeps its version and
         // every byte it had.
         Field("enabled", &DocumentClip::enabled).OmittedWhenDefault(),
-        // EF3 -- docs/roadmap/EFFETS-2026-10.md. Written only on a blurred
+        // EF3 -- written only on a blurred
         // clip, so a document that blurs nothing keeps its version and
         // every byte it had.
         Field("blur", &DocumentClip::blur).OmittedWhenDefault(),
-        // PA4 -- docs/roadmap/PARITE-2026-11.md. Written only on a carton
+        // PA4 -- written only on a carton
         // whose words are timed, so a document without one keeps its
         // version and every byte it had.
         Field("caption_word_times", &DocumentClip::caption_word_times)
@@ -704,7 +704,7 @@ struct DocumentTable<MulticamAngle> {
         Field("clip_id", &MulticamAngle::clip_id));
 };
 
-// R6 -- docs/roadmap/REEL-2026-09.md. Written whole or not at all, as R1's
+// R6 -- written whole or not at all, as R1's
 // framing is: the sequence's `look_lut` key is what disappears for a
 // sequence without one, so once the object is there every field of it is
 // spelled. Not one of them is a number, which is the whole point of the
@@ -751,7 +751,7 @@ struct DocumentTable<DocumentSequence> {
         Field("look_lut", &DocumentSequence::look_lut).OmittedWhenDefault());
 };
 
-// G3 -- docs/roadmap/GRADE-2026-09.md.
+// G3 -- the colour input a media is read with, in the project file.
 template <>
 struct DocumentTable<MediaColorInput> {
     // DEC31 -- `graphics` written only when true: every input written
@@ -764,7 +764,7 @@ struct DocumentTable<MediaColorInput> {
         Field("graphics", &MediaColorInput::graphics).OmittedWhenDefault());
 };
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. What a description leaves empty is
+// PLANS-2026-10 PL1 -- what a description leaves empty is
 // not written: an insert has no place, a good shot no reserve.
 template <>
 struct DocumentTable<ShotDescription> {
@@ -785,7 +785,7 @@ struct DocumentTable<ShotDescription> {
         Field("described_at", &ShotDescription::described_at));
 };
 
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. What every provenance names
+// GN3 -- what every provenance names
 // is always written; what a generation may lack only when it has it.
 template <>
 struct DocumentTable<MediaGeneration> {
@@ -862,8 +862,8 @@ struct DocumentTable<LibraryMedia> {
             .WrittenIf(&IsProbedWithAudio)
             .PresenceRecordedIn(&LibraryMedia::audio_level_measured),
         CarriedBy("audio_level", &LibraryMedia::audio_level_measured),
-        // PL1 -- written only for a described media, one shot per line, so
-        // a library without a description keeps every byte it had.
+        // PLANS-2026-10 PL1 -- written only for a described media, one shot per
+        // line, so a library without a description keeps every byte it had.
         Field("shots", &LibraryMedia::shots).OmittedWhenDefault().Lines(),
         // GN3 -- written only for a media a service generated, so a library
         // of filmed media keeps every byte it had.

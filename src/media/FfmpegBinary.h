@@ -1,6 +1,6 @@
 #pragma once
 
-// PRD1 -- docs/roadmap/PRODUIT-2026-10.md. Which FFmpeg the engine runs, and
+// PRD1 -- which FFmpeg the engine runs, and
 // the one way it runs it.
 //
 // Until this ticket every settings struct defaulted its `ffmpeg_path` to the

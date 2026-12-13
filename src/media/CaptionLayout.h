@@ -1,6 +1,6 @@
 #pragma once
 
-// LG1 -- docs/roadmap/LEGENDES-2026-10.md. Where a carton goes in a picture,
+// LG1 -- where a carton goes in a picture,
 // from its style and the measures of its font: the one rule the export, the
 // Record monitor and the measuring tools draw by.
 //
@@ -9,8 +9,9 @@
 // measure a line. They disagreed on the outline (AppKit strokes both sides
 // of the glyph edge), on the box (Record placed the box, the file the text)
 // and on the font (fontconfig does not see Adobe Fonts). The rule is now
-// written once, here, portable and tested; Core Text only measures the lines
-// and traces the glyphs where this says (CaptionRender.mm).
+// written once, here, portable and tested; the caption renderer only
+// measures the lines and traces the glyphs where this says (CaptionRender.cc,
+// Core Text until TX7).
 //
 // The meaning of a style is the one the export always gave it, drawtext's:
 // sizes are authored in sequence pixels and follow the drawn width; the

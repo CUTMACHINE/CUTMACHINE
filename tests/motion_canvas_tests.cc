@@ -1,4 +1,4 @@
-// REMOTION-PARITY-2026-09 REM5 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM5.
 // The policy of the visual editor: what a click selects, through
 // transforms, perspective, instances and clips; the operation a drag or a
 // key commits, applied and undone by the edit log; the node landing where
@@ -790,7 +790,7 @@ void TestMonitorMapping() {
 
 }  // namespace
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. A word's cascade set from
+// MA6 -- a word's cascade set from
 // the Inspector's rows alone: cut, delay, order and its seed, and the curve
 // every unit animation shares -- each a row typed as the interface types
 // it, committed as one operation, and read back by the engine.
@@ -928,7 +928,7 @@ void TestCascadeInInspector() {
           "no cut, no cascade: the stagger goes with the units");
 }
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. The composition panel's
+// MA6 -- the composition panel's
 // rows: the scenes of the film numbered and named as After names their
 // precompositions -- the author's id before '#', else the biggest text --
 // and every layer named by what it shows.

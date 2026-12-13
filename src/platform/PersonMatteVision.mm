@@ -1,4 +1,4 @@
-// PA15 -- docs/roadmap/PARITE-2026-11.md. Vision's person segmentation as
+// PA15 -- Vision's person segmentation as
 // the engine's segmenter (PersonMatte.h). Runs on the Mac, without any
 // remote service. One session is one media: its frames go through a
 // VNSequenceRequestHandler, so Vision sees them as a sequence and smooths

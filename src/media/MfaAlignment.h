@@ -1,6 +1,6 @@
 #pragma once
 
-// AX2 -- docs/roadmap/AX-2026-09.md. The engine runs the aligner itself.
+// AX2 -- the engine runs the aligner itself.
 //
 // The word boundaries every cut is placed on come from a forced aligner
 // (ITW3, WordAlignment.h): Whisper gives the text, the aligner the timing.
@@ -9,7 +9,7 @@
 // to an agent that had read the skill, and one that wrote the project's
 // caches without the session lock the engine holds.
 //
-// ALIGNEMENT-2026-11 -- docs/roadmap/ALIGNEMENT-2026-11.md. The aligner is
+// ALIGNEMENT-2026-11 -- the aligner is
 // Montreal Forced Aligner, which replaced NeMo Forced Aligner: against
 // C-PROM, 70 minutes of French checked by hand, NeMo's boundaries were 73 ms
 // from the reference on average and MFA's 31 ms. MFA stays in its conda
@@ -20,7 +20,7 @@
 // (<environment>/../models). What is missing for it to run is named, file
 // by file.
 //
-// PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. Where those files are looked
+// PRD21 -- where those files are looked
 // for. Each used to be its variable or else one path: the build tree that
 // compiled the binary, baked in by CMake, or outside CMake a path relative
 // to the working directory. A binary off its build tree -- a worktree's, or
@@ -49,7 +49,7 @@
 // postponed. A file found nowhere is the refusal MfaNotFound, which names
 // every place it was looked for and the variable to set.
 //
-// GN6a -- docs/roadmap/GENERATIF-2026-10.md. The order and the refusal are
+// GN6a -- the order and the refusal are
 // ToolFiles.h's, shared with the local voice-over (VoiceOver.h); what is
 // MFA's here is the three files, their variables and the refusal's name.
 

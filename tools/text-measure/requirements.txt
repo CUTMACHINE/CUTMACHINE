@@ -1,0 +1,7 @@
+# TX1 -- the versions the measurement of 12 December 2026 ran with.
+fonttools==4.60.2
+freetype-py==2.5.1
+numpy==2.0.2
+pillow==11.3.0
+uharfbuzz==0.51.7
+uniseg==0.10.1

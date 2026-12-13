@@ -1,4 +1,4 @@
-// DEC15 (GR15) -- docs/roadmap/GRADE-RESOLVE-2026-10.md. What was graded in
+// DEC15 (GR15) -- what was graded in
 // a Resolve project, read from a copy of its database: the bodies
 // (tests/fixtures/resolve_grade/bodies.txt, written field by field by
 // make_bodies.py), the database (a reduced one written here,

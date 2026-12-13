@@ -1,4 +1,4 @@
-// STRUCTURE-2026-11 ST4 -- docs/roadmap/STRUCTURE-2026-11.md. How an edit
+// STRUCTURE-2026-11 ST4 -- how an edit
 // made in the window reaches the project on disk: applied, staged,
 // committed on a background queue, reported, and the window refreshed
 // after it (ProjectStorage.h). Moved out of main.mm unchanged.
@@ -152,7 +152,7 @@ static bool RunProjectCommit(const ProjectCommitJob& job,
                                 message:message];
 }
 
-// PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. One log per timeline of the
+// PRD26 -- one log per timeline of the
 // candidate, as the recovery envelope requires since 20 August: a timeline
 // the candidate adds starts with an empty log (as a new package does,
 // ProjectStorage.cc), and one it removes leaves its log behind. Copying the
@@ -295,7 +295,7 @@ static bool RunProjectCommit(const ProjectCommitJob& job,
         self.state->document, self.state->editLog, self.state->viewport);
     self.state->interaction->SetLinkedSelectionEnabled(
         self.state->linkedSelection);
-    // PRD26 -- docs/roadmap/PRODUIT-2026-10b.md. The video tracks follow the
+    // PRD26 -- the video tracks follow the
     // new document before the decoders reload: -reloadDecodeWorkers resolves
     // the decoded positions on them, and when the active timeline has just
     // gone (a creation undone) the old list named tracks the new timeline

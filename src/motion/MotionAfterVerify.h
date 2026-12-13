@@ -1,6 +1,6 @@
 #pragma once
 
-// MA2 -- docs/roadmap/MOTION-AFTER-2026-09.md. An After Effects project the
+// MA2 -- an After Effects project the
 // bridge built from a composition (export_motion_after), checked against the
 // engine frame by frame instead of by eye. Until now every .aep delivered was
 // checked by a script written again each time: frames rendered by After,

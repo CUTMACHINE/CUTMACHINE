@@ -1,4 +1,4 @@
-// R5 -- docs/roadmap/REEL-2026-09.md. Where a transition falls and what it
+// R5 -- where a transition falls and what it
 // is worth at every frame it covers.
 //
 // Portable on purpose (guard rail 1 of the lot): the monitor, the export,
@@ -234,7 +234,7 @@ int main() {
               "one layer, the shot's own frame");
     });
 
-    // R2c -- docs/roadmap/REEL-2026-09.md. A layer's opacity is the frame's:
+    // R2c -- a layer's opacity is the frame's:
     // a key replaces the clip's constant, as in the export. The monitor used
     // to multiply the two, so a translucent clip with keys -- or with only
     // its framing keyed -- was shown darker than it was delivered.

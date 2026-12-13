@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The views of the media browser
+// DC3 -- the views of the media browser
 // and of the panels' lists: bin outline, list rows and cells, icon grid,
 // inline rename, icon tiles. Moved out of main.mm unchanged.
 

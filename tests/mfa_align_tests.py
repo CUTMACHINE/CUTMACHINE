@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ITW9 -- docs/roadmap/ITW-2026-09.md. What scripts/mfa_align.py hands the
+"""ITW9 -- what scripts/mfa_align.py hands the
 aligner for a French, English or Spanish rush, and which language it picks,
 without MFA: the words a model is given decide where it puts the boundaries,
 and a word spelt in another language than the one spoken drags its

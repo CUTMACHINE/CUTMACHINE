@@ -1,6 +1,6 @@
 #pragma once
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md, step 4. What three of the
+// DC3, step 4 -- what three of the
 // window's commands decide, none of which needs AppKit: « Collecter le
 // projet et ses médias… » (the package's name, the summary once collected),
 // « Importer des sous-titres… » (the SubRip file read into a track above

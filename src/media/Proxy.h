@@ -12,7 +12,7 @@ struct ProxySettings {
     std::string ffmpeg_path;
 };
 
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The rushes « Générer
+// DC3 -- the rushes « Générer
 // automatiquement les proxies » transcodes when it is checked
 // (docs/reference/chutiers.md): wider than 1920 px, HEVC/H.265 or AV1. One
 // rule for an import and a relink, which the window wrote three times.

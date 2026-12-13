@@ -1288,7 +1288,7 @@ private:
 
     using Overrides = std::vector<std::pair<std::string, const MotionValue*>>;
 
-    // MB11 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. What a prop
+    // MB11 -- what a prop
     // binding of a time or of an animated value gives this instance: the
     // prop's value, through its map when it has one. No unit conversion:
     // an animated number is a number.
@@ -2051,7 +2051,7 @@ private:
         return true;
     }
 
-    // MB3 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. A highlight's
+    // MB3 -- a highlight's
     // bounds and colour resolve like a range's, while the enclosing repeat's
     // bindings are in scope; its progress is read now, at the text's local
     // frame, and clamped to [0, 1] as a spring may overshoot.
@@ -3115,6 +3115,7 @@ private:
                 span.width = cluster.width;
                 span.height = line.height;
                 span.baseline = line.baseline;
+                span.glyph_offset = cluster.glyph_offset;
                 if (!inWord) {
                     MotionTextSpan word = span;
                     word.word = out.words.size();

@@ -1,6 +1,6 @@
 #pragma once
 
-// CH5 -- docs/roadmap/CHARTE-2026-11.md (DEC63). The Charte panel floats
+// CH5 (DEC63) -- the Charte panel floats
 // over the editor, opened on demand (Affichage > Charte... and its
 // shortcut), never a page nor a button always shown: a charter is set once
 // for a brand and then left alone, and it should not take the editor's room

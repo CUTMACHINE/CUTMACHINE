@@ -2665,7 +2665,7 @@ const char kReading[] = R"J({"schema":"after-response.v2","ok":true,
      "tracking":50,"leading":24,"auto_leading":true,"all_caps":false,
      "small_caps":false,"faux_bold":false,"faux_italic":false,
      "baseline_shift":0,"horizontal_scale":1,"vertical_scale":1,
-     "auto_kern":"NO_AUTO_KERN","box_text":false}},
+     "auto_kern":"METRIC_KERN","box_text":false}},
    {"id":"12","index":2,"name":"Bande","kind":"shape","enabled":true,
     "guide":false,"solo":false,"three_d":false,"motion_blur":false,
     "parent_id":"11","start":0,"in_point":0,"out_point":2,"stretch":100,
@@ -2780,7 +2780,7 @@ bool HasNote(const MotionAfterImportReport& report, const std::string& layer,
                        });
 }
 
-// MB7 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. Each layer a node named
+// MB7 -- each layer a node named
 // after it, in After's stacking order; the matte a clip in the text's own
 // box; keys with After's eases; what is computed, sampled; the rest named.
 void TestImportComposition() {
@@ -2885,6 +2885,28 @@ void TestImportComposition() {
               !HasNote(report, "TITRE", "crénage") && report.layers == 5,
           "what is left out or read is named: " +
               std::to_string(report.notes.size()));
+
+    // TX2 -- the engine kerns by the font's pairs, as After's metrics
+    // kerning does: only another kerning, or none, is named.
+    const std::string field = R"("auto_kern":"METRIC_KERN",)";
+    for (const auto& [kerning, named] :
+         std::vector<std::pair<std::string, bool>>{
+             {"", false}, {"OPTICAL_KERN", true}, {"NO_AUTO_KERN", true}}) {
+        std::string variant = kReading;
+        variant.replace(variant.find(field), field.size(),
+                        kerning.empty()
+                            ? std::string()
+                            : R"("auto_kern":")" + kerning + R"(",)");
+        mcp_json::Value kerned;
+        report = {};
+        Check(mcp_json::Value::Parse(variant, kerned, parseError) &&
+                  ImportAfterComposition(kerned, {}, &FakeFont, measurer,
+                                         definition, report, error) &&
+                  HasNote(report, "TITRE", "crén") == named,
+              "After's kerning " +
+                  (kerning.empty() ? std::string("(before 24)") : kerning) +
+                  (named ? " is named" : " is the engine's"));
+    }
 
     // Without the face, the import says the render will refuse it.
     report = {};

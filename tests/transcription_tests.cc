@@ -535,7 +535,7 @@ int main() {
         std::filesystem::remove_all(root);
     });
 
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. The language whisper detected is
+    // ITW9 -- the language whisper detected is
     // what mfa_align.py aligns an "auto" transcript in: it has to survive
     // the cache, stay out of the cache identity, and leave the bytes of a
     // transcript without it untouched.
@@ -697,7 +697,7 @@ int main() {
               "a speech envelope for another source is refused");
     });
 
-    // Transcript cache escapes -- docs/roadmap/DONNEES-2026-10.md. A cache
+    // DONNEES-2026-10, transcript cache escapes -- a cache
     // rewritten by another tool in ASCII (json.dumps' default) reads as the
     // engine's own UTF-8 cache, word for word; a broken escape is refused.
     Test("a transcript cache with escaped accents reads as UTF-8", [] {
@@ -1840,7 +1840,7 @@ int main() {
         std::filesystem::remove_all(root, cleanup);
     });
 
-    // ITW9 -- docs/roadmap/ITW-2026-09.md. A verbatim pass shaped like the
+    // ITW9 -- a verbatim pass shaped like the
     // one the engine made of a take in English on 24 October 2026, at
     // 50 i/s -- the crew's lines at the head and tail, words stretched over
     // the speaker's sentence, and none of it -- with three hesitations

@@ -368,7 +368,7 @@ int ImportResolveCommand(const std::string& projectPath,
     size_t added = 0;
     size_t alreadyPresent = 0;
     std::vector<SkippedClip> skipped;
-    // DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. The new rushes enter
+    // DEC32 (PRD7) -- the new rushes enter
     // the library through one IngestMediaOperation, each in its bin, applied
     // once the manifest is read: one undo step, where they used to be added
     // outside the journal and only their filing journaled.
@@ -404,7 +404,7 @@ int ImportResolveCommand(const std::string& projectPath,
             }
             continue;
         }
-        // DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. Read as an
+        // DEC32 (PRD7) -- read as an
         // ingest reads it, headers then audio level (ProbeIngestFile): a
         // rush brought in from Resolve had no measured level, and nothing
         // told a mute cutaway from speech before Whisper ran on it.
@@ -444,7 +444,7 @@ int ImportResolveCommand(const std::string& projectPath,
 }
 
 // ---------------------------------------------------------------------------
-// R10 -- docs/roadmap/REEL-2026-09.md. Reading a Resolve timeline back into
+// R10 -- reading a Resolve timeline back into
 // the document. See ResolveImport.h for the route taken and what it cannot
 // see.
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The window drawn without the
+// VQA5 -- the window drawn without the
 // screen.
 //
 // Why. Agents wrote this interface blind: Phase 2 in a sandbox without

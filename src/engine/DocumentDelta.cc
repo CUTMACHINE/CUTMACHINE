@@ -73,7 +73,7 @@ void SetIdentities(Value& root, const std::string& kind,
     publish("removed_" + kind + "_ids", identities.removed);
 }
 
-// R1 -- docs/roadmap/REEL-2026-09.md. A framing compared the way the
+// R1 -- a framing compared the way the
 // speed above is: field by field, as the file spells it, because a delta
 // describes bytes and not geometry.
 bool SameFramingSpelling(const ClipFraming& left, const ClipFraming& right) {
@@ -89,7 +89,7 @@ bool SameFramingSpelling(const ClipFraming& left, const ClipFraming& right) {
            same(left.crop_bottom, right.crop_bottom);
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. Keys compared as they are spelled,
+// R2 -- keys compared as they are spelled,
 // like the framing above: the same curve written with other fractions is
 // other bytes, and a delta describes bytes.
 bool SameKeySpelling(const std::vector<ClipKeyframe>& left,

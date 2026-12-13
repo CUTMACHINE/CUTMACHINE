@@ -1,4 +1,4 @@
-// FC9 -- docs/roadmap/FILMCRAFT-2026-10.md. See golden_image.h. Adapted
+// FC9 -- see golden_image.h. Adapted
 // from FilmCraft crates/testkit/src/golden.rs (MIT OR Apache-2.0, commit
 // 09aaf9b): the three measures, the tolerance, the amplified difference
 // image and the blessing variable are theirs; the PNG codec is FFmpeg's,

@@ -1,6 +1,6 @@
 #pragma once
 
-// R5 -- docs/roadmap/REEL-2026-09.md. What a transition shows, frame by
+// R5 -- what a transition shows, frame by
 // frame, written once.
 //
 // WHY THIS FILE EXISTS. Before it, the split of a transition's frames around
@@ -26,7 +26,7 @@
 //     is a veil whose cut is the first frame of the film (19 September --
 //     the first film measured opens on 40 black frames and closes on 50).
 //
-//   cross_fade -- EF2, docs/roadmap/EFFETS-2026-10.md. The sound of a
+//   cross_fade -- EF2. The sound of a
 //     dissolve: on an audio track, the outgoing clip's sound falls while
 //     the incoming one's rises, both read past their shared cut through
 //     the handles, exactly the span and the handles a cross dissolve takes.

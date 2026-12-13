@@ -1,5 +1,5 @@
 #pragma once
-// PROFIL-2026-11 PF1 -- docs/roadmap/PROFIL-2026-11.md. The tools a server
+// PROFIL-2026-11 PF1 -- the tools a server
 // offers. A client loads the description and schema of every tool a server
 // lists into its model's context: the whole catalog weighed about 85,000
 // tokens on 9 November 2026 (206 tools), and a client that cannot load tools
@@ -39,7 +39,7 @@ inline constexpr char kVoice[] = "voice";
 std::vector<std::string> McpToolDomains();
 
 struct McpToolProfile {
-    // What --profile names: "full", "motion", "itw", "reel".
+    // What --profile names: "full", "motion", "itw", "reel", "slim".
     std::string name;
     // One line, ASCII, said in the server's instructions and in the refusal
     // of a tool outside the profile.
@@ -58,7 +58,7 @@ const std::vector<McpToolProfile>& McpToolProfiles();
 const McpToolProfile& FullMcpToolProfile();
 // Null for a name no profile has.
 const McpToolProfile* FindMcpToolProfile(const std::string& name);
-// "full, motion, itw, reel": what a refusal of an unknown name offers
+// "full, motion, itw, reel, slim": what a refusal of an unknown name offers
 // instead.
 std::string McpToolProfileNames();
 // Whether `profile` serves the tool `tool` of `domain`.

@@ -1,6 +1,6 @@
 #pragma once
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A clip's Gaussian blur, as the
+// EF3 -- a clip's Gaussian blur, as the
 // renderers that go through FFmpeg draw it: the export, the sheets and
 // read_frame. Written once so that the four cannot spell it four ways.
 //

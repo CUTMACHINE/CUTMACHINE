@@ -35,7 +35,7 @@ public:
     }
     void Start();
     void Stop();
-    // PERF14 -- docs/roadmap/PERF-2026-09.md. How a request is read ahead
+    // PERF14 -- how a request is read ahead
     // in playback (ReadAhead.h). Empty, as every caller but the Record
     // monitor's playback leaves it: the window ahead, as before.
     struct ReadPlan {

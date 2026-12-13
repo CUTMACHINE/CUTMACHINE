@@ -74,7 +74,7 @@ NSSlider* CMMakeStyledSlider(double minValue, double maxValue, id target,
 
 @end
 
-// CH9 -- docs/roadmap/CHARTE-2026-11.md, then every number field of the
+// CH9, then every number field of the
 // window (the author, 22 November 2026). A number field dragged across, left to
 // lower and right to raise (NumberScrub.h), as in Resolve's Inspector. A
 // press that does not travel ui::scrub::kThresholdPoints is a click, and
@@ -109,7 +109,7 @@ NSColor* CMCaptionColor(const std::string& text, NSColor* fallback);
 
 // F2.3 -- ROADMAP.md. The fonts a caption style can name, as the Captions
 // tab and the Inspector both offer them: "system", which the monitor and
-// the export draw in Helvetica Neue (CaptionFontName), then every family
+// the export draw in Inter (CaptionFontName, DEC74), then every family
 // installed, each item's representedObject the name the document stores.
 void CMFillCaptionFontPopup(NSPopUpButton* popup);
 

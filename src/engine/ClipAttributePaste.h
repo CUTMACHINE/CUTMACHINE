@@ -1,5 +1,5 @@
 #pragma once
-// IE8 -- docs/roadmap/INSPECTEUR-2026-11.md, issue #384. Pasting some of
+// IE8, issue #384 -- pasting some of
 // one clip's attributes onto other clips, chosen box by box, as Resolve's
 // Paste Attributes (Alt+V) and Premiere's do. The author, 30 November 2026,
 // reviewing a 9:16 interview: every shot of a rush framed alike, a cutaway's

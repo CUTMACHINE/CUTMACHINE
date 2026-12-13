@@ -261,7 +261,7 @@ bool ReadStoredRunStep(const std::string& projectPath, const Ulid& stepId,
         resultJson = result.Dump();
         return true;
     }
-    // FI16 -- docs/roadmap/FIABILITE-2026-10.md. A receipt outlives its
+    // FI16 -- a receipt outlives its
     // timeline: the timeline's journal went with it, and reading that
     // journal turned a kept receipt into an IoError. The step is read, no
     // longer matching the project.

@@ -403,7 +403,7 @@ bool BuildSharedChain(const Document& document,
     return true;
 }
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. The shared chain read with one
+// G3 -- the shared chain read with one
 // clip's media input: a colour path of its own when the media declares an
 // input, the shared one otherwise. The look and the view stay the call's.
 bool ClipChain(const Document& document, const ColorMeasureChain& base,
@@ -607,7 +607,7 @@ bool DecodeClipPicture(const Document& document,
     filter += "scale=w=" + std::to_string(width) +
               ":h=" + std::to_string(height) +
               ":flags=lanczos,format=" + pixelFormat;
-    // EF3 -- docs/roadmap/EFFETS-2026-10.md. The picture a model is shown
+    // EF3 -- the picture a model is shown
     // (read_frame graded, a graded sheet) carries the clip's blur, drawn in
     // its own signal before it is graded, as the export draws it. The
     // measures read the material, unblurred: a blur moves no average, and

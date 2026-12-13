@@ -1,6 +1,6 @@
 #pragma once
 
-// CH5 -- docs/roadmap/CHARTE-2026-11.md. The fields of the Charte panel and
+// CH5 -- the fields of the Charte panel and
 // its undo, as policy. A field is one path of the charter (MotionKitEdit.h):
 // what it shows, where its value comes from, and the edit a typed value
 // becomes. The panel draws the fields it is given and writes the edit back
@@ -136,9 +136,9 @@ std::vector<MotionKitEdit> WithBrandFormat(const mcp_json::Value& kitFile,
                                            std::vector<MotionKitEdit> edits);
 
 // A new charter: brand-kit.v1, `description`, and `props.police` set to
-// "Helvetica Neue", the font every shipped piece defaults to -- a charter
-// must set something, and this one changes nothing on screen until it is
-// edited.
+// "Inter", the font every shipped piece defaults to since TEXTE-2026-12 TX6
+// (DEC72) -- a charter must set something, and this one changes nothing on
+// screen until it is edited.
 mcp_json::Value NewKitFile(const std::string& description);
 
 // The "per format" action of the subtitle: for each of `frames` the

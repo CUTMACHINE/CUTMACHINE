@@ -1,4 +1,4 @@
-// PRD1 -- docs/roadmap/PRODUIT-2026-10.md. The engine's one launcher of
+// PRD1 -- the engine's one launcher of
 // other programs, and its one resolution of the FFmpeg binary.
 //
 // The launcher is tried on /bin/sh: what it does with the two standard
@@ -173,7 +173,7 @@ void TestLauncher() {
               "no program at all is a spawn failure too");
     });
 
-    // DEC39 -- docs/roadmap/PHASES-2026-08.md. The editor reopening on
+    // DEC39 -- the editor reopening on
     // another project is started this way, as the old one quits.
     Test("a detached program runs on without being waited for", [] {
         const std::filesystem::path folder =
@@ -255,7 +255,7 @@ void TestLauncher() {
         Check(SecondsSince(start) < 5.0, "without waiting for the sleep");
     });
 
-    // FI9 -- docs/roadmap/FIABILITE-2026-10.md. These children keep the
+    // FI9 -- these children keep the
     // pipes open after their shell exits; cancellation must reach them.
     for (bool ignoresTerm : {false, true}) {
         Test(ignoresTerm ? "a resistant descendant is killed after the grace"
@@ -315,7 +315,7 @@ void TestLauncher() {
     });
 }
 
-// FI10 -- docs/roadmap/FIABILITE-2026-10.md. A shell stands in for Python:
+// FI10 -- a shell stands in for Python:
 // the real MFA entry point, task cancellation and stderr handling still run.
 void TestMfa(const std::filesystem::path& root) {
     Test("MFA remains cancellable after stderr closes", [&] {

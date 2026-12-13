@@ -83,7 +83,7 @@ struct InsertClipOperation {
     // (none of which mention it) keeps defaulting to "no other track moves".
     std::vector<Ulid> sync_track_ids;
 
-    // R4 -- docs/roadmap/REEL-2026-09.md. The clip's speed from the start
+    // R4 -- the clip's speed from the start
     // (ClipSpeed.h): the source range is read at it, so that a freeze
     // (0/1) of a rush's very last frame can be laid at all -- at 1/1 its
     // duration would run past the source. Last, for the same reason as
@@ -251,7 +251,7 @@ struct SlipEditOperation {
     std::vector<ExactTrackState> exact_track_result;
 };
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC3 -- adapted from FilmCraft
 // crates/edit/src/lib.rs `slide` (MIT OR Apache-2.0, commit 09aaf9b).
 // Moves each clip by `delta` between the two clips that touch it on its
 // track: the clip keeps its source range and its duration, the left
@@ -267,7 +267,7 @@ struct SlideEditOperation {
     std::vector<ExactTrackState> exact_track_result;
 };
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC3 -- adapted from FilmCraft
 // crates/edit/src/lib.rs `rate_stretch` (MIT OR Apache-2.0, commit
 // 09aaf9b). Gives a clip a new timeline `duration` while it keeps reading
 // the same source range, so its constant speed becomes span / duration,
@@ -284,7 +284,7 @@ struct SlideEditOperation {
 // refused as an overlap, one that shortens leaves a gap (the behaviour of
 // trim_clip).
 //
-// DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. With `ripple`, the stretch
+// DEC40 -- with `ripple`, the stretch
 // ripples as Resolve's does in its Trim mode (Resolve 21.1 manual, p. 1219):
 // each member keeps its head where it is, whichever edge is dragged, as a
 // ripple_trim of a head keeps it, and every other clip that starts at or
@@ -366,7 +366,7 @@ struct SetColorManagementOperation {
     ColorManagementSettings settings;
 };
 
-// R6 -- docs/roadmap/REEL-2026-09.md. The look LUT of the sequence: the
+// R6 -- the look LUT of the sequence: the
 // complete replacement state, like every other "set" of this lot, so its
 // inverse is the previous reference byte for byte and there is no half-set
 // look for a caller to reconcile. A default-constructed lut clears it.
@@ -437,7 +437,7 @@ struct SetMediaProxyOperation {
     std::string proxy_path;
 };
 
-// G7 -- docs/roadmap/GRADE-2026-09.md. A media's as-shot white balance, in
+// G7 -- a media's as-shot white balance, in
 // Kelvin: what color.temperature is neutral at for every clip of it. Ingest
 // reads it where the camera writes it (CameraMetadata.h); this sets it where
 // the camera does not, or corrects it. 0 clears it: unknown, where 6500 K
@@ -447,18 +447,18 @@ struct SetMediaWhiteBalanceOperation {
     int32_t kelvin = 0;
 };
 
-// G3 -- docs/roadmap/GRADE-2026-09.md. The colour input a media is read as,
+// G3 -- the colour input a media is read as,
 // in place of the project's (MediaColorInput, Document.h). Ingest declares
 // it from what the file says; this sets it where the file says nothing, or
 // says it wrong. An input without a transfer returns the media to the
-// project's. DEC31, BH2 -- docs/roadmap/BLANC-HLG-2026-10.md: or declares
+// project's. DEC31, BH2 -- or declares
 // the media a graphic (MediaColorInput::graphics), which ingest never does.
 struct SetMediaColorInputOperation {
     Ulid media_id;
     MediaColorInput input;
 };
 
-// PL1 -- docs/roadmap/PLANS-2026-10.md. Every described shot of one media,
+// PLANS-2026-10 PL1 -- every described shot of one media,
 // in place of the ones it had: the inverse is the list it replaced. One
 // operation per media rather than per shot keeps the inverse exact without
 // an index, and describe_shots (ShotDescriptions.h, MergeShotDescriptions)
@@ -468,7 +468,7 @@ struct SetMediaShotsOperation {
     std::vector<ShotDescription> shots;
 };
 
-// GN3 -- docs/roadmap/GENERATIF-2026-10.md. Where a media came from, when a
+// GN3 -- where a media came from, when a
 // generation service made it (MediaGeneration, Document.h). generate_media
 // applies it right after the ingest of what the service returned; the
 // complete state, so its inverse is the provenance it replaced, and a
@@ -478,7 +478,7 @@ struct SetMediaGenerationOperation {
     MediaGeneration generation;
 };
 
-// DEC32 (PRD7) -- docs/roadmap/PRODUIT-2026-10.md. Rushes entering the
+// DEC32 (PRD7) -- rushes entering the
 // library, as one undo step. Ingest used to add them to the document
 // directly (AddProbedMedia, Ingest.h), from the command line, MCP and the
 // window alike: no journal held an import, Cmd+Z did not take one back, and
@@ -574,7 +574,7 @@ struct UpdateTransitionOperation {
     std::string type = "cross_dissolve";
     RationalTime duration;
     TransitionAlignment alignment = TransitionAlignment::Center;
-    // R5 -- docs/roadmap/REEL-2026-09.md. The colour a "dip_to_color" goes
+    // R5 -- the colour a "dip_to_color" goes
     // through, `#rrggbb`. Default for every other type, which is what an
     // operation recorded before this ticket replays as.
     std::string color = "#000000";
@@ -674,7 +674,7 @@ struct SetClipOpacityOperation {
     EffectParamValue opacity{1, 1};
 };
 
-// EF3 -- docs/roadmap/EFFETS-2026-10.md. A clip's Gaussian blur, its sigma
+// EF3 -- a clip's Gaussian blur, its sigma
 // in sequence pixels (DocumentClip::blur), 0 to remove it. The fraction is
 // reduced when applied, so 20/2 and 10/1 store the same bytes; the inverse
 // is the previous blur, which makes apply -> undo byte-exact.
@@ -683,7 +683,7 @@ struct SetClipBlurOperation {
     EffectParamValue blur{0, 1};
 };
 
-// PA8 -- docs/roadmap/PARITE-2026-11.md. A clip's mask (ClipMask,
+// PA8 -- a clip's mask (ClipMask,
 // Document.h); a mask with no shape removes it. Its fractions are reduced
 // when applied, so 2/4 and 1/2 store the same bytes; the inverse is the
 // previous mask, which makes apply -> undo byte-exact.
@@ -692,7 +692,7 @@ struct SetClipMaskOperation {
     ClipMask mask;
 };
 
-// R3 -- docs/roadmap/REEL-2026-09.md. A clip's constant speed, as an exact
+// R3 -- a clip's constant speed, as an exact
 // fraction (ClipSpeed.h holds the rule it implies). The inverse is the
 // previous speed, which makes apply -> undo byte-exact.
 //
@@ -716,7 +716,7 @@ struct SetClipSpeedOperation {
     std::vector<ClipKeyframe> ramp;
 };
 
-// R1 -- docs/roadmap/REEL-2026-09.md. The framing of one clip. A whole
+// R1 -- the framing of one clip. A whole
 // ClipFraming rather than a knob at a time, for the reason SetClipAudio
 // gives: the complete replacement state makes the inverse byte-exact and
 // leaves no half-set framing for a caller to reconcile.
@@ -733,7 +733,7 @@ struct SetClipFramingOperation {
     std::vector<ClipFramingAssignment> clips;
 };
 
-// R2 -- docs/roadmap/REEL-2026-09.md. The whole animation of one clip. A
+// R2 -- the whole animation of one clip. A
 // complete replacement state, like the framing above and for the same
 // reason: adding a key, removing one and moving one are then the same
 // operation, its inverse is the previous list byte for byte, and there is
@@ -815,7 +815,7 @@ struct SetClipCaptionOperation {
     Ulid clip_id;
     Ulid caption_group_id;
     std::string caption_text;
-    // PA4 -- docs/roadmap/PARITE-2026-11.md. The times of the text's
+    // PA4 -- the times of the text's
     // words (DocumentClip::caption_word_times). Most callers know nothing
     // of them -- a style changed, a spelling corrected -- and leave both
     // members as they are: the operation then keeps the carton's times
@@ -857,7 +857,7 @@ struct WordRemovalRange {
     RationalTime source_end;
 };
 
-// SYNCHRO-2026-10 SY3 -- docs/roadmap/SYNCHRO-2026-10.md. A linked clip that
+// SYNCHRO-2026-10 SY3 -- a linked clip that
 // reads another source (a recorder's sound under the camera's picture) and
 // the ranges it loses: the anchor's ranges moved by the exact difference of
 // the two clips' phases (timeline_in - source_in), so that it loses the
@@ -1160,7 +1160,7 @@ std::vector<Ulid> WordRemovalSyncTrackIds(
 std::vector<Ulid> LinkedEdgePartnerIds(const Document& document,
                                        const DocumentClip& clip, TrimEdge edge);
 
-// FC3 -- docs/roadmap/FILMCRAFT-2026-10.md. The clips a slide of `clipIds`
+// FC3 -- the clips a slide of `clipIds`
 // moves when the caller does not choose them: each named clip, then its
 // partner on every other track (LinkedEdgePartnerIds, by its head), once
 // each. slide_edit without `linked_clip_ids` (McpTools.cc) and the Trim
@@ -1170,7 +1170,7 @@ std::vector<Ulid> LinkedEdgePartnerIds(const Document& document,
 std::vector<Ulid> SlideClipsWithLinkedPartners(const Document& document,
                                                std::vector<Ulid> clipIds);
 
-// DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. The clips a slip of `clipIds`
+// DEC40 -- the clips a slip of `clipIds`
 // moves when the caller does not choose them: the same rule as a slide's,
 // each named clip then its partner on every other track. slip_edit without
 // `linked_clip_ids` asks it (McpTools.cc), so a slip keeps picture and sound
@@ -1315,7 +1315,7 @@ struct RelinkProjectMediaOperation {
     std::optional<ExactProjectState> exact_project_result;
 };
 
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md, DEC41. A choice between
+// MOTIF6, DEC41 -- a choice between
 // timelines -- variants, clones, declensions -- written into the project's
 // journal: the timeline kept, the ones it was chosen among, and, on the
 // entry, why (EditMotif). Nothing recorded the choice the person made
@@ -1385,7 +1385,7 @@ bool CompactLegacyProjectEntry(ProjectOperation& operation,
                                ProjectOperation& inverse);
 
 std::string SerializeProjectOperation(const ProjectOperation& operation);
-// MOTIF6 -- docs/roadmap/MOTIF-2026-10.md. The "type" tag
+// MOTIF6 -- the "type" tag
 // SerializeProjectOperation writes first ("ChooseProjectTimeline").
 std::string ProjectOperationTypeName(const ProjectOperation& operation);
 bool DeserializeProjectOperation(const std::string& json,

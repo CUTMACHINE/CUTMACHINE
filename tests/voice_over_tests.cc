@@ -1,4 +1,4 @@
-// GN6a -- docs/roadmap/GENERATIF-2026-10.md. The engine's launcher of the
+// GN6a -- the engine's launcher of the
 // local voice-over model.
 //
 // Where the model's Python, script and models folder are looked for (the

@@ -1,4 +1,4 @@
-// R6 -- docs/roadmap/REEL-2026-09.md. The look LUT's own answers: what a
+// R6 -- the look LUT's own answers: what a
 // .cube is read as, what it is refused for, what it is worth at a colour,
 // and where in the chain the document says it belongs.
 //

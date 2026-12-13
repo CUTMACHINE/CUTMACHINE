@@ -610,7 +610,7 @@ TimelineCheckResult CaptionContrastCheck(
     result.evidence.Set("minimum_contrast",
                         FractionValue(policy.minimum_contrast_num,
                                       policy.minimum_contrast_den));
-    // RT4 -- docs/roadmap/RETOURS-2026-12.md. The delivered file when there
+    // RT4 -- the delivered file when there
     // is one, which holds the encoding too; else the cartons measured on the
     // timeline, before any export.
     const bool onTimeline =
@@ -674,7 +674,7 @@ TimelineCheckResult CaptionContrastCheck(
     return result;
 }
 
-// DEC6 -- docs/roadmap/MOTION-BIBLIOTHEQUE-2026-10.md. What a motion
+// DEC6 -- what a motion
 // clip draws with: the fonts of its texts and every colour its author
 // wrote or bound -- styles, text ranges, repeat cycles, keyframes, gradient
 // stops, filter and outline colours -- resolved for this instance, and the
@@ -1414,7 +1414,7 @@ bool JumpCutsCheck(const Document& document, const TimelinePolicy& policy,
     return true;
 }
 
-// GF1 to GF5 -- docs/roadmap/GARDE-FOUS-2026-11.md.
+// GF1 to GF5 -- the defects of a montage that check_timeline counts.
 
 // A stretch of `frames` sequence frames lasts at least `minimum`, exactly.
 bool FramesLastAtLeast(int64_t frames, const MediaRate& rate,
@@ -1686,7 +1686,7 @@ TimelineCheckResult FinalSpeechCheck(const Document& document,
     return result;
 }
 
-// RT5 -- docs/roadmap/RETOURS-2026-12.md. The film's last sentence, as the
+// RT5 -- the film's last sentence, as the
 // pitch of its last word and the rush that follows it read it.
 TimelineCheckResult SuspendedEndingCheck(
     FindingRule rule, const TimelineContentMeasures* content) {
@@ -2000,7 +2000,7 @@ bool BareRegion(const std::vector<DrawnRect>& rects, int64_t width,
     return true;
 }
 
-// GF8 -- docs/roadmap/GARDE-FOUS-2026-11.md. Every frame is read, each
+// GF8 -- every frame is read, each
 // clip's framing sampled at it, so an animated reframe that drifts past
 // the picture's reach is caught at the frames it does. A frame is bare
 // when a picture is on screen and the union of the rectangles drawn
@@ -2186,7 +2186,7 @@ bool UncoveredEdgesCheck(const Document& document, const TimelinePolicy& policy,
 
 }  // namespace
 
-// RT2 -- docs/roadmap/RETOURS-2026-12.md. The cutaway checks (see
+// RT2 -- the cutaway checks (see
 // PolicyReadsShotQuality in the header): their policy keys, their echo in
 // the report and their verdicts, kept together.
 namespace {
@@ -2779,7 +2779,7 @@ bool ParseTimelinePolicy(const Value& value, TimelinePolicy& policy,
         }
         policy.aspect_ratio = aspect->AsString();
     }
-    // RT2 -- docs/roadmap/RETOURS-2026-12.md.
+    // RT2 -- the cutaway rules: short, unsteady and opening cutaways.
     if (!ParseCutawayPolicy(value, policy, error)) return false;
     if (!named && PolicyChangesDefault(policy)) {
         policy.name = "custom";
@@ -2800,7 +2800,6 @@ bool PolicyReadsShots(const TimelinePolicy& policy) {
     return policy.repeated_shots.has_value();
 }
 
-// RT2 -- docs/roadmap/RETOURS-2026-12.md.
 bool PolicyReadsShotQuality(const TimelinePolicy& policy) {
     return policy.unsteady_cutaways.has_value();
 }
@@ -2968,8 +2967,8 @@ void MeasureTimelineMotionWeights(const Document& document,
     if (render == nullptr) {
         measures.motion_weights_error =
             std::string(
-                "this process has no motion renderer (Core Text) to "
-                "draw the motion clips' texts with: ") +
+                "this process has no motion renderer to draw the "
+                "motion clips' texts with: ") +
             kMotionRendererHolder;
         return;
     }
@@ -3079,7 +3078,7 @@ bool TimelineCheckReport::Complete() const {
                 return policy.repeated_shots == FindingRule::Forbidden;
             if (check.name == "uncovered_edges")
                 return policy.uncovered_edges == FindingRule::Forbidden;
-            // RT2 -- docs/roadmap/RETOURS-2026-12.md.
+            // RT2 -- the cutaway checks.
             if (check.name == "unsteady_cutaways")
                 return policy.unsteady_cutaways == FindingRule::Forbidden;
             if (check.name == "opening_cutaway")
@@ -3221,7 +3220,7 @@ bool CheckTimeline(const Document& document, const TimelinePolicy& policy,
         if (!UncoveredEdgesCheck(document, policy, bare, error)) return false;
         report.checks.push_back(std::move(bare));
     }
-    // RT2 -- docs/roadmap/RETOURS-2026-12.md. Listed only when named too.
+    // RT2 -- listed only when named too.
     if (!AddCutawayChecks(document, policy, content, report, error))
         return false;
     // DEC36 -- what the agent's report must name, read from the document.
@@ -3453,7 +3452,7 @@ std::string SerializeTimelineCheck(const TimelineCheckReport& report) {
         policy.Set("uncovered_edges",
                    Value::MakeString(RuleName(*report.policy.uncovered_edges)));
     }
-    // RT2 -- docs/roadmap/RETOURS-2026-12.md.
+    // RT2 -- the cutaway rules, with the rest of the policy.
     SerializeCutawayPolicy(report.policy, policy);
     root.Set("policy", std::move(policy));
     root.Set("timeline_id", Value::MakeString(report.timeline_id));

@@ -7,8 +7,8 @@
 //
 // The chat panel (ROADMAP.md F2.4): a message transcript plus a text input
 // and send button, styled from UiTheme.h/UiComponents.h like every other
-// F2.x panel. It was the right dock's second tab; since ON3
-// (docs/roadmap/ONGLETS-2026-10.md) it is the content of the Agent's own
+// F2.x panel. It was the right dock's second tab; since ON3 it is the
+// content of the Agent's own
 // floating window (AgentWindow.h), PanelLayout.h's floating slot.
 //
 // This view owns no document-mutation logic of its own. Every edit an
@@ -20,7 +20,7 @@
 // off the main thread (network I/O) while still running the resulting
 // document mutation back on it (see ChatPanelView.mm's MainThreadBackend).
 //
-// ACP3 -- docs/roadmap/ACP-2026-09.md. The engine can also be an external
+// ACP3 -- the engine can also be an external
 // coding agent (Claude Code, Codex...) that speaks the Agent Client Protocol
 // (AcpClient.h): the panel starts it, hands it the engine's MCP server --
 // this binary in `--mcp-serve <project> --stdio`, which relays to the
@@ -67,7 +67,7 @@
 
 @end
 
-// PRD21 (window) -- docs/roadmap/PRODUIT-2026-10b.md. Whether an Anthropic
+// PRD21 (window) -- whether an Anthropic
 // key is saved in this panel's settings, in the Keychain: a fact the setup
 // notice adds to the engine's report, which reads ANTHROPIC_API_KEY only
 // (SetupNotice.h). The query asks for no data, so the key is never read.
@@ -100,7 +100,7 @@ BOOL CMAgentAnthropicKeySaved(void);
 // media tasks that turn started (visual QA, 19 September 2026).
 - (void)setStopHandler:(void (^)(void))handler;
 
-// PRD25 -- docs/roadmap/DIALOGUE-2026-10.md (D3). The journal of what an
+// PRD25 (D3) -- the journal of what an
 // agent relayed to the window did, as AgentJournal::TranscriptEntries gives
 // it, whole, after each change: rows of entries no longer there go (a folded
 // intervention's steps, an entry past the bound), new ones are added at the

@@ -1,6 +1,6 @@
 #pragma once
 
-// ON7 -- docs/roadmap/ONGLETS-2026-10.md. The durable edit history beside
+// ON7 -- the durable edit history beside
 // the markers: show the reason actually recorded, never infer an author or
 // an intention from an operation. The window only places the text.
 

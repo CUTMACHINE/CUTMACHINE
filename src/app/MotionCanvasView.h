@@ -1,6 +1,6 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM5 -- docs/roadmap/REMOTION-PARITY-2026-09.md.
+// REMOTION-PARITY-2026-09 REM5.
 // AppKit-only. The selection of the visual editor, drawn over the Record
 // monitor: the node under the mouse, the node selected and its eight
 // handles, as quadrilaterals -- a node turned or in perspective is not a

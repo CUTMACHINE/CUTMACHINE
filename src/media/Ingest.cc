@@ -84,7 +84,7 @@ bool ProbeImpl(const std::filesystem::path& absolutePath, LibraryMedia& media,
         return false;
     }
 
-    // FI14 -- docs/roadmap/FIABILITE-2026-10.md. A song's cover art (an
+    // FI14 -- a song's cover art (an
     // .m4a's or an .mp3's attached picture) is a video stream of one image,
     // without a frame rate: taken for the picture, it refused the file
     // before its sound was read. Only a stream that plays is a picture.
@@ -121,7 +121,7 @@ bool ProbeImpl(const std::filesystem::path& absolutePath, LibraryMedia& media,
             reason = "video stream has no valid avg_frame_rate";
             return false;
         }
-        // VF2 -- docs/roadmap/VFR-2026-11.md. The rate the frames are
+        // VF2 -- the rate the frames are
         // counted at, the one the decoder reports too (MediaSource.mm): a
         // phone's variable-rate stream is counted on the grid it was
         // recorded on, not at its average (SourceGrid.h).
@@ -144,7 +144,7 @@ bool ProbeImpl(const std::filesystem::path& absolutePath, LibraryMedia& media,
                                  static_cast<AVRounding>(AV_ROUND_NEAR_INF |
                                                          AV_ROUND_PASS_MINMAX));
         }
-        // R4 -- docs/roadmap/REEL-2026-09.md. A still image (a PNG, a JPEG,
+        // R4 -- a still image (a PNG, a JPEG,
         // a TIFF) read by an image demuxer has no duration of its own: it
         // is one frame, at the rate the demuxer gives it, and a clip holds
         // it for as long as it likes at speed 0/1, the freeze rule of
@@ -254,7 +254,7 @@ bool ProbeImpl(const std::filesystem::path& absolutePath, LibraryMedia& media,
         media.orientation = "audio";
     }
 
-    // G7 -- docs/roadmap/GRADE-2026-09.md. The white balance a Sony camera
+    // G7 -- the white balance a Sony camera
     // recorded at, from its timed metadata track (CameraMetadata.h): the
     // first rtmd packet, every other stream discarded so that only that
     // track is read. Unknown, 0, for every other file. G3 -- and the
@@ -761,7 +761,7 @@ bool CollectIngestFiles(const std::string& mediaPath, bool recursive,
         reason = pathError.message();
         return false;
     }
-    // LIEN1 -- docs/roadmap/IMPORT-2026-10.md. The folder as it was named,
+    // LIEN1 -- the folder as it was named,
     // links kept: what the entries store (StoredMediaPath). The resolved
     // path above only checks that it exists.
     const std::filesystem::path namedMedia =
@@ -848,7 +848,7 @@ int IngestCommand(const std::string& documentPath, const std::string& mediaPath,
         return FailCliCommand("IoError", reason, output);
     }
 
-    // PRD7 -- docs/roadmap/PRODUIT-2026-10.md. The two halves the window
+    // PRD7 -- the two halves the window
     // runs too (Ingest.h): every file is looked at, then what was found is
     // added. Nothing is decoded for a file the library already holds
     // complete, which is what keeps a second ingest of a folder short.

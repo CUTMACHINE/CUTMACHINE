@@ -1,4 +1,4 @@
-// DC3 -- docs/roadmap/DECOUPAGE-2026-10.md. The editor window's own pieces:
+// DC3 -- the editor window's own pieces:
 // the split view's dividers, the full-screen video window, and the cartons
 // laid over Record. Moved out of main.mm unchanged.
 
@@ -31,7 +31,8 @@
 }
 @end
 
-// LG5 -- docs/roadmap/LEGENDES-2026-10.md.
+// LG5 -- the captions on the Record monitor, pictures of the export's own
+// caption render.
 @implementation CMCaptionView
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];

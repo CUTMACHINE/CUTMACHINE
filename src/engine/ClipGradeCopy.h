@@ -1,5 +1,5 @@
 #pragma once
-// GR11, DEC30 -- docs/roadmap/GRADE-RESOLVE-2026-10.md. Copying one clip's
+// GR11, DEC30 -- copying one clip's
 // grade onto others, as a colourist copies and pastes a grade on Resolve's
 // Color page: the whole stack of the source clip replaces the stack of each
 // clip named, in one undo step. Decided by the author on 23 October 2026, and

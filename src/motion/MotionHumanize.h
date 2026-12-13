@@ -1,6 +1,6 @@
 #pragma once
 
-// MA6 -- docs/roadmap/MOTION-AFTER-2026-09.md. A composition written by a
+// MA6 -- a composition written by a
 // machine, rewritten at the level a person would have written it: the teaser
 // v6 spelled its timecode as 112 strips of ten digits scrolled a frame at a
 // time, and wrapped each letter in a box that only placed it. After the pass

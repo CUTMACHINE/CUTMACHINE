@@ -1,11 +1,12 @@
 #pragma once
 
 // MOTION-2026-09 M3 -- ROADMAP.md. How a surface of the model reaches the
-// motion renderer. Layout and rasterization need Core Text and Core Graphics,
-// which live in cutmachine_motion_render, above the model; the MCP tools live
-// in the model. The executable that links both installs the renderer here at
-// startup (InstallMotionFrameRenderer, MotionCli.h), and a tool that finds
-// none says so instead of guessing a layout without the fonts.
+// motion renderer. The executable installs the renderer here at startup
+// (InstallMotionFrameRenderer, MotionCli.h), and a tool that finds none
+// says so instead of guessing a layout without the fonts: a test binary
+// that installs nothing. Layout and rasterization needed Core Text and Core
+// Graphics, above the model, until TEXTE-2026-12 TX7; the renderer is now
+// the engine's own (MotionRender.h), the same on the Mac and under Linux.
 
 #include "Json.h"
 #include "MotionComposition.h"
@@ -41,7 +42,7 @@ struct MotionFrameRequest {
     // size (ScaleMotionFrame): what a sequence smaller than the
     // composition shows, rendered at the size it shows it.
     double scale = 1.0;
-    // PERF11 -- docs/roadmap/PERF-2026-09.md. Set by a caller that renders
+    // PERF11 -- set by a caller that renders
     // several frames at the same time (MotionParallelRender.h): the order
     // in which they decode their video pictures, and this frame's rank in
     // it. The caller leaves the turn itself once the frame is rendered, so
@@ -83,9 +84,8 @@ inline MotionFrameRenderer CurrentMotionFrameRenderer() {
 }
 
 // HEADLESS-2026-10 -- where a renderer is, said by every refusal for the
-// want of one. "Use the cutmachine executable" was written for a test
-// binary, and told the build without a window (headless/), itself named
-// cutmachine, to use itself.
+// want of one. TX7 -- every cutmachine executable has one, the build
+// without a window (headless/) and the slim engine included.
 inline constexpr const char* kMotionRendererHolder =
-    "only the macOS cutmachine executable has one, not a test binary nor "
-    "the build without a window (headless/)";
+    "the cutmachine executables have one, not a test binary that installs "
+    "none";

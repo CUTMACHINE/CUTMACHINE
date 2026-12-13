@@ -114,7 +114,7 @@ int main() {
                                  error),
               "a word past the audio duration is refused");
     }
-    // MS2 -- docs/roadmap/MESURE-2026-11.md. The aligner's own start, kept
+    // MS2 -- the aligner's own start, kept
     // where the frame policy moved a word's start, reaches the transcript; a
     // start outside the word's own and the previous word's is refused.
     {

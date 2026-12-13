@@ -401,7 +401,7 @@ bool RunProjectToolCase() {
     return ok;
 }
 
-// R7 -- docs/roadmap/REEL-2026-09.md. The tempo grid reaches the agent
+// R7 -- the tempo grid reaches the agent
 // surfaces through the same dispatcher list_audio_beats does, on the same
 // cache: this exercises the CLI path end to end on a click track whose
 // tempo is known, and checks that reading a grid leaves the project's bytes

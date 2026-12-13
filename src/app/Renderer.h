@@ -34,7 +34,7 @@ public:
                               const TimelineRenderData& timeline,
                               uint32_t width, uint32_t height,
                               std::vector<float>& rgba);
-    // VQA5 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. The window drawn
+    // VQA5 -- the window drawn
     // without the screen (WindowCapture.h) needs the picture this layer
     // shows, and the drawable cannot be read back (framebufferOnly). Armed,
     // the next RenderFrames that presents draws the same frames and display

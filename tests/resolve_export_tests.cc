@@ -14,7 +14,7 @@
 
 #include "TestSupport.h"
 
-// PA16 -- docs/roadmap/PARITE-2026-11.md. The descriptor of the one send
+// PA16 -- the descriptor of the one send
 // that carries a whole montage to Resolve (schema v3). What each field has
 // to be was measured on Resolve 21.1.0.17 on 13 November 2026; the header of
 // src/media/ResolveExport.h says how.
@@ -48,7 +48,7 @@ DocumentClip Clip(const std::string& id, const std::string& sourceId,
     return clip;
 }
 
-// R2 -- docs/roadmap/REEL-2026-09.md. Two keys on one clip, the smallest
+// R2 -- two keys on one clip, the smallest
 // animation the document accepts.
 std::vector<ClipParameterAnimation> ZoomTrack() {
     ClipKeyframe first;

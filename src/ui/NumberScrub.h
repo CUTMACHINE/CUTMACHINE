@@ -1,6 +1,6 @@
 #pragma once
 
-// CH9 -- docs/roadmap/CHARTE-2026-11.md. A number changed by dragging
+// CH9 -- a number changed by dragging
 // across it, left to lower and right to raise, as in Resolve's Inspector
 // (the author, 21 November 2026: "on peut glisser à droite et à gauche sur le
 // chiffre"). What a drag of so many points does to the value is decided

@@ -496,7 +496,7 @@ int main() {
               "the copy takes no argument");
     }
 
-    // CH4 -- docs/roadmap/CHARTE-2026-11.md. The charter tools from the
+    // CH4 -- the charter tools from the
     // command line, with no project (the empty path of --call-tool): 0 on
     // an answer, 1 on a refusal, the library the one the child is given.
     {
@@ -580,7 +580,7 @@ int main() {
               "--help lists --version");
     }
 
-    // RM3 -- docs/roadmap/REGLES-2026-10.md. The forge through the binary:
+    // RM3 -- the forge through the binary:
     // a corpus read, the rule and the model measured on held-out groups, no
     // file written while models are off (CUTMACHINE_MODELS=off, the suites'
     // setting), and a corpus of fewer groups than folds refused.
@@ -694,7 +694,7 @@ int main() {
               "with the usage");
     }
 
-    // PRD21 -- docs/roadmap/PRODUIT-2026-10b.md. `--check-setup` through the
+    // PRD21 -- `--check-setup` through the
     // binary, in an environment the test writes whole: nothing of the
     // test's own reaches it -- not the real key, not the settings file
     // under $HOME.
@@ -982,7 +982,7 @@ int main() {
                   changed.SaveToString() == afterClone,
               "persisted project redo restores the same clone IDs");
 
-        // R6 -- docs/roadmap/REEL-2026-09.md. The look of a sequence, laid
+        // R6 -- the look of a sequence, laid
         // from the CLI through the same tool MCP calls: the .cube is copied
         // into the package under its digest and the timeline is given that
         // reference. Nothing of the file's numbers reaches the project.
@@ -1179,7 +1179,7 @@ int main() {
              R"("right_clip_id":"01K30000000000000000000004",)"
              R"("type":"cross_dissolve","duration":{"value":6,"rate":25},)"
              R"("alignment":"StartAtCut"})");
-        // R5 -- docs/roadmap/REEL-2026-09.md. The same tool, with one side
+        // R5 -- the same tool, with one side
         // left out: a film that opens on a colour, over the first shot of
         // its track. The colour is read as the tool takes it.
         call("add_transition",
@@ -2037,7 +2037,7 @@ int main() {
               "proxy refusal preserves document and journal bytes");
     }
 
-    // DEC40 -- docs/roadmap/FILMCRAFT-2026-10.md. The stretch of Resolve's
+    // DEC40 -- the stretch of Resolve's
     // Trim mode is the operation's own field, so --apply-op reaches it as
     // typed, before any tool: the first shot [5, 15) stretched to twenty
     // frames ripples the second from 20 to 30, where without the ripple it
@@ -2078,7 +2078,7 @@ int main() {
               "the first shot plays at 1/2 and the second moves ten frames");
     }
 
-    // R1 -- docs/roadmap/REEL-2026-09.md. The engine first, the CLI next,
+    // R1 -- the engine first, the CLI next,
     // the MCP after: a framing posed by --apply-op is the same operation the
     // tool posts, and it reaches the saved package.
     {
@@ -2185,7 +2185,7 @@ int main() {
                   result) == 0,
               "--apply-op enables it again: " + result);
 
-        // R2 -- docs/roadmap/REEL-2026-09.md. The engine first, the CLI
+        // R2 -- the engine first, the CLI
         // next, the MCP after: the keys posed by --apply-op are the same
         // operation the tool posts, they reach the saved package and
         // describe reads them back as set_clip_animation takes them.
@@ -2539,7 +2539,7 @@ int main() {
                                   R"({"timeline_id":")" + other + R"("})",
                                   read) == 0,
               "timeline_stats reads the timeline named: " + read);
-        // OR4 -- docs/roadmap/DONNEES-2026-10.md. The check reads the
+        // OR4 -- the check reads the
         // timeline named, as the MCP tool does, and judges it against the
         // default policy unless given one.
         {
@@ -2841,7 +2841,7 @@ int main() {
               "an edit that takes no sound reports no cut words: " + result);
     }
 
-    // AX2 -- docs/roadmap/AX-2026-09.md. --align-words runs the MFA script
+    // AX2 -- --align-words runs the MFA script
     // the environment names, with the rushes Whisper has read, and reports
     // what the engine reads afterwards. A stand-in script plays MFA here:
     // it checks its arguments and writes the report the real one writes.
@@ -2973,7 +2973,7 @@ int main() {
         ::unsetenv("CUTMACHINE_MFA_SCRIPT");
     }
 
-    // IA3 -- docs/roadmap/IA-2026-09.md. A selection by blocks, end to end
+    // IA3 -- a selection by blocks, end to end
     // through --call-tool on a real package: the view and its revision, the
     // blocks, what a block leaves out, the timeline built from them, its
     // undo to the byte, and a selection read before an edit refused.
@@ -3527,7 +3527,7 @@ int main() {
                 result.find("\"measured_intervals\":7") != std::string::npos,
             "list_stable_windows describes a rush without a window: " + result);
 
-        // RT2, RT3 -- docs/roadmap/RETOURS-2026-12.md. The second rush
+        // RT2, RT3 -- the second rush
         // analysed over its first three seconds only, the camera still: the
         // windows are looked for there and the answer says so; check_timeline
         // judges the cutaway it covers and names the one it cannot read.
@@ -3825,7 +3825,7 @@ int main() {
                       exported);
         }
 
-        // RM3 -- docs/roadmap/REGLES-2026-10.md. The suites run with no
+        // RM3 -- the suites run with no
         // model (CUTMACHINE_MODELS=off): the rule cut the cartons above, and
         // says so. An installed model cuts them in its place, named by its
         // fingerprint; break_model "rule" still asks for the rule alone; an
@@ -3907,7 +3907,7 @@ int main() {
                       broken);
             setenv("CUTMACHINE_MODELS", "off", 1);
 
-            // DEC4 -- docs/roadmap/REGLES-2026-10.md. Without
+            // DEC4 -- without
             // max_characters, the cartons are the 20-character ones above
             // (caption_generation_tests shows 42 grouping more words).
             std::string defaultTexts;
@@ -4355,6 +4355,48 @@ int main() {
                   !Contains(CliHelpText(), "Ligne de commande"),
               "--help names the reference file that exists");
 
+        // H9 -- an executable that lacks something says it in its help,
+        // before a command is refused; the macOS executable says nothing.
+        {
+            CliHelpLimits slim;
+            slim.motion_commands = false;
+            slim.reads_media = false;
+            CliHelpLimits headless;
+            headless.motion_commands = false;
+            const std::string full = CliHelpText();
+            Check(!Contains(full, "refused by this executable") &&
+                      !Contains(full, "ingests and transcribes nothing") &&
+                      !Contains(full, "no motion renderer"),
+                  "the full help names no limit");
+            Check(Contains(CliHelpText(headless),
+                           "\nMotion (refused by this executable):\n") &&
+                      Contains(CliHelpText(headless), "no motion renderer") &&
+                      !Contains(CliHelpText(headless),
+                                "ingests and transcribes nothing"),
+                  "without motion commands, the help marks their section");
+            Check(Contains(CliHelpText(slim),
+                           "ingests and transcribes "
+                           "nothing") &&
+                      Contains(CliHelpText(slim), "the slim engine") &&
+                      Contains(CliHelpText(slim), "no motion renderer"),
+                  "the slim engine's help says it reads no media");
+            const CliCommand& render = *FindCliCommand("--render-motion-video");
+            Check(Contains(CliCommandHelpText(render, headless),
+                           "no motion renderer") &&
+                      !Contains(CliCommandHelpText(render), "motion renderer"),
+                  "a motion command's own help says it is refused");
+            Check(!Contains(
+                      CliCommandHelpText(*FindCliCommand("--describe"), slim),
+                      "refused"),
+                  "another command's help is unchanged");
+            Check(PreflightCommandLine({"--help"}, nullptr, slim).text ==
+                          CliHelpText(slim) &&
+                      PreflightCommandLine({"--render-motion-video", "--help"},
+                                           nullptr, headless)
+                              .text == CliCommandHelpText(render, headless),
+                  "the command line prints the help of its executable");
+        }
+
         const CliCommand& exportCommand = *FindCliCommand("--export");
         const CliCommand& noArgument = *FindCliCommand("--check-setup");
         const CliCommand& describe = *FindCliCommand("--describe");
@@ -4687,7 +4729,7 @@ int main() {
                  "--isolated-frames option '--timeline' is given twice"},
                 {{"--describe", "p", "--timeline", "A", "--timeline", "B"},
                  "--describe option '--timeline' is given twice"},
-                // OR4 -- docs/roadmap/DONNEES-2026-10.md.
+                // OR4 -- the policy given twice.
                 {{"--check-timeline", "p", "--policy", "{}", "--policy", "{}"},
                  "--check-timeline option '--policy' is given twice"},
                 {{"--check-timeline", "p", "--file"},
@@ -4736,7 +4778,7 @@ int main() {
                       detail);
         }
 
-        // FI15 -- docs/roadmap/FIABILITE-2026-10.md. An output naming the
+        // FI15 -- an output naming the
         // file a motion command reads -- here through another spelling of
         // its path -- is refused, and that file keeps its bytes.
         {
@@ -4767,12 +4809,13 @@ int main() {
         }
 
         // AX-2026-09 AX6 -- the font families motion can name, "ok" first,
-        // narrowed by part of a name without case.
+        // narrowed by part of a name without case. Inter, which the engine
+        // carries (TX7), on every machine.
         const CliRun fonts =
-            RunCutmachine({"--list-fonts", "--query", "helvetica NEUE"});
+            RunCutmachine({"--list-fonts", "--query", "iNTER"});
         Check(fonts.exited && fonts.status == 0 &&
                   fonts.output.rfind("{\"ok\":true,", 0) == 0 &&
-                  Contains(fonts.output, "\"Helvetica Neue\"") &&
+                  Contains(fonts.output, "\"Inter\"") &&
                   !Contains(fonts.output, "\"Avenir\""),
               "--list-fonts lists the families a query names: " + fonts.output);
 
@@ -5447,7 +5490,7 @@ int main() {
               "a sheet of two rushes has one cell each: " +
                   two.output.substr(0, 300));
 
-        // RT3 -- docs/roadmap/RETOURS-2026-12.md. A range of the rush, then
+        // RT3 -- a range of the rush, then
         // what the timeline reads: only those are decoded, and the answer
         // says what the cache now holds.
         const CliRun ranged = RunCutmachine(

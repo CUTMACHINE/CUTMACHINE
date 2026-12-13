@@ -1,9 +1,8 @@
 #pragma once
 
-// REMOTION-PARITY-2026-09 REM2 -- docs/roadmap/REMOTION-PARITY-2026-09.md,
-// docs/MOTION_FORMAT.md. The media a composition plays: the pictures of a
-// `video` node and the sound of a `video` or an `audio` node, read in-process
-// with FFmpeg.
+// REMOTION-PARITY-2026-09 REM2 -- docs/MOTION_FORMAT.md. The media a
+// composition plays: the pictures of a `video` node and the sound of a
+// `video` or an `audio` node, read in-process with FFmpeg.
 //
 // Portable: FFmpeg only, no framework. The evaluator decides which frame of
 // which media a node shows at an instant (MotionEvaluate.cc) and which
@@ -17,7 +16,7 @@
 // frame after frame, by the export or by the monitor, decodes forward
 // instead of seeking for each picture. Every function is thread-safe.
 //
-// PERF11 -- docs/roadmap/PERF-2026-09.md. Reading a picture is two steps
+// PERF11 -- reading a picture is two steps
 // that cost differently and share differently. Decoding belongs to the one
 // decoder of a file, under its lock, and is only cheap in the order of the
 // file. Converting is the expensive half on a 4K rush and needs nothing

@@ -204,7 +204,7 @@ RgbColor Mix(const RgbColor& from, const RgbColor& to, double amount) {
 MotionRaster Reference(const Value& props, int64_t frame) {
     MotionComposition composition;
     MotionError error;
-    MotionCoreTextMeasurer measurer;
+    PortableTextMeasurer measurer;
     MotionFrame evaluated;
     MotionRaster raster;
     const bool ok = ParseMotionComposition(kDefinition, composition, error) &&
@@ -520,7 +520,7 @@ void CheckMotionOverInterview(const std::filesystem::path& directory,
                 const double distance = Distance(shown.At(42, x, y), expected);
                 // Flat: both titles opaque or absent over the pixel and
                 // its neighbours, clear of the ringing an edge leaves.
-                // DEC28 -- docs/roadmap/REEL-2026-09.md: three pixels each
+                // DEC28 -- three pixels each
                 // way, not one. Once the unmanaged composite kept 10 bits
                 // in 4:4:4, x265 at CRF 18 coded one pixel three from a
                 // title's edge 0.0227 off (0.0102 from the 8-bit 4:2:0
@@ -579,7 +579,7 @@ void CheckMotionOverInterview(const std::filesystem::path& directory,
     }
 }
 
-// R2b -- docs/roadmap/REEL-2026-09.md. The end card of the 22 October 2026
+// R2b -- the end card of the 22 October 2026
 // relevé: a motion clip alone on its track, fading to black by its
 // own opacity keys over its last 28 frames. The export used to refuse it at
 // the first frame while the monitor played it. Each measured frame is the
@@ -980,7 +980,7 @@ void CheckDisplayReferredComposite() {
               " against " + Describe(aloneShown));
 }
 
-// BH1 -- docs/roadmap/BLANC-HLG-2026-10.md. In an HLG delivery a graphic is
+// BH1 -- in an HLG delivery a graphic is
 // placed in the delivery itself: white at the view's peak (through the SDR
 // view it sat at 0.93 of the signal, some 640 nits), a neutral grey at its
 // own value, a colour at the HLG signal of its code value, and a translucent
@@ -1234,8 +1234,9 @@ void CheckFontDirs(const std::filesystem::path& directory) {
 // The surfaces: a motion clip posed and changed by the MCP tools, looked
 // at by render_motion_frame, read_frame, --render-motion-frame and
 // --describe, posed again by --apply-op, and exported by the executable,
-// which installs the renderer the export draws with. The title uses a
-// system face: the executable registers no font directory for --export.
+// which installs the renderer the export draws with. The title uses Inter,
+// which the executable carries (DEC72): it registers no font directory for
+// --export, and Helvetica is not on Linux (TX7).
 void CheckSurfaces(const std::filesystem::path& directory) {
     const auto grey = directory / "surfaces-grey.mp4";
     if (!WriteFlatSource(grey, "0x5A5A5A")) {
@@ -1243,7 +1244,7 @@ void CheckSurfaces(const std::filesystem::path& directory) {
         return;
     }
     std::string definition = kDefinition;
-    definition.replace(definition.find("Fira Sans Condensed"), 19, "Helvetica");
+    definition.replace(definition.find("Fira Sans Condensed"), 19, "Inter");
     Document document;
     document.sequence.id = "01K90000000000000000000001";
     document.sequence.name = "Surfaces";
@@ -1433,7 +1434,7 @@ void MeasureCost() {
                               std::chrono::steady_clock::now() - started)
                               .count());
         bytes += image.png.size();
-        MotionCoreTextMeasurer measurer;
+        PortableTextMeasurer measurer;
         MotionFrame frame;
         MotionRaster pixels;
         started = std::chrono::steady_clock::now();
@@ -1755,7 +1756,7 @@ void CheckRehearsalMontage(const std::filesystem::path& directory) {
     }
     const auto render = [&](int64_t frame, MotionFrame& evaluated,
                             MotionRaster& raster) {
-        MotionCoreTextMeasurer measurer(directory.string());
+        PortableTextMeasurer measurer(directory.string());
         measurer.SetMediaPaths(reach.media_paths);
         const bool ok =
             EvaluateMotionFrame(composition, Value(), frame, measurer,

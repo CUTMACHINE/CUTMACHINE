@@ -2184,7 +2184,7 @@ private:
         return true;
     }
 
-    // MA3 -- docs/roadmap/MOTION-AFTER-2026-09.md. The node at a structural
+    // MA3 -- the node at a structural
     // path of `root` ("root", "root.children[2].children[0]"), or null when
     // the path does not name a child by its index all the way down.
     static const MotionNode* NodeAt(const MotionNode& root,
@@ -2882,7 +2882,7 @@ private:
             inner.height = static_cast<int32_t>(
                 std::ceil(bounds.y + bounds.height) - inner.origin_y);
         } else {
-            // MA13 -- docs/roadmap/MOTION-AFTER-2026-09.md. Its parent's
+            // MA13 -- its parent's
             // frame, grown over every box it holds that reaches past it: a
             // move of the group (a timeline longer than the screen,
             // sliding) brings into view what CSS never cropped.

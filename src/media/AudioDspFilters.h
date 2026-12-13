@@ -1,6 +1,6 @@
 #pragma once
 
-// FC5 -- docs/roadmap/FILMCRAFT-2026-10.md. Adapted from FilmCraft
+// FC5 -- adapted from FilmCraft
 // crates/audio-dsp/src/effects/eq.rs and effects/restoration.rs (the de-hum)
 // (MIT OR Apache-2.0, commit 09aaf9b). The linear effects: an EQ of six
 // parametric bands, a high-pass, and a comb of notches on the mains hum and

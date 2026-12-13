@@ -1,6 +1,6 @@
 #pragma once
 
-// PA1 -- docs/roadmap/PARITE-2026-11.md. A timeline written in the two
+// PA1 -- a timeline written in the two
 // formats the other editors read: OpenTimelineIO (.otio, a JSON file) and
 // Final Cut Pro XML (.fcpxml, version 1.10).
 //

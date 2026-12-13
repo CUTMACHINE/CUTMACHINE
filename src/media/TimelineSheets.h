@@ -32,7 +32,7 @@ struct TimelineSheetSettings {
     int32_t jpeg_quality = 6;
     // Empty: the binary FfmpegBinary.h resolves (PRD1).
     std::string ffmpeg_path;
-    // DEC29 -- docs/roadmap/GRADE-2026-09.md. Each cell shows its clip as
+    // DEC29 -- each cell shows its clip as
     // read_frame graded does -- the clip's grade and the sequence look,
     // through the SDR view Record uses -- instead of the source through the
     // document's display transform alone. Not for a sheet of rushes: a
@@ -49,7 +49,7 @@ struct TimelineSheetFrame {
     std::string role;
     RationalTime cut_position{0, 1};
     bool has_cut_position = false;
-    // PL4 -- docs/roadmap/PLANS-2026-10.md. On a sheet of rushes, the
+    // PLANS-2026-10 PL4 -- on a sheet of rushes, the
     // described shot this frame falls in (ShotDescriptions.h); empty when
     // no description covers it yet.
     Ulid shot_id;

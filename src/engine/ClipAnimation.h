@@ -1,6 +1,6 @@
 #pragma once
 
-// R2 -- docs/roadmap/REEL-2026-09.md. What a clip's animated parameters are
+// R2 -- what a clip's animated parameters are
 // worth at one of its own frames, and what becomes of its keys when the clip
 // is trimmed, moved or cut in two.
 //
@@ -159,7 +159,7 @@ const ClipParameterAnimation* FindClipAnimation(
 bool ClipAnimationIsValid(const std::vector<ClipParameterAnimation>& animation,
                           std::string& error);
 
-// R2c -- docs/roadmap/REEL-2026-09.md. Keys edited one at a time, at a frame
+// R2c -- keys edited one at a time, at a frame
 // of the clip, the way the Inspector's diamond and an animated slider edit
 // them. Each answer is the clip's complete new animation, the one
 // SetClipAnimation carries, so a key posed or removed is one operation and

@@ -1,6 +1,6 @@
 #pragma once
 
-// ON3 -- docs/roadmap/ONGLETS-2026-10.md. The Agent in a window of its own.
+// ON3 -- the Agent in a window of its own.
 // The author, 31 October 2026: « l'agent jsp trop, pas envie de le shove mais
 // c'est le truc de l'app. Il devrait être togglable (une fenêtre
 // flottante ?) ». It was the second tab of the right dock, where it took the

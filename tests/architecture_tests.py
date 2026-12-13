@@ -439,6 +439,16 @@ def module_layering(root: Path) -> None:
                     f"src/{module}/{name} includes <{framework}>: only "
                     "platform and app name an Apple framework",
                 )
+        # TEXTE-UI-2026-12 TU2 -- Core Text has left src/: text is measured
+        # by PortableTextMeasurer and drawn by VectorCanvas, the interface's
+        # too (UiGlyphAtlas.h). AppKit's own text stays the system's (DEC78).
+        for framework in _APPLE_FRAMEWORK.findall(text):
+            check(
+                not framework.startswith("CoreText/"),
+                f"src/{module}/{name} includes <{framework}>: Core Text has "
+                "left src/ (TEXTE-UI-2026-12); measure with "
+                "PortableTextMeasurer, draw with VectorCanvas",
+            )
     for name, target in sorted(KNOWN_UPWARD_INCLUDES - seen_upward):
         if target in paths:
             check(
@@ -447,14 +457,14 @@ def module_layering(root: Path) -> None:
                 "KNOWN_UPWARD_INCLUDES",
             )
 
-# JT3 -- docs/roadmap/JETONS-2026-11.md. The interface's colours come from
+# JT3 -- the interface's colours come from
 # the design system's tokens (UiTokens.h, generated from design/tokens.json)
 # or from UiTheme.h, written by hand: no colour literal elsewhere in src/ui/,
 # nor a colour built from numbers in the app's Objective-C. In src/ui/ a
 # literal reads as three float literals in a row -- a colour's channels, as
 # TimelineDrawing.cc wrote `add(..., 0.0f, 0.0f, 0.0f, 0.40f)` and
-# VideoScopes.cc `{0.55f, 0.18f, 0.75f}` until JT3 -- or as a Color built
-# from a number. A file listed here says why its numbers are not a palette;
+# VideoScopes.cc `{0.55f, 0.18f, 0.75f}` until JT3 -- or as a Color (or a
+# MotionColor, in doubles: TEXTE-UI-2026-12 TU1) built from a number. A file listed here says why its numbers are not a palette;
 # the list can only shrink.
 COLOUR_LITERAL_FILES = {
     "UiTheme.h": "the palette, written by hand",
@@ -466,9 +476,39 @@ COLOUR_LITERAL_FILES = {
 }
 _COLOUR_LITERAL = re.compile(
     r"(?<![\w.])\d+\.\d*f\s*,\s*\d+\.\d*f\s*,\s*\d+\.\d*f\b"
-    r"|\bColor\s*\{\s*-?\d"
+    r"|\b\w*Color\s*\{\s*-?\d"
 )
 _NSCOLOR_LITERAL = re.compile(r"\bcolorWith\w*(?:Red|White|Hue):\s*-?\.?\d")
+
+
+# TEXTE-UI-2026-12 TU2 -- Core Text called anywhere in src/: AppKit's
+# headers bring its declarations and AppKit re-exports it, so a call
+# compiles and links with no import of its own. Comments and strings out.
+_CORE_TEXT_CALL = re.compile(
+    r"\b(?:CT(?:Font|Line|Run|Frame|Typesetter|Paragraph|GlyphInfo|"
+    r"RubyAnnotation|TextTab|GetCoreTextVersion)\w*|kCT\w+)\b"
+    r"|@import\s+CoreText"
+)
+
+
+def core_text_calls(root: Path) -> list[str]:
+    found: list[str] = []
+    for source in src_files(root):
+        if source.suffix not in {".h", ".cc", ".mm", ".m", ".in"}:
+            continue
+        code = source.read_text(encoding="utf-8")
+        code = re.sub(
+            r"/\*.*?\*/",
+            lambda block: "\n" * block.group(0).count("\n"),
+            code,
+            flags=re.S,
+        )
+        code = re.sub(r"//[^\n]*", "", code)
+        code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', code)
+        for match in _CORE_TEXT_CALL.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            found.append(f"{source.relative_to(root)}:{line}: {match.group(0)}")
+    return found
 
 
 def colour_literals(root: Path) -> list[str]:
@@ -491,6 +531,54 @@ def colour_literals(root: Path) -> list[str]:
             line = code.count("\n", 0, match.start()) + 1
             literal = " ".join(match.group(0).split())
             found.append(f"{source.relative_to(root)}:{line}: {literal}")
+    return found
+
+
+# DEC54 -- code names its ticket, never the file of its lot: the index of
+# ROADMAP.md takes a ticket to its lot, and a closed lot is archived without
+# rewriting the code. Any mention of the lots' folder counts, a path cut at
+# the end of a line too, in every text file. Split so this file does not
+# match.
+_LOT_FOLDER = "docs/" + "roadmap/"
+# The citations allowed, by file, and how many. A refusal a client receives
+# quotes REEL-2026-09: a string whose change changes what the refusal says,
+# to settle before that lot is archived.
+LOT_FILE_ALLOWED = {"src/engine/ClipSpeed.cc": 1}
+
+
+def lot_file_citations(root: Path) -> list[str]:
+    found: list[str] = []
+    for relative in sorted(LOT_FILE_ALLOWED):
+        check(
+            (root / relative).exists(),
+            f"{relative} is in LOT_FILE_ALLOWED but no longer exists",
+        )
+    for top in ("src", "tests"):
+        for path in sorted((root / top).rglob("*")):
+            if not path.is_file():
+                continue
+            data = path.read_bytes()
+            if b"\0" in data:
+                continue  # a picture, a font, a sound
+            relative = path.relative_to(root).as_posix()
+            lines = [
+                number
+                for number, line in enumerate(
+                    data.decode("utf-8", errors="replace").split("\n"), 1
+                )
+                if _LOT_FOLDER in line
+            ]
+            allowed = LOT_FILE_ALLOWED.get(relative)
+            if allowed is None:
+                found.extend(f"{relative}:{number}" for number in lines)
+            else:
+                check(
+                    len(lines) == allowed,
+                    f"{relative} may cite a lot's file {allowed} time(s) and "
+                    f"does {len(lines)} (lines {lines}): a new citation goes, "
+                    "and an exception that no longer holds leaves "
+                    "LOT_FILE_ALLOWED",
+                )
     return found
 
 
@@ -675,7 +763,7 @@ def main() -> int:
             + ", ".join(sorted(on_main)),
         )
 
-    # PRD16 -- docs/roadmap/PRODUIT-2026-10.md. One default export, decided
+    # PRD16 -- one default export, decided
     # by the engine (Exporter::DefaultSettings). A surface that picked its own
     # encoder when its caller named none is how `--export` came to write HEVC
     # Main10 and export_timeline H.264 High from the same project. The
@@ -934,7 +1022,7 @@ def main() -> int:
         "GUI project mutations no longer visibly pass through ProjectEditLog::Apply",
     )
 
-    # VQA1 -- docs/roadmap/QA-AGENTIQUE-2026-09.md. NSString reads `%s` in
+    # VQA1 -- NSString reads `%s` in
     # the process C-string encoding, while every engine string is UTF-8: an
     # accented timeline name showed as "renomm√©e". Text shown by AppKit goes
     # through `%@` and an explicit UTF-8 conversion.
@@ -954,7 +1042,7 @@ def main() -> int:
                     "does not read UTF-8",
                 )
 
-    # PRD1 -- docs/roadmap/PRODUIT-2026-10.md. One launcher, one path to
+    # PRD1 -- one launcher, one path to
     # FFmpeg. A thirteenth copy of the spawn loop, or a new default that
     # calls the binary by its name, is how the twelve copies and the
     # eighteen defaults came to be.
@@ -1030,11 +1118,23 @@ def main() -> int:
     )
 
     module_layering(root)
+    for call in core_text_calls(root):
+        check(
+            False,
+            f"{call}: Core Text has left src/ (TEXTE-UI-2026-12); measure "
+            "with PortableTextMeasurer, draw with VectorCanvas",
+        )
     ci_rollup(root)
     for literal in colour_literals(root):
         failures.append(
             "a colour literal outside UiTheme.h and UiTokens.h (name it in "
             f"UiTheme.h, or take it from the design system's tokens): {literal}"
+        )
+
+    for citation in lot_file_citations(root):
+        failures.append(
+            "a lot's file cited in src/ or tests/ (DEC54: write the ticket, "
+            f"with its lot when the index of ROADMAP.md asks): {citation}"
         )
 
     # PRD23 -- a fourth dependency added without its notice does not pass.
