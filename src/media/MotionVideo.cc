@@ -325,6 +325,15 @@ ExportPlan MotionVideoExportPlan(const MotionVideoItem& item,
         plan.arguments.insert(plan.arguments.end(),
                               {"-c:v", "prores_ks", "-profile:v", "4444",
                                "-vendor", "apl0", "-alpha_bits", "16"});
+    } else if (settings.encoder == ExportEncoder::H264Software) {
+        // TX7 -- the encoder chosen above, not VideoToolbox's name: under
+        // Linux the render asked for h264_videotoolbox and was refused
+        // before FFmpeg started. The settings of the timeline export's
+        // --software.
+        plan.arguments.insert(
+            plan.arguments.end(),
+            {"-c:v", "libx264", "-profile:v", "high", "-preset", "medium",
+             "-crf", "18", "-tag:v", "avc1"});
     } else {
         plan.arguments.insert(
             plan.arguments.end(),
